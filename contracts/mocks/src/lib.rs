@@ -69,6 +69,16 @@ impl MockOracle {
         env.storage().persistent().get(&Key::Sep(asset))
     }
 
+    pub fn resolution(_env: Env) -> u32 {
+        300
+    }
+
+    // The demo feed retains only the latest sample.
+    pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
+        let resolution = u64::from(Self::resolution(env.clone()));
+        Self::lastprice(env, asset).filter(|p| p.timestamp / resolution == timestamp / resolution)
+    }
+
     pub fn set_red(env: Env, feed_id: String, data: RedStonePrice) {
         env.storage().persistent().set(&Key::Red(feed_id), &data);
     }

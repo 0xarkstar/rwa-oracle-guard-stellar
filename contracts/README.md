@@ -55,6 +55,7 @@ time passes. Check the returned timestamp for freshness.
 | `evaluate(asset)` | public | Live GuardReport, no storage writes |
 | `refresh(asset)` | public | Evaluate, store and return GuardReport |
 | `status(asset)` | public | Last stored GuardReport, NoRound before the first stored round |
+| `round_at(asset, timestamp)` | public | Option&lt;GuardRound&gt; for the 300-second bucket, including HALT, None for a missing or evicted bucket |
 | `base()`, `assets()` | public | Other(USD), Vec&lt;Asset&gt; in registration order |
 | `decimals()`, `resolution()` | public | 14 and 300 (u32) |
 | `last_timestamp()` | public | Latest stored bucket across all assets, initially 0 |
@@ -63,8 +64,10 @@ time passes. Check the returned timestamp for freshness.
 | `prices(asset, records: u32)` | public | Option&lt;Vec&lt;PriceData&gt;&gt; from the last records slots, newest first, omitting halted slots, None if empty |
 
 The history holds 64 distinct buckets per asset. Storing another round in the
-same bucket replaces its price. The last NORMAL, last open-market NORMAL and
-last usable prices survive replacements and eviction.
+same bucket replaces the entire slot. A `GuardRound` stores `price` (zero for
+HALT), `state`, `reasons` and `timestamp` rounded down to the bucket start.
+SEP-40 reads still include CAUTION prices and omit HALT. The last NORMAL,
+last open-market NORMAL and last usable prices survive replacements and eviction.
 
 Writes and refreshes extend the instance and code TTL and the TTL of persistent
 entries they use from a threshold of 518,400 ledgers to 1,036,800 ledgers
@@ -255,3 +258,55 @@ and `set_chain`. Tests use synthetic NAV, liquidity, roles, ledger time and
 evidence. Challenge tests register both contracts and use the SDK host's
 Stellar Asset Contract for transfers. The freeze test exercises SAC
 authorization. No live market data or off-chain attestation service is included.
+
+## Binary prediction markets
+
+One `prediction_market` instance holds multiple markets. From the repository
+root, compile the market and run the attack demo in the local Soroban host.
+
+```sh
+cargo build --manifest-path contracts/Cargo.toml --release --target wasm32v1-none -p prediction_market
+cargo test --manifest-path contracts/Cargo.toml -p prediction_market naive_market_pays_manipulator_guarded_market_defers
+```
+
+The demo uses a real guard and host Stellar Asset Contract (SAC) with synthetic
+balances and ledger time. The mock SEP-40 feed keeps only the latest sample.
+Its `price` returns that sample for the matching 300-second bucket. Raising
+the sample by 2% pays the YES bettor on the raw feed while the guard reports
+CAUTION and the guarded market retains both stakes.
+
+| Call | Authority | Result or effect |
+| --- | --- | --- |
+| `__constructor(admin)` | admin | Set the deployment admin |
+| `create_market(creator, spec)` | creator | Return a new u64 market ID |
+| `market(id)` | public | Spec, oracle resolution at creation, pools and status (Open, Deferred, Settled or Void) |
+| `bet(user, id, side, amount)` | user | Transfer a positive SEP-41 amount into escrow before close |
+| `pools(id)` | public | Total Yes and No stakes |
+| `position(id, user)` | public | User's stakes and claimed flag |
+| `settle(id)` | public | Return the resulting status, including the deferral reason or settled side and price |
+| `claim(user, id)` | user | Transfer and return the payout or refund once |
+
+`MarketSpec` contains `question`, `asset` (SEP-40), `oracle`, `oracle_kind`
+(Sep40Only or Guard), `condition`, `collateral` (e.g. tUSDC SAC),
+`close_ts`, `expiry_ts`, `settle_window_secs` and `max_defer_secs`. Use contract
+addresses for the oracle, collateral and Stellar asset. The oracle must return a
+positive resolution. Betting must close strictly after creation and strictly
+before `expiry_ts` rounded down to that resolution. The settlement window cannot
+exceed 32 resolutions or the maximum deferral, which is capped at seven days.
+Guard markets also require `settle_window_secs >= resolution` and
+`max_defer_secs < 63 × resolution` to stay within the guard's 64-bucket history.
+
+PriceAbove and PriceBelow compare prices strictly in oracle units.
+NavDeviationAbove is deferred for follow-up because the deviation can itself
+trigger CAUTION. Events are `created`, `bet`, `deferred`, `settled`, `voided` and
+`claimed`, each indexed by market ID. Writes extend the instance and the
+market (including pools) and position entries they use at the guard's TTL
+threshold and target. This includes the market read during a claim.
+
+### Settlement
+
+1. Anyone can call `settle` from `expiry_ts`. For Guard, refresh and settle in the same transaction when possible.
+2. Guard markets void without querying the oracle at or after the earlier of `expiry_ts + max_defer_secs` and `expiry_bucket_start + 63 × resolution`. The expiry bucket starts at `expiry_ts` rounded down to the resolution.
+3. Before that cutoff, `settle` checks `round_at` from the expiry bucket forward, one bucket per whole resolution in `settle_window_secs`. The first bucket whose latest round is NORMAL determines the outcome. A later refresh in the same bucket replaces the earlier round, so a NORMAL round replaced by CAUTION cannot settle. Missing, challenged and HALT rounds also cannot settle. With no match, the market defers with a reason.
+4. Sep40Only asks for `price(asset, expiry_ts)`. On None it accepts `lastprice` only within one resolution either side of expiry. It voids after the deferral deadline.
+5. Winners receive both pools pro rata, rounded down without fees. Dust stays in escrow. Void or an empty winning pool refunds each user's full stake.

@@ -82,11 +82,18 @@ fn config(env: &Env, asset: &Asset) -> AssetConfig {
         .unwrap_or_else(|| panic_with_error!(env, Error::UnknownAsset))
 }
 
-fn history(env: &Env, asset: &Asset) -> Vec<PriceData> {
+fn history(env: &Env, asset: &Asset) -> Vec<GuardRound> {
     env.storage()
         .persistent()
         .get(&Key::History(asset.clone()))
         .unwrap_or_else(|| Vec::new(env))
+}
+
+fn sep40_price(round: GuardRound) -> Option<PriceData> {
+    (round.price > 0).then_some(PriceData {
+        price: round.price,
+        timestamp: round.timestamp,
+    })
 }
 
 #[contract]
@@ -287,7 +294,9 @@ impl Guard {
             rounds.pop_front();
         }
         // Zero reserves a slot for a halted round without exposing its fallback.
-        rounds.push_back(PriceData {
+        rounds.push_back(GuardRound {
+            state: report.state,
+            reasons: report.reasons,
             price: if report.state == State::Halt {
                 0
             } else {
@@ -352,20 +361,24 @@ impl Guard {
     }
 
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
-        history(&env, &asset).last().filter(|p| p.price > 0)
+        history(&env, &asset).last().and_then(sep40_price)
     }
 
     pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
+        Self::round_at(env, asset, timestamp).and_then(sep40_price)
+    }
+
+    pub fn round_at(env: Env, asset: Asset, timestamp: u64) -> Option<GuardRound> {
         let timestamp = round_start(timestamp);
         history(&env, &asset)
             .iter()
-            .find(|p| p.timestamp == timestamp && p.price > 0)
+            .find(|p| p.timestamp == timestamp)
     }
 
     pub fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
         let mut result = Vec::new(&env);
         for p in history(&env, &asset).iter().rev().take(records as usize) {
-            if p.price > 0 {
+            if let Some(p) = sep40_price(p) {
                 result.push_back(p);
             }
         }

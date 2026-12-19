@@ -154,6 +154,15 @@ pub enum State {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuardRound {
+    pub price: i128,
+    pub state: State,
+    pub reasons: u32,
+    pub timestamp: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GuardReport {
     pub state: State,
     pub reasons: u32,

@@ -871,3 +871,40 @@ fn overnight_session_uses_opening_weekday() {
         assert_eq!(f.evaluate().reasons, reasons);
     }
 }
+
+#[test]
+fn round_at_keeps_bucket_state_and_reasons_across_recovery() {
+    let f = Fixture::ready();
+    let c = f.client();
+    let a = &f.asset;
+    assert_eq!(c.round_at(a, &(NOW - 1)), None);
+    f.price(PAR + 200 * BP);
+    c.refresh(a);
+    f.env.ledger().set_timestamp(NOW + 300);
+    c.admin_halt(a, &true);
+    f.env.ledger().set_timestamp(NOW + 600);
+    f.price(PAR);
+    c.admin_halt(a, &false);
+    assert_eq!(
+        c.round_at(a, &(NOW + 299)),
+        Some(GuardRound {
+            price: PAR + 100 * BP,
+            state: State::Caution,
+            reasons: NAV_DEVIATION,
+            timestamp: NOW,
+        })
+    );
+    let halted = c.round_at(a, &(NOW + 301)).unwrap();
+    assert_eq!((halted.state, halted.price), (State::Halt, 0));
+    assert_eq!(halted.reasons, ADMIN_HALT | NAV_DEVIATION | FALLBACK_PRICE);
+    assert_eq!(c.price(a, &(NOW + 301)), None);
+    assert_eq!(
+        c.round_at(a, &(NOW + 600)),
+        Some(GuardRound {
+            price: PAR,
+            state: State::Normal,
+            reasons: 0,
+            timestamp: NOW + 600,
+        })
+    );
+}
