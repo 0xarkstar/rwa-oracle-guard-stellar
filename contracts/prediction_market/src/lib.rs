@@ -278,10 +278,11 @@ impl PredictionMarket {
             OracleKind::Sep40Only => elapsed > spec.max_defer_secs,
             OracleKind::Guard => {
                 let start = spec.expiry_ts - spec.expiry_ts % market.resolution;
-                elapsed >= spec.max_defer_secs
-                    || now - start >= GUARD_CUTOFF_BUCKETS * market.resolution
+                now - start >= GUARD_CUTOFF_BUCKETS * market.resolution
             }
         };
+        let void_if_missing =
+            spec.oracle_kind == OracleKind::Guard && elapsed >= spec.max_defer_secs;
         market.status = if expired {
             events::Voided { id }.publish(&env);
             Status::Void
@@ -290,6 +291,10 @@ impl PredictionMarket {
                 Ok((outcome, price)) => {
                     events::Settled { id, outcome, price }.publish(&env);
                     Status::Settled(outcome, price)
+                }
+                Err(Reason::MissingPrice | Reason::Guard(_)) if void_if_missing => {
+                    events::Voided { id }.publish(&env);
+                    Status::Void
                 }
                 Err(reason) => {
                     events::Deferred { id, reason }.publish(&env);

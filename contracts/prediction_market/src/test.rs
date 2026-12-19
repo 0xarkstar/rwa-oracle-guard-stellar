@@ -11,6 +11,7 @@ use soroban_sdk::{
 const NOW: u64 = 30_000;
 const CLOSE: u64 = NOW + 100;
 const EXPIRY: u64 = NOW + 333;
+const BUCKET_END: u64 = EXPIRY - EXPIRY % 300 + 300;
 const DEADLINE: u64 = EXPIRY + 600;
 const PAR: i128 = 100 * SCALE;
 const BP: i128 = PAR / 10_000;
@@ -106,6 +107,7 @@ impl Fixture {
                 challenge_contract: Some(f.creator.clone()),
             },
         );
+        g.finalize_setup();
         f.publish_par(NOW);
         f
     }
@@ -197,6 +199,7 @@ fn naive_market_pays_manipulator_guarded_market_defers() {
     assert_eq!(c.settle(&naive), Status::Settled(Side::Yes, manipulated));
     assert_eq!(c.claim(&f.alice, &naive), 40);
     assert_eq!(f.balance(&f.alice), 120);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(
         c.settle(&guarded),
         Status::Deferred(Reason::Guard(guard::NAV_DEVIATION))
@@ -255,16 +258,46 @@ fn guarded_yes_and_no_use_expiry_price_and_isolate_pools() {
 }
 
 #[test]
+fn open_bucket_cannot_settle() {
+    let f = Fixture::new();
+    let c = f.client();
+    let start = EXPIRY - EXPIRY % 300;
+    let early = f.create(OracleKind::Guard, Condition::PriceAbove(PAR));
+    let late = f.create(OracleKind::Guard, Condition::PriceAbove(PAR));
+    for id in [early, late] {
+        f.bets(id);
+    }
+    assert_eq!(f.refresh(EXPIRY, PAR + 50 * BP), guard::State::Normal);
+    assert_eq!(c.settle(&early), Status::Deferred(Reason::MissingPrice));
+    assert_eq!(
+        f.refresh(start + 200, PAR + 200 * BP),
+        guard::State::Caution
+    );
+    assert_eq!(f.refresh(start + 300, PAR - BP), guard::State::Normal);
+    f.env.ledger().set_timestamp(start + 599);
+    assert_eq!(
+        c.settle(&early),
+        Status::Deferred(Reason::Guard(guard::NAV_DEVIATION))
+    );
+    f.env.ledger().set_timestamp(start + 600);
+    for id in [early, late] {
+        assert_eq!(c.settle(&id), Status::Settled(Side::No, PAR - BP));
+        assert_eq!(c.claim(&f.bob, &id), 40);
+    }
+}
+
+#[test]
 fn caution_then_normal_in_expiry_bucket() {
     let f = Fixture::new();
     let c = f.client();
     let id = f.create(OracleKind::Guard, Condition::PriceAbove(PAR));
     assert_eq!(f.refresh(EXPIRY, PAR + 101 * BP), guard::State::Caution);
-    let reason = Reason::Guard(guard::NAV_DEVIATION);
+    let reason = Reason::MissingPrice;
     assert_eq!(c.settle(&id), Status::Deferred(reason));
     f.event(events::Deferred { id, reason });
     assert_eq!(c.market(&id).status, Status::Deferred(reason));
     assert_eq!(f.refresh(EXPIRY + 1, PAR - BP), guard::State::Normal);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(c.settle(&id), Status::Settled(Side::No, PAR - BP));
 }
 
@@ -277,6 +310,7 @@ fn halt_until_deadline_voids_and_refunds_both_sides() {
     c.bet(&f.bob, &id, &Side::Yes, &5);
     assert_eq!(f.refresh(EXPIRY, 2 * PAR), guard::State::Halt);
     let reason = Reason::Guard(f.guard().status(&asset()).reasons);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(c.settle(&id), Status::Deferred(reason));
     f.env.ledger().set_timestamp(DEADLINE - 1);
     assert_eq!(c.settle(&id), Status::Deferred(reason));
@@ -338,12 +372,93 @@ fn normal_replaced_by_caution_in_same_bucket_cannot_settle() {
     let id = f.create(OracleKind::Guard, Condition::PriceAbove(PAR + 50 * BP));
     assert_eq!(f.refresh(EXPIRY, PAR), guard::State::Normal);
     assert_eq!(f.refresh(30_400, PAR + 200 * BP), guard::State::Caution);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(
         c.settle(&id),
         Status::Deferred(Reason::Guard(guard::NAV_DEVIATION))
     );
     assert_eq!(f.refresh(30_600, PAR + 80 * BP), guard::State::Normal);
+    f.env.ledger().set_timestamp(BUCKET_END + 300);
     assert_eq!(c.settle(&id), Status::Settled(Side::Yes, PAR + 80 * BP));
+}
+
+#[test]
+fn single_bucket_ending_at_deadline_pays_winner() {
+    let f = Fixture::new();
+    let c = f.client();
+    let mut spec = f.spec(OracleKind::Guard, Condition::PriceAbove(PAR));
+    spec.expiry_ts = BUCKET_END;
+    spec.settle_window_secs = 300;
+    spec.max_defer_secs = 300;
+    let id = c.create_market(&f.creator, &spec);
+    f.bets(id);
+    let price = PAR + 50 * BP;
+    assert_eq!(f.refresh(spec.expiry_ts, price), guard::State::Normal);
+    for offset in [0, 1, 150, 299] {
+        f.env.ledger().set_timestamp(spec.expiry_ts + offset);
+        assert_eq!(c.settle(&id), Status::Deferred(Reason::MissingPrice));
+    }
+    f.env.ledger().set_timestamp(spec.expiry_ts + 300);
+    assert_eq!(c.settle(&id), Status::Settled(Side::Yes, price));
+    assert_eq!(c.claim(&f.alice, &id), 40);
+}
+
+#[test]
+fn last_of_three_buckets_ending_at_deadline_can_settle() {
+    let f = Fixture::new();
+    let c = f.client();
+    let mut spec = f.spec(OracleKind::Guard, Condition::PriceAbove(PAR));
+    spec.expiry_ts = BUCKET_END;
+    spec.settle_window_secs = 900;
+    spec.max_defer_secs = 900;
+    let id = c.create_market(&f.creator, &spec);
+    for offset in [0, 300] {
+        assert_eq!(
+            f.refresh(spec.expiry_ts + offset, PAR + 200 * BP),
+            guard::State::Caution
+        );
+    }
+    let price = PAR + 50 * BP;
+    assert_eq!(f.refresh(spec.expiry_ts + 600, price), guard::State::Normal);
+    for offset in [600, 899] {
+        f.env.ledger().set_timestamp(spec.expiry_ts + offset);
+        assert_eq!(
+            c.settle(&id),
+            Status::Deferred(Reason::Guard(guard::NAV_DEVIATION))
+        );
+    }
+    f.env.ledger().set_timestamp(spec.expiry_ts + 900);
+    assert_eq!(c.settle(&id), Status::Settled(Side::Yes, price));
+}
+
+#[test]
+fn first_normal_is_independent_of_settle_time_until_cutoff() {
+    let f = Fixture::new();
+    let c = f.client();
+    let mut spec = f.spec(OracleKind::Guard, Condition::PriceAbove(PAR));
+    spec.settle_window_secs = 900;
+    spec.max_defer_secs = 900;
+    let ids: [u64; 64] = core::array::from_fn(|_| c.create_market(&f.creator, &spec));
+    let start = EXPIRY - EXPIRY % 300;
+    let first = PAR + 40 * BP;
+    assert_eq!(f.refresh(EXPIRY, PAR + 200 * BP), guard::State::Caution);
+    assert_eq!(c.settle(&ids[0]), Status::Deferred(Reason::MissingPrice));
+    assert_eq!(f.refresh(start + 300, first), guard::State::Normal);
+    assert_eq!(
+        c.settle(&ids[0]),
+        Status::Deferred(Reason::Guard(guard::NAV_DEVIATION))
+    );
+    assert_eq!(f.refresh(start + 600, PAR - BP), guard::State::Normal);
+    let times = [start + 600, start + 900, EXPIRY + spec.max_defer_secs]
+        .into_iter()
+        .chain((4..63).map(|i| start + i * 300))
+        .chain([start + 63 * 300 - 1]);
+    for (id, ts) in ids.iter().zip(times) {
+        f.env.ledger().set_timestamp(ts);
+        assert_eq!(c.settle(id), Status::Settled(Side::Yes, first), "t={ts}");
+    }
+    f.env.ledger().set_timestamp(start + 63 * 300);
+    assert_eq!(c.settle(&ids[63]), Status::Void);
 }
 
 #[test]
@@ -433,7 +548,22 @@ impl ExpensiveOracle {
 }
 
 #[test]
-fn guard_deadline_refunds_without_calling_oracle() {
+fn failed_window_read_defers_until_history_cutoff() {
+    let f = Fixture::new();
+    let c = f.client();
+    let mut spec = f.spec(OracleKind::Guard, Condition::PriceAbove(PAR));
+    spec.oracle = f.feed.clone(); // Has resolution but no round_at.
+    let id = c.create_market(&f.creator, &spec);
+    f.env.ledger().set_timestamp(DEADLINE);
+    assert_eq!(c.settle(&id), Status::Deferred(Reason::MissingStatus));
+    f.env
+        .ledger()
+        .set_timestamp(EXPIRY - EXPIRY % 300 + 63 * 300);
+    assert_eq!(c.settle(&id), Status::Void);
+}
+
+#[test]
+fn guard_history_cutoff_refunds_without_calling_oracle() {
     let f = Fixture::new();
     let c = f.client();
     let mut spec = f.spec(OracleKind::Guard, Condition::PriceAbove(PAR));
@@ -442,7 +572,8 @@ fn guard_deadline_refunds_without_calling_oracle() {
     let after = c.create_market(&f.creator, &spec);
     f.bets(at);
     f.bets(after);
-    for (id, ts) in [(at, DEADLINE), (after, DEADLINE + 30 * 86_400)] {
+    let cutoff = EXPIRY - EXPIRY % 300 + 63 * 300;
+    for (id, ts) in [(at, cutoff), (after, cutoff + 30 * 86_400)] {
         f.env.ledger().set_timestamp(ts);
         assert_eq!(c.settle(&id), Status::Void);
         assert_eq!(c.claim(&f.alice, &id), 10);
@@ -517,6 +648,7 @@ fn caution_round_at_expiry_never_settles_even_after_normal() {
     let id = f.create(OracleKind::Guard, Condition::PriceAbove(PAR + 50 * BP));
     f.bets(id);
     assert_eq!(f.refresh(EXPIRY, PAR + 200 * BP), guard::State::Caution);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(
         c.settle(&id),
         Status::Deferred(Reason::Guard(guard::NAV_DEVIATION))
@@ -526,6 +658,7 @@ fn caution_round_at_expiry_never_settles_even_after_normal() {
         f.guard().price(&asset(), &EXPIRY).unwrap().price,
         PAR + 100 * BP
     );
+    f.env.ledger().set_timestamp(BUCKET_END + 300);
     assert_eq!(c.settle(&id), Status::Settled(Side::No, PAR));
     assert_eq!(c.try_claim(&f.alice, &id), Err(Ok(Error::NoPayout.into())));
     assert_eq!(c.claim(&f.bob, &id), 40);
@@ -538,6 +671,7 @@ fn challenged_round_stays_ineligible_after_clear() {
     let id = f.create(OracleKind::Guard, Condition::PriceAbove(PAR + 50 * BP));
     f.refresh(EXPIRY, PAR + 80 * BP);
     f.guard().set_challenge_flag(&asset(), &true);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(
         c.settle(&id),
         Status::Deferred(Reason::Guard(guard::CHALLENGED))
@@ -545,6 +679,7 @@ fn challenged_round_stays_ineligible_after_clear() {
     f.refresh(EXPIRY + 300, PAR);
     f.guard().set_challenge_flag(&asset(), &false);
     f.guard().refresh(&asset());
+    f.env.ledger().set_timestamp(BUCKET_END + 300);
     assert_eq!(c.settle(&id), Status::Settled(Side::No, PAR));
 }
 
@@ -568,6 +703,7 @@ fn empty_winning_side_refunds_everyone() {
     c.bet(&f.alice, &id, &Side::Yes, &20);
     c.bet(&f.bob, &id, &Side::Yes, &10);
     f.refresh(EXPIRY, PAR);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(c.settle(&id), Status::Settled(Side::No, PAR));
     assert_eq!(c.claim(&f.alice, &id), 20);
     assert_eq!(c.claim(&f.bob, &id), 10);
@@ -583,6 +719,7 @@ fn pro_rata_dust_is_less_than_winner_count() {
     c.bet(&f.bob, &id, &Side::Yes, &2);
     c.bet(&f.bob, &id, &Side::No, &5);
     f.refresh(EXPIRY, PAR + BP);
+    f.env.ledger().set_timestamp(BUCKET_END);
     c.settle(&id);
     assert_eq!(c.claim(&f.bob, &id), 5);
     assert_eq!(c.claim(&f.alice, &id), 2);
@@ -694,6 +831,7 @@ fn market_pool_and_position_ttls_follow_writes_settle_and_claim() {
     let other = f.create(OracleKind::Guard, Condition::PriceAbove(PAR));
     f.bets(other);
     f.refresh(EXPIRY, PAR + BP);
+    f.env.ledger().set_timestamp(BUCKET_END);
     c.settle(&id);
     f.env.ledger().set_sequence_number(target / 2 + 1);
     c.settle(&other);
@@ -755,6 +893,7 @@ fn writes_require_the_named_signer_and_settle_is_public() {
     });
     f.refresh(EXPIRY, PAR + BP);
     f.env.set_auths(&[]);
+    f.env.ledger().set_timestamp(BUCKET_END);
     assert_eq!(c.settle(&id), Status::Settled(Side::Yes, PAR + BP));
     assert!(c.try_claim(&f.alice, &id).is_err());
     f.env.mock_all_auths();
@@ -816,6 +955,7 @@ fn payout_handles_products_larger_than_i128() {
     c.bet(&f.alice, &id, &Side::Yes, &stake);
     c.bet(&f.bob, &id, &Side::No, &stake);
     f.refresh(EXPIRY, PAR + BP);
+    f.env.ledger().set_timestamp(BUCKET_END);
     c.settle(&id);
     assert_eq!(c.claim(&f.alice, &id), 2 * stake);
     assert_eq!(f.balance(&f.market), 0);

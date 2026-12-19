@@ -11,6 +11,8 @@
     { "name": "contracts-wasm", "argv": ["cargo", "build", "--manifest-path", "contracts/Cargo.toml", "--release", "--target", "wasm32v1-none", "-p", "guard"], "timeout_ms": 900000 },
     { "name": "contracts-wasm-challenge", "argv": ["cargo", "build", "--manifest-path", "contracts/Cargo.toml", "--release", "--target", "wasm32v1-none", "-p", "challenge"], "timeout_ms": 900000 },
     { "name": "contracts-wasm-market", "argv": ["cargo", "build", "--manifest-path", "contracts/Cargo.toml", "--release", "--target", "wasm32v1-none", "-p", "prediction_market"], "timeout_ms": 900000 },
+    { "name": "contracts-wasm-perp", "argv": ["cargo", "build", "--manifest-path", "contracts/Cargo.toml", "--release", "--target", "wasm32v1-none", "-p", "perp_lite"], "timeout_ms": 900000 },
+    { "name": "contracts-wasm-option", "argv": ["cargo", "build", "--manifest-path", "contracts/Cargo.toml", "--release", "--target", "wasm32v1-none", "-p", "option_lite"], "timeout_ms": 900000 },
     { "name": "contracts-wasm-size", "argv": ["sh", "contracts/check-wasm-size.sh"], "timeout_ms": 900000 }
   ],
   "protected": [".agents/checks.json"]

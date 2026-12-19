@@ -57,7 +57,7 @@ fn guard_price(client: &OracleClient, market: &Market, now: u64) -> Result<i128,
     let buckets = spec.settle_window_secs / resolution;
     for i in 0..buckets {
         let bucket = start + i * resolution;
-        if bucket > now {
+        if bucket + resolution > now {
             break;
         }
         let round = client

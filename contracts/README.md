@@ -30,7 +30,8 @@ stellar contract info interface --wasm contracts/target/stellar/guard.wasm --out
 
 The network rejects contract code above 131,072 bytes. The release profile
 strips symbols, and `sh contracts/check-wasm-size.sh` builds every workspace
-contract and fails if any Cargo Wasm file exceeds that limit.
+contract and checks the Cargo Wasm sizes of `guard`, `challenge`, `mocks` and
+`prediction_market` against that limit.
 
 ## Interface
 
@@ -427,8 +428,70 @@ threshold and target. This includes the market read during a claim.
 
 ### Settlement
 
-1. Anyone can call `settle` from `expiry_ts`. For Guard, settle right after refresh, same ledger where possible.
-2. Guard markets void without querying the oracle at or after the earlier of `expiry_ts + max_defer_secs` and `expiry_bucket_start + 63 × resolution`. The expiry bucket starts at `expiry_ts` rounded down to the resolution.
-3. Before that cutoff, `settle` checks `round_at` from the expiry bucket forward, one bucket per whole resolution in `settle_window_secs`. The first bucket whose latest round is NORMAL determines the outcome. A later refresh in the same bucket replaces the earlier round, so a NORMAL round replaced by CAUTION cannot settle. Missing, challenged and HALT rounds also cannot settle. With no match, the market defers with a reason.
+1. Anyone can call `settle` from `expiry_ts`. For Guard, refresh during the bucket and settle after it closes.
+2. Guard markets void without querying the oracle at or after `expiry_bucket_start + 63 × resolution`. The expiry bucket starts at `expiry_ts` rounded down to the resolution.
+3. Before that cutoff, `settle` checks `round_at` from the expiry bucket forward, one bucket per whole resolution in `settle_window_secs`. The first completed bucket (end ≤ ledger time) whose final round is NORMAL determines the outcome, even at or after `expiry_ts + max_defer_secs`. A later refresh in the same bucket replaces the earlier round, so a NORMAL round replaced by CAUTION cannot settle. Missing, challenged and HALT rounds also cannot settle. With no match, the market defers with a reason before the deferral deadline and voids at or after it. A failed read or a wrong bucket leaves settlement deferred for retry until the history cutoff.
 4. Sep40Only asks for `price(asset, expiry_ts)`. On None it accepts `lastprice` only within one resolution either side of expiry. It voids after the deferral deadline.
 5. Winners receive both pools pro rata, rounded down without fees. Dust stays in escrow. Void or an empty winning pool refunds each user's full stake.
+
+## Perpetuals and European calls
+
+**CAUTION/HALT pauses liquidation / settlement** in Guard mode. The
+`Sep40Only` twins use the raw feed. Both demos run the real guard and SAC
+in the local host with mock prices, balances and ledger time. A 2% pump
+liquidates a short and pays a call on the raw feed.
+
+```sh
+cargo build --manifest-path contracts/Cargo.toml --release --target wasm32v1-none -p perp_lite
+cargo build --manifest-path contracts/Cargo.toml --release --target wasm32v1-none -p option_lite
+cargo test --manifest-path contracts/Cargo.toml -p perp_lite naive_perp_liquidates_on_pump_guarded_refuses
+cargo test --manifest-path contracts/Cargo.toml -p option_lite naive_call_pays_on_pump_guarded_defers
+```
+
+### perp_lite
+
+| Call | Effect |
+| --- | --- |
+| `__constructor(admin)`, `create_market(admin, spec)` | Admin sets up a market with its own LP vault |
+| `deposit(admin, id, amount)`, `withdraw(admin, id, amount)` | Trusted admin funds or withdraws up to the market’s LP balance |
+| `open(user, id, is_long, collateral, size)` | User opens one position per market at the refreshed price on NORMAL |
+| `close(user, id, min_payout)` | User closes at the served price on NORMAL or CAUTION if the payout meets the minimum |
+| `liquidate(keeper, id, user)` | Keeper receives a fee only below maintenance on NORMAL. CAUTION/HALT returns `Liquidation::Err(LiquidationError::OraclePaused)` and emits `oracle_paused` |
+
+Guard markets call `refresh(asset)` on every open, close and liquidation
+and use that report’s state and price. Sep40Only reads `lastprice`.
+
+`size` is entry notional in collateral base units. Long PnL is
+`size × (mark − entry) / entry`, truncated toward zero. Shorts take the
+opposite side. Maintenance and keeper fees use marked notional (size plus
+long PnL). Rates use basis points, with 10,000 for 1× leverage. Losses
+stop at collateral and fees at remaining equity. Open collateral is reserved
+per token across markets and excluded from LP withdrawals and profit payments.
+A profitable close returns collateral plus the profit available in that market’s
+vault. If the payout in collateral base units is below `min_payout`, the call
+fails with `PayoutBelowMinimum` and the position stays open for a retry after
+a vault top-up. Pass zero to accept any payout. On a successful close, the
+`profit_shortfall` event reports any unpaid profit by market and user.
+The position closes with no further claim.
+
+### option_lite
+
+| Call | Effect |
+| --- | --- |
+| `__constructor(admin)`, `create_series(admin, spec)` | Admin writes up to `capacity` units and deposits `capacity × cap` |
+| `buy(user, id, units)` | Buyer pays `premium_per_unit × units` before the expiry bucket starts |
+| `settle(id)` | Anyone can settle from expiry, retry a deferral or trigger a void at the cutoff |
+| `exercise(user, id)` | Buyer collects the capped cash payout or a full premium refund on void, once |
+| `reclaim(admin, id)` | Writer takes the balance after reserving all buyer payouts or refunds |
+
+Guard scans completed buckets from the expiry bucket onward and uses the
+first NORMAL `round_at` in the window, with the same 32-bucket window limit and 63-bucket history cutoff
+as prediction markets. Until the cutoff, a match settles even at or after
+`expiry_ts + max_defer_secs`. Without a match the series defers before that
+deadline and voids from then on. As with prediction markets, an incomplete
+read defers settlement for retry. At the cutoff or later it voids without
+querying the oracle. Sep40Only uses only
+`price(asset, expiry_ts)` and voids after the deferral deadline.
+Strike is in oracle units. Each unit pays the positive difference between
+settlement price and strike, rounded down to collateral base units and
+limited to `cap`. Premium and cap are in collateral base units.
