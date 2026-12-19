@@ -1,0 +1,11 @@
+[
+  [
+    { "ledger_close_time": "2026-12-19T00:00:01Z", "counter_amount": "99.0000000", "base_account": "future" },
+    { "ledger_close_time": "2026-12-19T00:00:00Z", "counter_amount": "1.0100000", "base_account": "maker", "counter_account": "trader" },
+    { "ledger_close_time": "2026-12-18T12:00:00Z", "counter_amount": "0.9900000", "base_account": "trader", "counter_account": "maker" }
+  ],
+  [
+    { "ledger_close_time": "2026-12-18T00:00:00Z", "counter_amount": "0.0000001", "base_account": "third", "counter_liquidity_pool_id": "a3d84694243b4202b1c571dd96be9043497ec7688315b4307d5deecd10fccae3" },
+    { "ledger_close_time": "2026-12-17T23:59:59Z", "counter_amount": "99.0000000", "base_account": "old" }
+  ]
+]

@@ -9,3 +9,5 @@ dist/
 *.log
 HANDOFF.md
 .DS_Store
+
+.keys/

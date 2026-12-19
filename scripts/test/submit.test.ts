@@ -1,0 +1,57 @@
+import { Account, Keypair, Operation, rpc, TransactionBuilder } from "@stellar/stellar-sdk";
+import { afterEach, expect, it, vi } from "vitest";
+import { txOptions } from "../src/setup.js";
+import { submit } from "../src/submit.js";
+
+const server = new rpc.Server("https://example.invalid");
+const tx = new TransactionBuilder(new Account(Keypair.random().publicKey(), "1"), txOptions)
+  .addOperation(Operation.manageData({ name: "test", value: "1" })).setTimeout(180).build();
+const response = { hash: "test-hash", latestLedger: 1, latestLedgerCloseTime: 1 };
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it.each(["PENDING", "DUPLICATE"] as const)("waits and retries the same transaction before polling %s", async status => {
+  vi.useFakeTimers();
+  const send = vi.spyOn(server, "sendTransaction")
+    .mockResolvedValueOnce({ ...response, status: "TRY_AGAIN_LATER" })
+    .mockResolvedValue({ ...response, status });
+  const poll = vi.spyOn(server, "pollTransaction")
+    .mockResolvedValue({ status: "SUCCESS" } as rpc.Api.GetTransactionResponse);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const done = submit(server, tx, "test");
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(poll).not.toHaveBeenCalled();
+  await vi.runAllTimersAsync();
+  await done;
+  expect(send.mock.calls).toEqual([[tx], [tx]]);
+  expect(log).toHaveBeenCalledWith("test", "transaction", response.hash);
+  expect(poll).toHaveBeenCalledWith(response.hash, { attempts: 60 });
+});
+
+it("stops on persistent backpressure without polling", async () => {
+  vi.useFakeTimers();
+  const send = vi.spyOn(server, "sendTransaction").mockResolvedValue({ ...response, status: "TRY_AGAIN_LATER" });
+  const poll = vi.spyOn(server, "pollTransaction").mockRejectedValue(new Error("unexpected poll"));
+  const failed = expect(submit(server, tx, "test")).rejects.toThrow("TRY_AGAIN_LATER after 5 attempts");
+  await vi.runAllTimersAsync();
+  await failed;
+  expect(send).toHaveBeenCalledTimes(5);
+  expect(poll).not.toHaveBeenCalled();
+});
+
+it("propagates submission and confirmation errors without resubmitting", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const send = vi.spyOn(server, "sendTransaction")
+    .mockResolvedValueOnce({ ...response, status: "ERROR" })
+    .mockResolvedValue({ ...response, status: "PENDING" });
+  const poll = vi.spyOn(server, "pollTransaction")
+    .mockResolvedValue({ status: "NOT_FOUND" } as rpc.Api.GetTransactionResponse);
+  await expect(submit(server, tx, "test")).rejects.toThrow("RPC submission ERROR");
+  expect(poll).not.toHaveBeenCalled();
+  await expect(submit(server, tx, "test")).rejects.toThrow("RPC confirmation NOT_FOUND");
+  expect(send).toHaveBeenCalledTimes(2);
+});

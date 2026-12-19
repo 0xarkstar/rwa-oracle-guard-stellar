@@ -1,0 +1,19 @@
+{
+  "name": "rwa-oracle-guard-scripts",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "bootstrap": "tsx src/bootstrap.ts",
+    "snapshot": "tsx src/snapshot.ts"
+  },
+  "dependencies": { "@stellar/stellar-sdk": "17.5.0" },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.0",
+    "vitest": "^4.1.12"
+  }
+}

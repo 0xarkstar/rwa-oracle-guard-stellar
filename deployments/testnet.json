@@ -1,0 +1,72 @@
+{
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "status": "deployed",
+  "publicKeys": {
+    "issuer": "GBCCVXSTTEDN4FFGNE4RDWZ7B2AZIYQAQYNAR64GSYVWIJ5W7W2P7SN6",
+    "distributor": "GDWVQIFHPPSIPJOA7JAP5A33NIC3XM64PKZCXYQV2OGOIAICTXUBGL2A",
+    "navPublisher": "GDVWSFBL7K5OVAKR7HTWR4MMTQWSBHX7FLZVOHB3NQ3Q4IZJYLYMG4DU",
+    "attester": "GDEWBKNLGUOGX2UPLXWLI7VS3XVGDH3SAIRSYDIEJCHFK7KOYEATVHJD",
+    "marketMaker": "GAA6Y5XR5U2PLKFQBUZQOBL25YXJRYUOMQDMAGS2FSPSCKWJ6P652EQK",
+    "trader": "GARDKJ7MOYGP5TX6L7DQBMBZKP3PVKGLF46UN3KK2MZZUGAPX55WXLRD",
+    "agent": "GDXASIMNGA7Q55RQVHZ4N32B4VAICI43KYBZ5QLE54VY4NIT4VCREVUJ"
+  },
+  "assets": {
+    "tUSTRY": {
+      "code": "tUSTRY",
+      "issuer": "GBCCVXSTTEDN4FFGNE4RDWZ7B2AZIYQAQYNAR64GSYVWIJ5W7W2P7SN6",
+      "sacId": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+      "description": "Mock tokenised US Treasury fund",
+      "mock": true
+    },
+    "tUSDC": {
+      "code": "tUSDC",
+      "issuer": "GBCCVXSTTEDN4FFGNE4RDWZ7B2AZIYQAQYNAR64GSYVWIJ5W7W2P7SN6",
+      "sacId": "CDYMKDURGTK6SGLM7PLBFI3B67QS7DYZHCBVGYAFTCWU6CHOZH4EMUON",
+      "description": "Mock US dollar",
+      "mock": true
+    }
+  },
+  "externalOracles": {
+    "reflectorCex": {
+      "contractId": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+      "standard": "SEP-40",
+      "decimals": 14,
+      "periodSecs": 300
+    },
+    "reflectorFx": {
+      "contractId": "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
+      "feeds": [
+        "MXN"
+      ]
+    },
+    "redStone": {
+      "contractId": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+      "decimals": 8,
+      "feeds": [
+        "CETES",
+        "XLM",
+        "USDC"
+      ]
+    },
+    "chainlink": {
+      "contractId": "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4",
+      "feed": "BTC/USD",
+      "dataId": "01a0b4d920000332000000000000000000000000000000000000000000000000"
+    }
+  },
+  "etherfuseSandbox": {
+    "issuer": "GC3CW7EDYRTWQ635VDIGY6S4ZUF5L6TQ7AA4MWS7LEQDBLUSZXV7UPS4",
+    "homeDomain": "sand.etherfuse.com",
+    "assets": {
+      "USTRY": {
+        "sacId": "CCUGMX7HX6CH6T4XNPALQ7HCVU37RLUNHAYNSAIALTPFHFQVIRIHALBC"
+      },
+      "CETES": {
+        "sacId": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+      }
+    },
+    "cetesXlmPoolId": "a3d84694243b4202b1c571dd96be9043497ec7688315b4307d5deecd10fccae3"
+  }
+}

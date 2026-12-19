@@ -1,1 +1,8 @@
-{ "version": 2, "checks": [], "protected": [".agents/checks.json"] }
+{
+  "version": 2,
+  "checks": [
+    { "name": "scripts-test", "argv": ["npm", "--prefix", "scripts", "test"], "timeout_ms": 300000 },
+    { "name": "scripts-typecheck", "argv": ["npm", "--prefix", "scripts", "run", "typecheck"], "timeout_ms": 300000 }
+  ],
+  "protected": [".agents/checks.json"]
+}

@@ -1,0 +1,79 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { Asset, Keypair, Networks } from "@stellar/stellar-sdk";
+
+export const roles = [
+  "issuer", "distributor", "navPublisher", "attester", "marketMaker", "trader", "agent",
+] as const;
+export type Role = typeof roles[number];
+export type Keys = Record<Role, Keypair>;
+
+export const network = {
+  networkPassphrase: Networks.TESTNET,
+  horizonUrl: "https://horizon-testnet.stellar.org",
+  rpcUrl: "https://soroban-testnet.stellar.org",
+};
+export const deploymentFile = new URL("../../deployments/testnet.json", import.meta.url);
+const keyFile = new URL("../../.keys/testnet.json", import.meta.url);
+
+export function loadKeys(): Keys {
+  let secrets: Record<Role, string>;
+  try {
+    secrets = JSON.parse(readFileSync(keyFile, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    secrets = Object.fromEntries(roles.map(role => [role, Keypair.random().secret()])) as Record<Role, string>;
+    mkdirSync(new URL(".", keyFile), { recursive: true, mode: 0o700 });
+    writeFileSync(keyFile, JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
+  }
+  return Object.fromEntries(roles.map(role => [role, Keypair.fromSecret(secrets[role])])) as Keys;
+}
+
+export function demoAssets(issuer: string) {
+  return { tUSTRY: new Asset("tUSTRY", issuer), tUSDC: new Asset("tUSDC", issuer) };
+}
+
+export const labels = {
+  tUSTRY: "Mock tokenised US Treasury fund",
+  tUSDC: "Mock US dollar",
+};
+
+export function deployment(keys: Keys, status: "prepared" | "deployed") {
+  const issuer = keys.issuer.publicKey();
+  const assets = demoAssets(issuer);
+  const describe = (code: keyof typeof assets) => ({
+    code, issuer, sacId: assets[code].contractId(network.networkPassphrase),
+    description: labels[code], mock: true,
+  });
+  return {
+    ...network, status,
+    publicKeys: Object.fromEntries(roles.map(role => [role, keys[role].publicKey()])),
+    assets: { tUSTRY: describe("tUSTRY"), tUSDC: describe("tUSDC") },
+    externalOracles: {
+      reflectorCex: {
+        contractId: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+        standard: "SEP-40", decimals: 14, periodSecs: 300,
+      },
+      reflectorFx: {
+        contractId: "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W",
+        feeds: ["MXN"],
+      },
+      redStone: {
+        contractId: "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+        decimals: 8, feeds: ["CETES", "XLM", "USDC"],
+      },
+      chainlink: {
+        contractId: "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4",
+        feed: "BTC/USD", dataId: "01a0b4d920000332000000000000000000000000000000000000000000000000",
+      },
+    },
+    etherfuseSandbox: {
+      issuer: "GC3CW7EDYRTWQ635VDIGY6S4ZUF5L6TQ7AA4MWS7LEQDBLUSZXV7UPS4",
+      homeDomain: "sand.etherfuse.com",
+      assets: {
+        USTRY: { sacId: "CCUGMX7HX6CH6T4XNPALQ7HCVU37RLUNHAYNSAIALTPFHFQVIRIHALBC" },
+        CETES: { sacId: "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC" },
+      },
+      cetesXlmPoolId: "a3d84694243b4202b1c571dd96be9043497ec7688315b4307d5deecd10fccae3",
+    },
+  };
+}
