@@ -36,7 +36,7 @@ impl Fixture {
         let admin = Address::generate(&env);
         let contract = env.register(Challenge, (&admin,));
         assert_eq!(env.auths()[0].0, admin);
-        let guard = env.register(Guard, (&admin,));
+        let guard = env.register(Guard, (&admin, &Address::generate(&env), &600u64));
         let oracle = env.register(MockOracle, ());
         let symbol = symbol_short!("RWA");
         let guard_asset = oracle_guard::Asset::Other(symbol.clone());
@@ -104,14 +104,17 @@ impl Fixture {
                 fx: Vec::new(&self.env),
                 token: None,
                 watch_holders: Vec::new(&self.env),
-                nav: NavConfig {
-                    publisher: self.admin.clone(),
+                nav: Some(NavConfig {
+                    publishers: vec![&self.env, self.admin.clone()],
+                    nav_quorum: 1,
                     max_age_secs: 3600,
                     quote: Quote::Usd,
                     expected_daily_accrual_bps: 0,
                     jump_tolerance_bps: 0,
-                },
+                    nav_agree_bps: 0,
+                }),
                 thresholds: Thresholds {
+                    max_fallback_age_secs: 3600,
                     min_sources: 1,
                     max_dispersion_bps: 50,
                     nav_dev_caution_bps: 100,
@@ -127,7 +130,8 @@ impl Fixture {
                     open_minute: 0,
                     close_minute: 0,
                 },
-                attester: self.admin.clone(),
+                attesters: vec![&self.env, self.admin.clone()],
+                min_attesters: 1,
                 issuer: self.admin.clone(),
                 challenge_contract,
             },
@@ -139,9 +143,10 @@ impl Fixture {
         let a = &self.guard_asset;
         self.set_registration(Some(self.contract.clone()));
         self.price(100);
-        g.publish_nav(a, &(100 * SCALE), &NOW);
+        g.publish_nav(a, &self.admin, &(100 * SCALE), &NOW);
         g.post_snapshot(
             a,
+            &self.admin,
             &oracle_guard::MarketSnapshot {
                 volume_24h_usd: SCALE,
                 trades_24h: 1,
@@ -168,6 +173,16 @@ impl Fixture {
         RealGuard::new(&self.env, &self.cfg.guard)
             .status(&self.guard_asset)
             .state
+    }
+
+    fn assert_cleared(&self) {
+        let g = RealGuard::new(&self.env, &self.cfg.guard);
+        assert_eq!(
+            g.status(&self.guard_asset).reasons & oracle_guard::CHALLENGED,
+            0
+        );
+        g.refresh(&self.guard_asset);
+        assert_eq!(self.state(), GuardState::Normal);
     }
 
     fn client(&self) -> ChallengeClient<'_> {
@@ -300,7 +315,7 @@ fn evidence_kinds_finalize_only_after_window() {
         c.finalize(&id);
         assert_eq!(c.get(&id).phase, Phase::Accepted);
         assert_eq!(c.open_count(&f.asset), 0);
-        assert_eq!(f.state(), GuardState::Normal);
+        f.assert_cleared();
         assert!(c.try_finalize(&id).is_err());
         f.balances(20, 0, 30, 0);
     }
@@ -344,7 +359,7 @@ fn arbiter_awards_both_ways_and_pool_keeps_odd_unit() {
             assert_eq!(c.get(&id).phase, Phase::Rejected);
             f.balances(-101, 50, 151, 0);
         }
-        assert_eq!(f.state(), GuardState::Normal);
+        f.assert_cleared();
     }
 }
 
@@ -493,7 +508,7 @@ fn only_the_last_open_challenge_clears_the_guard() {
     assert_eq!(f.state(), GuardState::Caution);
     c.resolve(&second, &false);
     assert_eq!(c.open_count(&f.asset), 0);
-    assert_eq!(f.state(), GuardState::Normal);
+    f.assert_cleared();
     assert_eq!(c.required_bond(&f.asset), 101);
     f.balances(-202, 101, 101, 0);
 }
@@ -509,7 +524,7 @@ fn expiring_caution_does_not_settle_or_clear_a_newer_flag() {
     f.advance(1);
     f.env.set_auths(&[]);
     c.expire_caution(&old);
-    assert_eq!(f.state(), GuardState::Normal);
+    f.assert_cleared();
     assert_eq!(c.open_count(&f.asset), 1);
     assert_eq!(c.get(&old).phase, Phase::Disputed);
     f.balances(-101, -101, 0, 202);
@@ -520,7 +535,7 @@ fn expiring_caution_does_not_settle_or_clear_a_newer_flag() {
     assert_eq!(f.state(), GuardState::Caution);
     f.advance(90);
     c.expire_caution(&new);
-    assert_eq!(f.state(), GuardState::Normal);
+    f.assert_cleared();
     c.finalize(&new);
     assert_eq!(c.open_count(&f.asset), 0);
     f.balances(-81, 50, 31, 0);
@@ -619,8 +634,44 @@ fn expiring_one_of_two_active_flags_preserves_caution() {
     assert_eq!(f.state(), GuardState::Caution);
     f.advance(55);
     c.finalize(&new);
-    assert_eq!(f.state(), GuardState::Normal);
+    f.assert_cleared();
     c.finalize(&old);
+    f.balances(0, 0, 0, 0);
+}
+
+#[test]
+fn checked_commit_rejects_a_refresh_before_taking_the_bond() {
+    let f = Fixture::new();
+    let c = f.client();
+    let g = RealGuard::new(&f.env, &f.cfg.guard);
+    let hash = c.commitment_of(&f.asset, &Claim::LiveStateMismatch, &f.salt, &f.challenger);
+    let stale = |round| {
+        assert_eq!(
+            c.try_commit_checked(&f.challenger, &f.asset, &hash, &round, &State::Normal),
+            Err(Ok(Error::RoundChanged.into()))
+        );
+        assert_eq!(c.required_bond(&f.asset), f.cfg.base_bond);
+        f.balances(0, 0, 0, 0);
+    };
+    let old = g.status(&f.guard_asset);
+    f.advance(300);
+    let new = g.refresh(&f.guard_asset);
+    stale(old.timestamp);
+    // A refresh can also replace a round without changing its timestamp.
+    f.price(102);
+    assert_eq!(g.refresh(&f.guard_asset).timestamp, new.timestamp);
+    stale(new.timestamp);
+    f.price(106);
+    let id = c.commit_checked(
+        &f.challenger,
+        &f.asset,
+        &hash,
+        &new.timestamp,
+        &State::Caution,
+    );
+    f.advance(5);
+    c.reveal(&id, &Claim::LiveStateMismatch, &f.salt);
+    assert_eq!(c.get(&id).phase, Phase::Accepted);
     f.balances(0, 0, 0, 0);
 }
 
@@ -675,6 +726,23 @@ fn second_watcher_recovers_escalated_bond() {
 }
 
 #[test]
+fn refunded_mismatches_do_not_escalate_the_next_bond() {
+    let f = Fixture::new();
+    let c = f.client();
+    for _ in 0..3 {
+        f.price(102);
+        let id = f.commit(&Claim::LiveStateMismatch);
+        assert_eq!(c.required_bond(&f.asset), 202);
+        f.advance(5);
+        f.price(100);
+        c.reveal(&id, &Claim::LiveStateMismatch, &f.salt);
+        assert_eq!(c.get(&id).phase, Phase::Refunded);
+        assert_eq!(c.required_bond(&f.asset), 101);
+    }
+    f.balances(0, 0, 0, 0);
+}
+
+#[test]
 fn recovered_live_price_refunds_true_mismatch() {
     let f = Fixture::new();
     f.price(102);
@@ -694,6 +762,25 @@ fn unknown_asset_rejected_before_bond() {
         .try_commit(&f.challenger, &unknown, &f.salt)
         .is_err());
     f.balances(0, 0, 0, 0);
+}
+
+#[test]
+fn first_evidence_reveal_keeps_reward_when_copier_finalizes_first() {
+    let f = Fixture::new();
+    let c = f.client();
+    c.fund(&f.admin, &100);
+    let claim = f.evidence("ThinMarket");
+    let first = f.reveal(&claim);
+    let hash = c.commitment_of(&f.asset, &claim, &f.salt, &f.disputer);
+    let copy = c.commit(&f.disputer, &f.asset, &hash);
+    f.advance(5);
+    c.reveal(&copy, &claim, &f.salt);
+    f.advance(60);
+    c.finalize(&copy);
+    assert_eq!(c.pool(), 100);
+    assert_eq!(c.claimable(&f.disputer), c.get(&copy).bond);
+    c.finalize(&first);
+    f.balances(20, 0, 80, 0);
 }
 
 #[test]
@@ -748,7 +835,7 @@ fn frozen_winner_cannot_block_settlement() {
             c.finalize(&id);
         }
         assert_eq!(c.open_count(&f.asset), 0);
-        assert_eq!(f.state(), GuardState::Normal);
+        f.assert_cleared();
         assert_eq!(c.get(&id).phase, Phase::Accepted);
         let owed = if disputed { 171 } else { 121 };
         assert_eq!(c.claimable(&f.challenger), owed);
@@ -792,7 +879,7 @@ fn arbiter_timeout_refunds_both_bonds() {
     assert_eq!(c.claimable(&f.disputer), 101);
     assert_eq!(c.required_bond(&f.asset), 101);
     assert_eq!(c.open_count(&f.asset), 0);
-    assert_eq!(f.state(), GuardState::Normal);
+    f.assert_cleared();
     f.balances(0, 0, 100, 0);
 }
 
@@ -805,6 +892,15 @@ fn unregistered_guard_cannot_block_finalize() {
     f.advance(60);
     c.finalize(&id);
     f.assert_flag_failure(id, false);
+    let g = RealGuard::new(&f.env, &f.cfg.guard);
+    let asset = &f.guard_asset;
+    assert_eq!(g.refresh(asset).state, GuardState::Caution);
+    g.finalize_setup();
+    g.clear_challenge(asset);
+    assert_eq!(g.refresh(asset).state, GuardState::Caution);
+    f.advance(600);
+    g.execute(&oracle_guard::Action::ClearChallenge(asset.clone()));
+    f.assert_cleared();
     assert_eq!(c.open_count(&f.asset), 0);
     f.balances(0, 0, 0, 0);
 }
@@ -845,8 +941,13 @@ fn writes_extend_instance_and_persistent_ttl() {
         Key::RoundReward(f.asset.clone(), NOW - NOW % 300),
     ]);
     let id = f.reveal(&f.evidence("ThinMarket"));
+    let queue = || Key::EvidenceQueue(f.asset.clone(), BytesN::from_array(&f.env, &[3; 32]));
+    check(&[queue()]);
     f.advance(60);
     f.client().finalize(&id);
+    f.env.as_contract(&f.contract, || {
+        assert!(!f.env.storage().persistent().has(&queue()));
+    });
     check(&[Key::EvidenceReward(
         f.asset.clone(),
         BytesN::from_array(&f.env, &[3; 32]),

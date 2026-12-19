@@ -98,6 +98,7 @@ pub enum Error {
     BadCommitment = 9,
     InvalidKind = 10,
     BondOverflow = 11,
+    RoundChanged = 12,
 }
 
 #[contracttype]
@@ -109,6 +110,7 @@ enum Key {
     Record(u64),
     Activity(Asset),
     Claimable(Address),
+    EvidenceQueue(Asset, BytesN<32>),
     EvidenceReward(Asset, BytesN<32>),
     RoundReward(Asset, u64),
 }
@@ -118,7 +120,7 @@ struct Activity {
     pending: u32,
     open: u32,
     flagged: u32,
-    // Commit times of settled challenges still inside the rolling window.
+    // Commit times of non-refunded settlements inside the rolling window.
     recent: Vec<u64>,
 }
 
@@ -229,21 +231,57 @@ fn credit(env: &Env, to: Address, amount: i128) {
     save(env, Key::Claimable(to), &balance);
 }
 
-fn first_acceptance(env: &Env, r: &Record) -> bool {
-    let key = match &r.claim {
-        Disclosure::Revealed(Claim::Evidence(e)) => {
-            Key::EvidenceReward(r.asset.clone(), e.evidence_hash.clone())
-        }
-        Disclosure::Revealed(Claim::LiveStateMismatch) => {
-            Key::RoundReward(r.asset.clone(), r.corrected_round.unwrap())
-        }
-        Disclosure::Hidden => unreachable!(),
-    };
-    if env.storage().persistent().has(&key) {
-        return false;
+// Reserve the reward in reveal order until the first eligible win.
+fn reserve_evidence(env: &Env, asset: &Asset, e: &Evidence, id: u64) {
+    let store = env.storage().persistent();
+    if store.has(&Key::EvidenceReward(asset.clone(), e.evidence_hash.clone())) {
+        return;
     }
-    save(env, key, &true);
-    true
+    let key = Key::EvidenceQueue(asset.clone(), e.evidence_hash.clone());
+    let mut queue = store
+        .get::<_, Vec<u64>>(&key)
+        .unwrap_or_else(|| Vec::new(env));
+    queue.push_back(id);
+    save(env, key, &queue);
+}
+
+fn settle_reward(env: &Env, id: u64, r: &Record) -> bool {
+    let store = env.storage().persistent();
+    let wins = r.phase == Phase::Accepted;
+    match &r.claim {
+        Disclosure::Revealed(Claim::Evidence(e)) => {
+            let key = Key::EvidenceQueue(r.asset.clone(), e.evidence_hash.clone());
+            let Some(mut queue) = store.get::<_, Vec<u64>>(&key) else {
+                return false;
+            };
+            let index = queue.first_index_of(id).unwrap();
+            if wins && index == 0 {
+                store.remove(&key);
+                save(
+                    env,
+                    Key::EvidenceReward(r.asset.clone(), e.evidence_hash.clone()),
+                    &true,
+                );
+                return true;
+            }
+            queue.remove(index);
+            if queue.is_empty() {
+                store.remove(&key);
+            } else {
+                save(env, key, &queue);
+            }
+            false
+        }
+        Disclosure::Revealed(Claim::LiveStateMismatch) if wins => {
+            let key = Key::RoundReward(r.asset.clone(), r.corrected_round.unwrap());
+            if store.has(&key) {
+                return false;
+            }
+            save(env, key, &true);
+            true
+        }
+        _ => false,
+    }
 }
 
 fn settle(env: &Env, cfg: &Config, id: u64, mut r: Record, outcome: Phase) {
@@ -257,12 +295,15 @@ fn settle(env: &Env, cfg: &Config, id: u64, mut r: Record, outcome: Phase) {
         clear_caution(env, cfg, id, &mut r, &mut a);
     }
     prune(env, cfg, &mut a);
-    if env.ledger().timestamp() - r.committed_at < cfg.escalation_window_secs {
+    if outcome != Phase::Refunded
+        && env.ledger().timestamp() - r.committed_at < cfg.escalation_window_secs
+    {
         a.recent.push_back(r.committed_at);
     }
     save(env, Key::Activity(r.asset.clone()), &a);
     r.phase = outcome;
     save(env, Key::Record(id), &r);
+    let eligible = settle_reward(env, id, &r);
 
     if outcome == Phase::Refunded {
         credit(env, r.challenger, r.bond);
@@ -273,7 +314,6 @@ fn settle(env: &Env, cfg: &Config, id: u64, mut r: Record, outcome: Phase) {
         return;
     }
     let wins = outcome == Phase::Accepted;
-    let eligible = wins && first_acceptance(env, &r);
     let mut pool = Challenge::pool(env.clone());
     let reward = if eligible { cfg.reward.min(pool) } else { 0 };
     if eligible && reward < cfg.reward {
@@ -419,6 +459,33 @@ impl Challenge {
     }
 
     pub fn commit(env: Env, challenger: Address, asset: Asset, commitment: BytesN<32>) -> u64 {
+        Self::commit_inner(env, challenger, asset, commitment, None)
+    }
+
+    pub fn commit_checked(
+        env: Env,
+        challenger: Address,
+        asset: Asset,
+        commitment: BytesN<32>,
+        expected_round: u64,
+        expected_state: State,
+    ) -> u64 {
+        Self::commit_inner(
+            env,
+            challenger,
+            asset,
+            commitment,
+            Some((expected_round, expected_state)),
+        )
+    }
+
+    fn commit_inner(
+        env: Env,
+        challenger: Address,
+        asset: Asset,
+        commitment: BytesN<32>,
+        expected: Option<(u64, State)>,
+    ) -> u64 {
         challenger.require_auth();
         let cfg = config_for_write(&env);
         let mut a = activity(&env, &asset);
@@ -426,6 +493,9 @@ impl Challenge {
         let amount = bond(&env, &cfg, &a);
         let guard = GuardClient::new(&env, &cfg.guard);
         let stored = guard.status(&asset);
+        if expected.is_some_and(|round| round != (stored.timestamp, stored.state)) {
+            panic_with_error!(&env, Error::RoundChanged);
+        }
         let live_at_commit = guard.evaluate(&asset).state;
         transfer(
             &env,
@@ -547,6 +617,7 @@ impl Challenge {
                     panic_with_error!(&env, Error::InvalidKind);
                 }
                 r.phase = Phase::Open;
+                reserve_evidence(&env, &r.asset, &e, id);
                 r.caution = set_flag(&env, &cfg, id, &r.asset, true);
                 let mut a = activity(&env, &r.asset);
                 a.pending -= 1;

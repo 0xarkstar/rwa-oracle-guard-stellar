@@ -1,6 +1,10 @@
 #![no_std]
 
 mod evaluate;
+mod governance;
+mod observations;
+mod transition;
+pub use governance::{Action, Change, Proposal};
 pub mod events;
 mod sources;
 mod types;
@@ -25,16 +29,28 @@ pub enum Error {
     InvalidData = 5,
     NoChallengeContract = 6,
     NoRound = 7,
+    TooEarly = 8,
+    NoProposal = 9,
 }
 
 #[contracttype]
 enum Key {
     Admin,
+    Guardian,
+    Delay,
+    Epoch,
+    Finalized,
+    Queued(u64, Action),
+    Transition(Asset),
     Assets,
     Timestamp,
     Config(Asset),
     Nav(Asset),
-    Previous(Asset),
+    Count(Asset),
+    Checkpoint(Asset, u64),
+    PendingNav(Asset),
+    NavDisagree(Asset),
+    Votes(Asset),
     Snapshot(Asset),
     Issuer(Asset),
     Challenged(Asset),
@@ -101,74 +117,27 @@ pub struct Guard;
 
 #[contractimpl]
 impl Guard {
-    pub fn __constructor(env: Env, admin: Address) {
+    pub fn __constructor(env: Env, admin: Address, guardian: Address, delay: u64) {
+        if delay == 0 || admin == guardian {
+            panic_with_error!(&env, Error::InvalidConfig);
+        }
         admin.require_auth();
+        env.storage().instance().set(&Key::Guardian, &guardian);
+        env.storage().instance().set(&Key::Delay, &delay);
         env.storage().instance().set(&Key::Admin, &admin);
         extend_ttl(&env, &[]);
         events::Initialized { admin }.publish(&env);
     }
 
-    pub fn set_asset(env: Env, asset: Asset, config: AssetConfig) {
-        require_admin(&env);
-        let s = &config.schedule;
-        let t = &config.thresholds;
-        if (!config.watch_holders.is_empty() && config.token.is_none())
-            || config
-                .token
-                .as_ref()
-                .is_some_and(|token| !is_contract(token))
-            || config
-                .sources
-                .iter()
-                .chain(config.fx.iter())
-                .any(|feed| !feed.source.has_contract_address())
-            || t.nav_dev_halt_bps < t.nav_dev_caution_bps
-            || t.min_volume_24h_usd < 0
-            || (!s.always_open
-                && (s.open_minute == s.close_minute
-                    || s.open_minute >= 1440
-                    || s.close_minute > 1440
-                    || s.weekday_mask > 127))
-        {
-            panic_with_error!(&env, Error::InvalidConfig);
-        }
-        let store = env.storage().persistent();
-        let key = Key::Config(asset.clone());
-        if let Some(old) = store.get::<_, AssetConfig>(&key) {
-            if old.nav.quote != config.nav.quote {
-                store.remove(&Key::Nav(asset.clone()));
-                store.remove(&Key::Previous(asset.clone()));
-            }
-        } else {
-            let mut assets = Self::assets(env.clone());
-            assets.push_back(asset.clone());
-            store.set(&Key::Assets, &assets);
-        }
-        store.set(&key, &config);
-        extend_ttl(&env, &[Key::Assets, key]);
-        events::AssetConfigured { asset }.publish(&env);
+    pub fn pending_nav(env: Env, asset: Asset) -> Option<PriceData> {
+        env.storage().persistent().get(&Key::PendingNav(asset))
     }
 
-    pub fn publish_nav(env: Env, asset: Asset, nav: i128, ts: u64) {
-        config(&env, &asset).nav.publisher.require_auth();
-        let store = env.storage().persistent();
-        let key = Key::Nav(asset.clone());
-        if nav <= 0 || ts > env.ledger().timestamp() {
-            panic_with_error!(&env, Error::InvalidData);
-        }
-        if let Some(last) = store.get::<_, PriceData>(&key) {
-            if ts <= last.timestamp {
-                panic_with_error!(&env, Error::InvalidData);
-            }
-            store.set(&Key::Previous(asset.clone()), &last);
-        }
-        store.set(
-            &key,
-            &PriceData {
-                price: nav,
-                timestamp: ts,
-            },
-        );
+    pub fn publish_nav(env: Env, asset: Asset, publisher: Address, nav: i128, ts: u64) {
+        let cfg = config(&env, &asset)
+            .nav
+            .unwrap_or_else(|| panic_with_error!(&env, Error::InvalidData));
+        observations::submit(&env, &asset, &cfg, publisher, nav, ts);
         events::NavPublished {
             asset: asset.clone(),
             nav,
@@ -178,20 +147,8 @@ impl Guard {
         Self::refresh(env, asset);
     }
 
-    pub fn post_snapshot(env: Env, asset: Asset, snapshot: MarketSnapshot) {
-        config(&env, &asset).attester.require_auth();
-        let key = Key::Snapshot(asset.clone());
-        let store = env.storage().persistent();
-        if snapshot.ts > env.ledger().timestamp()
-            || snapshot.volume_24h_usd < 0
-            || snapshot.depth_usd < 0
-            || store
-                .get::<_, MarketSnapshot>(&key)
-                .is_some_and(|last| last.ts > snapshot.ts)
-        {
-            panic_with_error!(&env, Error::InvalidData);
-        }
-        store.set(&key, &snapshot);
+    pub fn post_snapshot(env: Env, asset: Asset, attester: Address, snapshot: MarketSnapshot) {
+        observations::post(&env, &asset, &config(&env, &asset), attester, &snapshot);
         events::SnapshotPosted {
             asset: asset.clone(),
             snapshot,
@@ -201,29 +158,27 @@ impl Guard {
     }
 
     pub fn issuer_flag(env: Env, asset: Asset, flag: IssuerFlag) {
-        config(&env, &asset).issuer.require_auth();
-        env.storage()
-            .persistent()
-            .set(&Key::Issuer(asset.clone()), &flag);
-        events::IssuerChanged {
-            asset: asset.clone(),
-            flag,
+        if matches!(flag, IssuerFlag::None) {
+            panic_with_error!(&env, Error::InvalidData);
         }
-        .publish(&env);
-        Self::refresh(env, asset);
+        config(&env, &asset).issuer.require_auth();
+        set_issuer(&env, asset, flag);
+    }
+
+    pub fn clear_issuer(env: Env, asset: Asset) {
+        require_admin(&env);
+        config(&env, &asset);
+        governance::schedule(&env, Action::ClearIssuer(asset), Change::Clear);
     }
 
     pub fn admin_halt(env: Env, asset: Asset, active: bool) {
         require_admin(&env);
-        env.storage()
-            .persistent()
-            .set(&Key::Halted(asset.clone()), &active);
-        events::AdminHalt {
-            asset: asset.clone(),
-            active,
+        if active {
+            set_halt(&env, asset, true);
+        } else {
+            config(&env, &asset);
+            governance::schedule(&env, Action::Unhalt(asset), Change::Clear);
         }
-        .publish(&env);
-        Self::refresh(env, asset);
     }
 
     pub fn set_challenge_flag(env: Env, asset: Asset, active: bool) {
@@ -231,41 +186,39 @@ impl Guard {
             .challenge_contract
             .unwrap_or_else(|| panic_with_error!(&env, Error::NoChallengeContract))
             .require_auth();
-        env.storage()
-            .persistent()
-            .set(&Key::Challenged(asset.clone()), &active);
-        events::ChallengeChanged {
-            asset: asset.clone(),
-            active,
-        }
-        .publish(&env);
-        Self::refresh(env, asset);
+        set_challenge(&env, asset, active);
     }
 
     pub fn evaluate(env: Env, asset: Asset) -> GuardReport {
         let cfg = config(&env, &asset);
-        Self::evaluate_config(&env, asset, &cfg)
+        Self::evaluate_config(&env, asset, &cfg, false)
     }
 
-    fn evaluate_config(env: &Env, asset: Asset, cfg: &AssetConfig) -> GuardReport {
+    fn evaluate_config(env: &Env, asset: Asset, cfg: &AssetConfig, persist: bool) -> GuardReport {
         let store = env.storage().persistent();
         let input = Inputs {
             nav: store.get(&Key::Nav(asset.clone())),
-            previous: store.get(&Key::Previous(asset.clone())),
-            snapshot: store.get(&Key::Snapshot(asset.clone())),
+            pending: store.has(&Key::PendingNav(asset.clone())),
+            disagree: store.has(&Key::NavDisagree(asset.clone())),
+            snapshot: observations::snapshot(env, &asset, cfg),
             issuer: store.get(&Key::Issuer(asset.clone())).unwrap_or_default(),
             challenged: store.get(&Key::Challenged(asset.clone())).unwrap_or(false),
             halted: store.get(&Key::Halted(asset.clone())).unwrap_or(false),
             last_open_normal: store.get(&Key::LastOpenNormal(asset.clone())),
             last_normal: store.get(&Key::LastNormal(asset.clone())),
-            last_usable: store.get(&Key::LastUsable(asset)),
+            last_usable: store.get(&Key::LastUsable(asset.clone())),
+            asset,
         };
-        evaluate::evaluate(env, cfg, &input)
+        evaluate::evaluate(env, cfg, &input, persist)
     }
 
     pub fn refresh(env: Env, asset: Asset) -> GuardReport {
         let cfg = config(&env, &asset);
-        let report = Self::evaluate_config(&env, asset.clone(), &cfg);
+        let report = Self::evaluate_config(&env, asset.clone(), &cfg, true);
+        Self::record(env, asset, &cfg, report)
+    }
+
+    fn record(env: Env, asset: Asset, cfg: &AssetConfig, report: GuardReport) -> GuardReport {
         let store = env.storage().persistent();
         let key = Key::Latest(asset.clone());
         let previous = store.get::<_, GuardReport>(&key);
@@ -279,7 +232,13 @@ impl Guard {
             .publish(&env);
         }
         if report.state == State::Normal {
-            store.set(&Key::LastNormal(asset.clone()), &report.price);
+            store.set(
+                &Key::LastNormal(asset.clone()),
+                &PriceData {
+                    price: report.price,
+                    timestamp: env.ledger().timestamp(),
+                },
+            );
             if evaluate::is_open(&cfg.schedule, env.ledger().timestamp()) {
                 store.set(&Key::LastOpenNormal(asset.clone()), &report.price);
             }
@@ -315,7 +274,11 @@ impl Guard {
                 Key::Assets,
                 Key::Config(asset.clone()),
                 Key::Nav(asset.clone()),
-                Key::Previous(asset.clone()),
+                Key::Count(asset.clone()),
+                Key::PendingNav(asset.clone()),
+                Key::NavDisagree(asset.clone()),
+                Key::Votes(asset.clone()),
+                Key::Transition(asset.clone()),
                 Key::Snapshot(asset.clone()),
                 Key::Issuer(asset.clone()),
                 Key::Challenged(asset.clone()),
@@ -384,6 +347,104 @@ impl Guard {
         }
         (!result.is_empty()).then_some(result)
     }
+}
+
+fn set_halt(env: &Env, asset: Asset, active: bool) {
+    governance::invalidate(env, Action::Unhalt(asset.clone()));
+    env.storage()
+        .persistent()
+        .set(&Key::Halted(asset.clone()), &active);
+    events::AdminHalt {
+        asset: asset.clone(),
+        active,
+    }
+    .publish(env);
+    emergency(env, &asset, ADMIN_HALT, active);
+}
+
+fn set_issuer(env: &Env, asset: Asset, flag: IssuerFlag) {
+    governance::invalidate(env, Action::ClearIssuer(asset.clone()));
+    env.storage()
+        .persistent()
+        .set(&Key::Issuer(asset.clone()), &flag);
+    events::IssuerChanged {
+        asset: asset.clone(),
+        flag,
+    }
+    .publish(env);
+    match flag {
+        IssuerFlag::Frozen => emergency(env, &asset, ISSUER_FREEZE, true),
+        IssuerFlag::RedemptionsPaused => emergency(env, &asset, REDEMPTIONS_PAUSED, true),
+        IssuerFlag::None => emergency(env, &asset, ISSUER_FREEZE | REDEMPTIONS_PAUSED, false),
+    }
+}
+
+fn set_challenge(env: &Env, asset: Asset, active: bool) {
+    governance::invalidate(env, Action::ClearChallenge(asset.clone()));
+    env.storage()
+        .persistent()
+        .set(&Key::Challenged(asset.clone()), &active);
+    events::ChallengeChanged {
+        asset: asset.clone(),
+        active,
+    }
+    .publish(env);
+    emergency(env, &asset, CHALLENGED, active);
+}
+
+// Never invoke a feed or SAC on a safety write. A clear can remove a flag
+// but only a fresh evaluation can promote a cached round.
+fn emergency(env: &Env, asset: &Asset, bit: u32, active: bool) {
+    let cfg = config(env, asset);
+    let store = env.storage().persistent();
+    let now = env.ledger().timestamp();
+    let mut r = store
+        .get::<_, GuardReport>(&Key::Latest(asset.clone()))
+        .unwrap_or(GuardReport {
+            state: State::Halt,
+            reasons: REFRESH_REQUIRED,
+            price: 0,
+            nav_usd: None,
+            median: None,
+            sources_fresh: 0,
+            sources_total: cfg.sources.len(),
+            timestamp: round_start(now),
+        });
+    if active {
+        if bit == ISSUER_FREEZE || bit == REDEMPTIONS_PAUSED {
+            r.reasons &= !(ISSUER_FREEZE | REDEMPTIONS_PAUSED);
+        }
+        r.reasons |= bit;
+    } else {
+        r.reasons = (r.reasons & !bit) | REFRESH_REQUIRED;
+    }
+    if cfg.nav.is_none() {
+        r.nav_usd = None;
+        r.reasons &= !(NAV_STALE | NAV_JUMP | NAV_DEVIATION | NAV_DISAGREE | FX_STALE);
+    }
+    if cfg.min_attesters == 0 {
+        r.reasons &= !(SNAPSHOT_STALE | THIN_MARKET);
+    }
+    let fallback = store
+        .get::<_, PriceData>(&Key::LastNormal(asset.clone()))
+        .filter(|last| now - last.timestamp <= cfg.thresholds.max_fallback_age_secs);
+    if r.state == State::Halt
+        || fallback.is_none()
+        || r.reasons & (ADMIN_HALT | ISSUER_FREEZE | REDEMPTIONS_PAUSED) != 0
+    {
+        r.state = State::Halt;
+        if r.price > 0 {
+            r.reasons |= FALLBACK_PRICE;
+        }
+    } else {
+        r.state = State::Caution;
+        if cfg.nav.is_none() {
+            r.price = fallback.unwrap().price;
+            r.reasons |= FALLBACK_PRICE;
+        }
+    }
+    r.timestamp = round_start(now);
+    Guard::record(env.clone(), asset.clone(), &cfg, r);
 }
 
 #[cfg(test)]

@@ -21,6 +21,7 @@ struct Fixture {
     guard: Address,
     feed: Address,
     token: Address,
+    admin: Address,
     creator: Address,
     alice: Address,
     bob: Address,
@@ -43,9 +44,10 @@ impl Fixture {
             .address();
         let f = Self {
             market: env.register(PredictionMarket, (&admin,)),
-            guard: env.register(Guard, (&admin,)),
+            guard: env.register(Guard, (&admin, &Address::generate(&env), &600u64)),
             feed: env.register(MockOracle, ()),
             token,
+            admin: admin.clone(),
             creator: Address::generate(&env),
             alice: Address::generate(&env),
             bob: Address::generate(&env),
@@ -72,15 +74,18 @@ impl Fixture {
                 fx: Vec::new(e),
                 token: None,
                 watch_holders: Vec::new(e),
-                nav: guard::NavConfig {
-                    publisher: admin.clone(),
+                nav: Some(guard::NavConfig {
+                    publishers: vec![e, admin.clone()],
+                    nav_quorum: 1,
                     max_age_secs: 3600,
                     quote: guard::Quote::Usd,
                     expected_daily_accrual_bps: 0,
                     jump_tolerance_bps: 0,
-                },
+                    nav_agree_bps: 0,
+                }),
                 thresholds: guard::Thresholds {
                     min_sources: 1,
+                    max_fallback_age_secs: 3600,
                     max_dispersion_bps: 50,
                     nav_dev_caution_bps: 100,
                     nav_dev_halt_bps: 500,
@@ -95,7 +100,8 @@ impl Fixture {
                     open_minute: 0,
                     close_minute: 0,
                 },
-                attester: admin.clone(),
+                attesters: vec![e, admin.clone()],
+                min_attesters: 1,
                 issuer: admin,
                 challenge_contract: Some(f.creator.clone()),
             },
@@ -107,9 +113,10 @@ impl Fixture {
     fn publish_par(&self, ts: u64) {
         self.env.ledger().set_timestamp(ts);
         self.quote(PAR, ts);
-        self.guard().publish_nav(&asset(), &PAR, &ts);
+        self.guard().publish_nav(&asset(), &self.admin, &PAR, &ts);
         self.guard().post_snapshot(
             &asset(),
+            &self.admin,
             &guard::MarketSnapshot {
                 volume_24h_usd: 0,
                 trades_24h: 0,
@@ -537,6 +544,7 @@ fn challenged_round_stays_ineligible_after_clear() {
     );
     f.refresh(EXPIRY + 300, PAR);
     f.guard().set_challenge_flag(&asset(), &false);
+    f.guard().refresh(&asset());
     assert_eq!(c.settle(&id), Status::Settled(Side::No, PAR));
 }
 
@@ -777,7 +785,9 @@ fn constructor_requires_admin_auth() {
 fn missing_round_defers_and_a_late_raw_price_cannot_revive_market() {
     let f = Fixture::new();
     let c = f.client();
-    let fresh_guard = f.env.register(Guard, (&f.creator,));
+    let fresh_guard = f
+        .env
+        .register(Guard, (&f.creator, &Address::generate(&f.env), &600u64));
     let id = c.create_market(
         &f.creator,
         &MarketSpec {

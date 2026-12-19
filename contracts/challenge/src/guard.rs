@@ -9,7 +9,7 @@ pub enum Asset {
 }
 
 #[contracttype]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub enum State {
     Normal,
     Caution,

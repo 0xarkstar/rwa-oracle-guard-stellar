@@ -7,6 +7,9 @@ pub struct Initialized {
 }
 
 #[contractevent]
+pub struct SetupFinalized {}
+
+#[contractevent]
 pub struct AssetConfigured {
     #[topic]
     pub asset: Asset,
@@ -55,4 +58,10 @@ pub struct StateChanged {
     pub state: State,
     pub reasons: u32,
     pub timestamp: u64,
+}
+
+#[contractevent]
+pub struct Queued {
+    pub action: crate::Action,
+    pub eta: u64,
 }

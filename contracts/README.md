@@ -28,6 +28,10 @@ stellar contract build --manifest-path contracts/Cargo.toml --locked --out-dir c
 stellar contract info interface --wasm contracts/target/stellar/guard.wasm --output rust
 ```
 
+The network rejects contract code above 131,072 bytes. The release profile
+strips symbols, and `sh contracts/check-wasm-size.sh` builds every workspace
+contract and fails if any Cargo Wasm file exceeds that limit.
+
 ## Interface
 
 `Asset` is `Stellar(Address)` or `Other(Symbol)`. All prices, NAVs and USD
@@ -35,23 +39,47 @@ amounts are positive or zero as applicable, encoded as `i128` in units of
 10⁻¹⁴. Timestamps are Unix seconds (`u64`) unless marked otherwise.
 `PriceData` contains `price` and `timestamp`.
 
-Supply the admin address at deployment (`-- --admin <address>` in Stellar CLI).
-The constructor requires that admin's authorization. Configure the asset,
-publish NAV and post a snapshot. Each successful `publish_nav`, `post_snapshot`,
-`issuer_flag`, `admin_halt` and `set_challenge_flag` stores a round in the same
-transaction, so `status` and `lastprice` reflect the change immediately.
-Call `refresh` after configuration or external feed and SAC changes, and as
-time passes. Check the returned timestamp for freshness.
+### Deployment order
+
+1. Deploy with the single `__constructor(admin, guardian, delay)`. The admin
+   authorizes deployment. Use separate addresses and a positive delay in
+   seconds, e.g. `-- --admin <admin> --guardian <guardian> --delay 600`.
+2. During setup call `set_asset(asset, config)` for each asset, including the
+   issuer, applicable NAV publishers and attesters, and optional challenge contract. Check
+   roles and feeds before opening the guard to consumers.
+3. Call `finalize_setup()` as admin. This permanently ends immediate setup.
+4. Collect `publish_nav` and `post_snapshot` calls for each enabled quorum. Call
+   `refresh` after configuration, external feed or SAC changes, flag clears,
+   and as time passes. Check the returned timestamp for freshness.
+
+After setup, each queued action has one slot. Replacing a proposal restarts
+its delay. Read `proposal(action)` for the payload and `eta = now + delay`.
+Anyone can `execute(action)` at or after eta except for an admin transfer,
+which requires `accept_admin()` by the nominee. The guardian can cancel
+until execution. New safety writes invalidate pending clears of that flag.
+NAV and snapshot submissions refresh the stored round. Emergency writes
+store a conservative round using cached data without calling any feed or SAC.
+Clearing a flag removes its bit but leaves the round at HALT or CAUTION until
+a fresh evaluation is stored.
 
 | Call | Authority | Result or effect |
 | --- | --- | --- |
-| `__constructor(admin: Address)` | supplied admin | Set the admin atomically at deployment |
-| `set_asset(asset, config)` | admin | Register or replace an AssetConfig and its roles |
-| `publish_nav(asset, nav, ts)` | NAV publisher | Positive NAV in quote currency, strictly increasing ts |
-| `post_snapshot(asset, snapshot)` | attester | Replace liquidity data, nondecreasing ts |
-| `issuer_flag(asset, flag)` | issuer | Set None, Frozen or RedemptionsPaused |
-| `admin_halt(asset, active)` | admin | Set or clear the halt |
+| `finalize_setup()` | admin | End setup and emit `setup_finalized` |
+| `setup_finalized()` | public | `true` once setup has ended and every change waits for the delay |
+| `set_asset(asset, config)` | admin | Queue `Configure(asset)` including role rotations and thresholds |
+| `set_guardian(address)` | admin | Queue `Guardian` |
+| `propose_admin(admin)`, `accept_admin()` | admin, then nominee | `Admin` always waits for the delay. Acceptance invalidates prior proposals |
+| `cancel(action)` | guardian | Remove a proposal |
+| `guardian_halt(asset)` | guardian | Immediate HALT |
+| `revoke_publisher(asset, address)`, `revoke_attester(asset, address)` | guardian | Remove a role, invalidate pending configuration and halt immediately |
+| `publish_nav(asset, publisher, nav, ts)` | listed publisher | Fresh positive quoted NAV, strictly increasing ts per publisher |
+| `pending_nav(asset)` | public | Last rejected jump, cleared on acceptance or quote change |
+| `post_snapshot(asset, attester, snapshot)` | listed attester | Replace liquidity data, nondecreasing ts per attester |
+| `issuer_flag(asset, flag)` | issuer | Frozen or RedemptionsPaused, both HALT |
+| `clear_issuer(asset)` | admin | Queue `ClearIssuer(asset)` |
+| `admin_halt(asset, active)` | admin | Immediate halt or queue `Unhalt(asset)` |
 | `set_challenge_flag(asset, active)` | registered challenge contract | Set or clear a challenge |
+| `clear_challenge(asset)` | admin | Queue `ClearChallenge(asset)` while unregistered |
 | `evaluate(asset)` | public | Live GuardReport, no storage writes |
 | `refresh(asset)` | public | Evaluate, store and return GuardReport |
 | `status(asset)` | public | Last stored GuardReport, NoRound before the first stored round |
@@ -80,14 +108,46 @@ reference prices, latest report and history. Refresh each asset separately.
 `sources_fresh` and `sources_total` (both u32, excluding FX), and `timestamp`.
 
 * NORMAL uses the median. For even counts the midpoint rounds down.
-* CAUTION clamps the median to the NAV band. The allowed displacement rounds
-  down to whole price units. A stale published NAV still participates in the
-  comparison and clamp when convertible. If NAV is missing or FX conversion
-  fails, CAUTION serves the last stored NORMAL price with `FALLBACK_PRICE`.
+* CAUTION clamps the market median to the intersection of the agreeing
+  votes' NAV bands. If the bands do not overlap, the guard halts. The allowed
+  displacement rounds down to whole price units. A stale published NAV still
+  participates in the comparison and clamp when convertible. If NAV is disabled
+  or missing, or if FX conversion fails, CAUTION serves the last stored NORMAL
+  price with `FALLBACK_PRICE`.
   The timestamp marks the current bucket, so the fallback price can be older.
-  Without a prior NORMAL price the guard enters HALT in this case.
+  CAUTION without a NAV band or with a stale NAV becomes HALT if the last
+  NORMAL is missing or older than `max_fallback_age_secs`. Age uses the exact
+  ledger time of that NORMAL, independent of bucket replacement and refresh.
 * HALT takes precedence. Only the report carries the last NORMAL or CAUTION
   price for diagnostics, or zero if there has never been one.
+
+## Threat model
+
+Contract flaws can bypass checks even with honest operators. Tests cover
+cumulative NAV moves, source replacement, stale fallbacks, emergency writes
+and competing challenge claims. Weak key management can also expose an
+authorized key. The table assumes an honest setup, separate operators,
+independent feeds and an active guardian monitoring the queue.
+
+| Stolen key | What a thief can do | What limits the damage |
+| --- | --- | --- |
+| Admin | Halt, propose new roles, feeds or limits, request recovery | Delay and guardian cancellation. Source changes and loosened limits also need a full agreement window each when applied in sequence |
+| Guardian | Halt, revoke publishers or attesters, cancel legitimate changes | No price input, grant or recovery authority. A thief can deny service, including by cancelling guardian rotation |
+| NAV publisher | Submit false values or withhold votes. With quorum two or more, force CAUTION `NAV_DISAGREE` or shift an agreeing median by at most half of `nav_agree_bps` | A quorum batch is adopted only when every fresh vote agrees within `nav_agree_bps`, otherwise the accepted NAV stays. Rolling jump bound, pending jumps and independent market comparison |
+| Attester | Understate liquidity or claim a deep market | Fresh quorum and fieldwise minima preserve a dissenting thin report |
+| Issuer flagger | Force HALT | Only delayed admin action can clear the flag. SAC checks still apply |
+| Challenge arbiter | Resolve a disputed Evidence claim at once, which ends its CHALLENGED CAUTION early and awards both bonds to either side | Acts only on disputed claims before the resolution timeout. Clearing removes only the CHALLENGED bit: the next refresh still applies every guard check, and the arbiter has no price input. Without the arbiter the flag ends anyway at `revealed_at + max_caution_secs` |
+
+Use Stellar multisig accounts in production. Keep roles separate even where
+the same address could be configured for several jobs. Require at least two
+publishers and two attesters to prevent unilateral submissions. Quorum one
+is a compatibility mode that trusts one initial NAV or liquidity report.
+With a NAV quorum, one stolen publisher key cannot lift HALT or CAUTION, walk
+the NAV or hide a real NAV move: a vote outside `nav_agree_bps` of the others
+blocks adoption and shows `NAV_DISAGREE` until the publishers agree again or
+the guardian revokes the key (which halts) and the admin reconfigures. A delay
+only buys time for intervention. Compromised quorums, collusion and a
+guardian that fails to intervene are outside these guarantees.
 
 ## AssetConfig
 
@@ -95,10 +155,62 @@ reference prices, latest report and history. Refresh each asset separately.
 | --- | --- |
 | `sources`, `fx` | Vec&lt;Feed&gt; for USD per token and USD per quote unit respectively. Use an empty FX list for USD. |
 | `token`, `watch_holders` | Optional SAC address and Vec&lt;Address&gt;. A nonempty watch list requires a token. |
-| `nav` | NavConfig with publisher, max_age_secs, quote (Usd or Fx), expected_daily_accrual_bps and jump_tolerance_bps. Changing quote clears both NAV observations. |
-| `thresholds` | min_sources, max_dispersion_bps, nav_dev_caution_bps, nav_dev_halt_bps, snapshot_max_age_secs, min_volume_24h_usd, min_trades_24h and closed_move_bps. Halt threshold must be at least the caution threshold. |
+| `nav` | Option&lt;NavConfig&gt; with publishers, nav_quorum, max_age_secs, quote (Usd or Fx), expected_daily_accrual_bps, jump_tolerance_bps and nav_agree_bps. Changing quote or disabling NAV clears NAV history. |
+| `thresholds` | max_fallback_age_secs, min_sources, max_dispersion_bps, nav_dev_caution_bps, nav_dev_halt_bps, snapshot_max_age_secs, min_volume_24h_usd, min_trades_24h and closed_move_bps. Halt threshold must be at least the caution threshold. |
 | `schedule` | always_open bypasses the UTC schedule. weekday_mask selects opening days from Monday bit 0 to Sunday bit 6. Sessions include open_minute (0–1439) and exclude close_minute (0–1440). A lower close minute ends the session on the next UTC day. Equal endpoints are invalid. |
-| `attester`, `issuer`, `challenge_contract` | Two addresses and an optional address. Challenge writes fail when unregistered. |
+| `attesters`, `min_attesters`, `issuer`, `challenge_contract` | Address list, quorum, issuer address and optional challenge address. Challenge writes fail when unregistered. |
+
+Configure NAV and market snapshots independently per asset.
+
+* Set `nav: None` and use an empty `fx` list for an asset without issuer NAV.
+  The guard skips NAV and FX checks, reports `nav_usd: None` and rejects NAV submissions.
+* Set `attesters: []` **and** `min_attesters: 0` to disable market snapshots.
+  The guard skips `SNAPSHOT_STALE` and `THIN_MARKET` and rejects snapshot submissions.
+* For example, XLM with both checks disabled and `min_sources: 2` can start
+  NORMAL on two fresh, agreeing SEP-40 and RedStone prices. If one expires,
+  CAUTION reports `SOURCES_LOW | FALLBACK_PRICE` and serves the last stored
+  NORMAL price. Without a recent NORMAL, the same shortage causes HALT.
+
+Publishers must be distinct, as must attesters. Each enabled quorum must
+be between one and its list length. Each fresh NAV vote counts once toward
+a batch. At quorum the guard consumes the batch. If the highest and lowest
+fresh votes differ by more than `nav_agree_bps` of the lowest, nothing is
+adopted, the pending NAV is kept and the asset shows CAUTION `NAV_DISAGREE`
+until a later batch agrees. Otherwise the guard takes the median and dates
+it to the oldest vote. The accepted batch retains both extremes. The guard
+reports the median in USD and checks the market against both extremes in
+USD. Crossing either vote's caution or halt threshold triggers that state,
+with HALT taking precedence. Within a 24-hour window, compare to the most recent
+accepted NAV at or before the window start, or the first accepted NAV during
+bootstrap. Also check the last acceptance. Both comparisons use ledger
+acceptance times, prorated daily accrual and the configured tolerance.
+A jump stays pending and leaves the accepted NAV and its age unchanged.
+
+After setup, changing price feeds, FX feeds or the NAV quote starts
+`SOURCE_CHANGE`. Enabling or disabling NAV also starts this window, as does
+loosening a limit: a higher `nav_dev_caution_bps`, `nav_dev_halt_bps`,
+`max_dispersion_bps`, `nav_agree_bps`, `jump_tolerance_bps` or
+`expected_daily_accrual_bps`, or a lower `min_sources` or `nav_quorum`.
+The guard holds the last NORMAL median during CAUTION, subject to the
+fallback age limit and any stronger HALT. If there was no NORMAL, the old
+USD NAV or median supplies the comparison only. A replacement with no
+comparison point fails with `NoRound`. To exit, store agreeing observations
+at most 300 seconds apart for 24 hours. All sources must be fresh and the
+market and NAV checks must pass under the new limits throughout the window.
+A failed observation or gap restarts the window.
+
+With unchanged sources, FX and quote, a persistent market gap within the new
+band can complete this window. Restoring the original feeds, quote and limits
+clears a pending quarantine. For a replacement, each price and both NAV
+extremes at each applicable FX rate must also agree with the original
+reference within the smallest `nav_dev_caution_bps` applied during the window.
+Another replacement during quarantine keeps that reference and strict band.
+
+**Limit of the protection.** A stolen admin key can widen the band, wait
+for quarantine to finish, then swap feeds using the wider band. This takes
+two visible, timelocked changes and at least 48 hours of `SOURCE_CHANGE`
+across the two windows. The guardian can cancel either proposal while it is
+queued, before execution.
 
 Each Feed has `max_age_secs: u64` and a `source`. All source and FX contract
 addresses and the optional token must be contract addresses (`C…`).
@@ -116,7 +228,8 @@ unrepresentable conversions are excluded. Scaling down truncates.
 
 `MarketSnapshot` carries `volume_24h_usd`, `trades_24h`,
 `unique_traders_24h`, `depth_usd` and `ts`. Counts and basis points are u32.
-Only volume and trades gate liquidity. NAV and snapshot writes reject future
+Take the minimum of each field across all fresh distinct attesters. Below
+`min_attesters` the snapshot is unavailable. Only volume and trades gate liquidity. NAV and snapshot writes reject future
 timestamps. FX conversion multiplies NAV by the fresh FX median and rounds down.
 
 ## Reason bits
@@ -129,21 +242,24 @@ comparisons (10,000 bps = 100%). The constants are exported by the guard crate.
 | 0x0001 | SOURCES_LOW | Positive fresh count below min_sources |
 | 0x0002 | NO_SOURCES | Zero fresh prices, HALT |
 | 0x0004 | DISPERSION | A fresh price too far from the median |
-| 0x0008 | NAV_STALE | NAV missing or too old |
+| 0x0008 | NAV_STALE | Required NAV missing or too old |
 | 0x0010 | FX_STALE | No usable FX conversion for Fx |
 | 0x0020 | NAV_DEVIATION | Absolute median deviation relative to USD NAV exceeds caution, HALT above halt threshold |
-| 0x0040 | NAV_JUMP | Absolute change relative to previous quoted NAV exceeds daily accrual prorated by elapsed seconds plus tolerance |
+| 0x0040 | NAV_JUMP | Pending NAV exceeded the rolling or last-acceptance bound |
 | 0x0080 | CLOSED_MARKET_MOVE | Closed and median moved too far from the last NORMAL price stored while open, if any |
-| 0x0100 | SNAPSHOT_STALE | Snapshot missing or too old |
+| 0x0100 | SNAPSHOT_STALE | Required snapshot missing or too old |
 | 0x0200 | THIN_MARKET | Volume or trades below minimum |
 | 0x0400 | ISSUER_FREEZE | Frozen flag or watched SAC authorization not confirmed, HALT |
 | 0x0800 | REDEMPTIONS_PAUSED | Issuer paused redemptions, HALT |
 | 0x1000 | CHALLENGED | Active challenge |
 | 0x2000 | ADMIN_HALT | Admin halt active, HALT |
-| 0x4000 | FALLBACK_PRICE | CAUTION serves the last NORMAL price without a NAV band, or HALT reports a previous usable price |
+| 0x4000 | FALLBACK_PRICE | CAUTION serves the last NORMAL price without a NAV band or during a source transition, or HALT reports a previous usable price |
+| 0x8000 | SOURCE_CHANGE | Source agreement window pending |
+| 0x10000 | REFRESH_REQUIRED | Safety write needs a fresh evaluation |
+| 0x20000 | NAV_DISAGREE | The last quorum batch of NAV votes disagreed beyond nav_agree_bps, nothing adopted |
 
 Events use the name as the first topic and the asset as the second, except
-`initialized` which has no asset. The other names are `asset_configured`,
+`initialized`, `setup_finalized` and `queued`. The latter carries the action and eta. The other names are `asset_configured`,
 `nav_published`, `snapshot_posted`, `issuer_changed`, `challenge_changed`,
 `admin_halt` and `state_changed`. The latter emits on the first stored round and
 state transitions with state, reasons and bucket timestamp.
@@ -155,7 +271,10 @@ once. Supply the `guard` and SEP-41 `bond_token` addresses (tUSDC SAC for
 the demo), the `arbiter`, and the amounts and windows below. Register this
 contract as the asset's `challenge_contract` in the guard and store an initial
 round. A commit requires a stored round and reads the live state before
-taking the bond. Keep registration in place so flag changes can succeed.
+taking the bond. To reject a stale observation, use
+`commit_checked(challenger, asset, commitment, expected_round, expected_state)`.
+It returns `RoundChanged` before transfer if the stored timestamp or state
+changed, including a state change within one bucket. Keep registration in place so flag changes can succeed.
 Amounts use the bond token's smallest unit. Anyone can authorize
 `fund(from, amount)` from their own balance. `pool()` excludes locked bonds
 and credits awaiting withdrawal.
@@ -217,21 +336,24 @@ remove that claim's flag contribution without settling it or releasing funds.
 Other flagged claims keep their protection. Deadlines require a caller.
 A failed guard flag update emits `flag_failed` with the asset and requested
 boolean. Reveal and settlement continue. A failed clear can leave the guard
-flag set until the registered contract clears it.
+flag set. If the guard drops this contract’s registration while flagged,
+CAUTION persists (subject to HALT) until the guard admin queues
+`clear_challenge(asset)` and someone executes it and refreshes the asset.
 
 ### Incentives and accounting
 
 * `required_bond(asset)` starts at `base_bond`. For each unsettled commit
-  or claim, and each settled one committed less than `escalation_window_secs`
+  or claim, and each non-refunded settlement committed less than `escalation_window_secs`
   ago, add `ceil(current * escalation_bps / 10000)` once. At 10,000 bps,
   three successive bonds are 1×, 2× and 4×. Call `expire` to close abandoned
   commits. A disputer matches the original bond even after escalation.
 * The winner recovers their bond. In a dispute they also get half the
   loser's bond rounded down, with the rest going to the pool. Only a winning
   challenger gets `reward`, paid at settlement from the pre-slash pool.
-  Only the first acceptance per `(asset, evidence_hash)` or
-  `(asset, corrected round timestamp)` earns a pool reward. Later wins
-  recover the bond without another reward. A short pool pays its available
+  The first evidence reveal reserves the reward per `(asset, evidence_hash)` even if a copier
+  settles first. Rejection or refund releases the slot to the next open
+  reveal. Live mismatches pay once per `(asset, corrected round timestamp)`.
+  Later wins recover the bond without another reward. A short pool pays its available
   balance and emits `pool_short`, even if empty. No top-up is owed later.
 * Settlement and refunds credit `claimable(to)`. The recipient authorizes
   `withdraw(to)` to transfer the entire credit to that same address. If a
@@ -305,7 +427,7 @@ threshold and target. This includes the market read during a claim.
 
 ### Settlement
 
-1. Anyone can call `settle` from `expiry_ts`. For Guard, refresh and settle in the same transaction when possible.
+1. Anyone can call `settle` from `expiry_ts`. For Guard, settle right after refresh, same ledger where possible.
 2. Guard markets void without querying the oracle at or after the earlier of `expiry_ts + max_defer_secs` and `expiry_bucket_start + 63 × resolution`. The expiry bucket starts at `expiry_ts` rounded down to the resolution.
 3. Before that cutoff, `settle` checks `round_at` from the expiry bucket forward, one bucket per whole resolution in `settle_window_secs`. The first bucket whose latest round is NORMAL determines the outcome. A later refresh in the same bucket replaces the earlier round, so a NORMAL round replaced by CAUTION cannot settle. Missing, challenged and HALT rounds also cannot settle. With no match, the market defers with a reason.
 4. Sep40Only asks for `price(asset, expiry_ts)`. On None it accepts `lastprice` only within one resolution either side of expiry. It voids after the deferral deadline.
