@@ -41,3 +41,14 @@ it("decodes independent guard reason bits in contract order", () => {
     "SOURCES_LOW", "NAV_STALE", "THIN_MARKET", "ISSUER_FREEZE", "ADMIN_HALT", "FALLBACK_PRICE",
   ]);
 });
+
+it("decodes every guard bit individually and keeps NAV disagreement in mixed masks", () => {
+  const flags = [
+    "SOURCES_LOW", "NO_SOURCES", "DISPERSION", "NAV_STALE", "FX_STALE", "NAV_DEVIATION",
+    "NAV_JUMP", "CLOSED_MARKET_MOVE", "SNAPSHOT_STALE", "THIN_MARKET", "ISSUER_FREEZE",
+    "REDEMPTIONS_PAUSED", "CHALLENGED", "ADMIN_HALT", "FALLBACK_PRICE", "SOURCE_CHANGE",
+    "REFRESH_REQUIRED", "NAV_DISAGREE",
+  ];
+  flags.forEach((name, bit) => expect(reasons(1 << bit)).toEqual([name]));
+  expect(reasons(0x20000 | 0x40)).toEqual(["NAV_JUMP", "NAV_DISAGREE"]);
+});

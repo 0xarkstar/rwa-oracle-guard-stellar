@@ -24,7 +24,7 @@ Before running either command, bootstrap the demo accounts and deploy and initia
 
 - `.keys/testnet.json` contains testnet secret keys named `agent`, `attester` and `marketMaker`. Fund the agent with testnet XLM and tUSDC and give it a tUSDC trustline.
 - `deployments/testnet.json` contains the bootstrap network settings and the issuer and `sacId` for each of `assets.tUSTRY` and `assets.tUSDC`. The `contracts` object holds `guard`, `challenge`, `predictionMarket`, `sdexFeed` and `secondaryFeed`. The keeper reads the decimal IDs in `markets.guard` and `markets.naive`. It reads each market's expiry from the contract.
-- Register the guard assets, feed sources, attester and challenge contract. Publish the initial issuer NAV and store a round. The NAV publisher remains separate from the agent.
+- Register the guard assets, feed sources, attester and challenge contract. Publish the initial issuer NAV and store a round. Only the configured publishers submit NAV votes. The agent never publishes NAV.
 
 ## Prediction markets
 
@@ -34,17 +34,17 @@ The keeper calls `settle` at most once per market per resolution bucket (300 sec
 
 For a registered local Guard asset, the keeper reuses a confirmed refresh in the same bucket. Otherwise it waits for refresh confirmation before submitting the group's settlements. Refresh and settlement are separate transactions in different ledgers. A failed refresh skips that group for this pass. Sep40Only markets and markets without a locally refreshable asset settle independently. After the expiry bucket, the keeper tries the demo Sep40Only market before the reporter overwrites the feed's only retained sample.
 
-For a past expiry bucket, the watcher records `round_at(asset, expiry_ts)` in the journal as `expiry_round` after the local group's settlement attempts. The record includes state, reason bits, price and bucket timestamp. A halted round has state `Halt` and price zero. A missing or evicted round is null. The contract may use a later normal round within the window.
+For a past expiry bucket, the watcher records `round_at(asset, expiry_ts)` in the journal as `expiry_round` after the local group's settlement attempts. The record includes state, reason bits, decoded reason names, price and bucket timestamp. A halted round has state `Halt` and price zero. A missing or evicted round is null. The contract may use a later normal round within the window.
 
 ## What runs
 
 The keeper first resumes pending reveals, expires missed commits, finalizes undisputed claims, clears overdue caution flags and calls `resolve_timeout` on overdue disputes. Each pass then processes new observations in this order.
 
-1. **Reporter** reads the tUSTRY/tUSDC pair from Horizon. The adapter in `src/market.ts` copies and extends the aggregation in `scripts/src/market.ts` so one set of trades supplies the snapshot, VWAP and evidence. The market maker sets the publicly writable mock SEP-40 feeds. The SDEX feed uses the deliberately manipulable window VWAP, falling back to the two-sided midpoint. It skips a missing price. The second venue is a **mock issuer quote** using published USD NAV with a signed spread. The attester timestamps the snapshot at the earlier of the RPC and Horizon ledger closes. If a newer snapshot is already posted, the reporter waits for the next pass. The demo treats one tUSDC as one USD.
+1. **Reporter** reads the tUSTRY/tUSDC pair from Horizon. The adapter in `src/market.ts` copies and extends the aggregation in `scripts/src/market.ts` so one set of trades supplies the snapshot, VWAP and evidence. The market maker sets the publicly writable mock SEP-40 feeds. The SDEX feed uses the deliberately manipulable window VWAP, falling back to the two-sided midpoint. It skips a missing price. The second venue is a **mock issuer quote** using accepted USD NAV with a signed spread. The attester timestamps the snapshot at the earlier of the RPC and Horizon ledger closes. If the same attester has already posted a newer snapshot, the reporter waits for the next pass. The demo treats one tUSDC as one USD.
 2. **Keeper** refreshes each registered asset once per 300-second ledger-time bucket regardless of market state. The guard also stores a round on each snapshot post. The keeper handles settlement as described above.
 3. **Watcher** reads `status` and `evaluate` only for assets the keeper tried to refresh in this pass. It files `LiveStateMismatch` only if the live state is still stricter, for example after a failed refresh. This avoids spending a bond on stale feeds that the agent just updated. Other checks run every pass using the NAV, posted snapshot and market observations from before the reporter's writes.
 
-The watcher checks the last published NAV against the prior observed value, using the guard's previous observation to fill gaps. The allowed absolute move is the asset's prorated daily accrual plus jump tolerance. Once Horizon has indexed the posted timestamp, the watcher recomputes 24-hour trades, volume and unique accounts at that timestamp. Historical depth is compared only when the agent recorded a contemporaneous book. Horizon serves the current book.
+The watcher records the accepted NAV and the lowest and highest agreeing votes. It compares the last two guard checkpoints at their ledger acceptance times, falling back to the journal's observations when checkpoints are unavailable. It checks a pending jump against the accepted NAV separately. Only the accepted NAV supplies the market reference. The allowed absolute move is the asset's prorated daily accrual plus jump tolerance. Once Horizon has indexed the reporting attester's posted timestamp, the watcher recomputes 24-hour trades, volume and unique accounts at that timestamp. Historical depth is compared only when the agent recorded a contemporaneous book. Horizon serves the current book.
 
 The keeper withdraws the agent's claimable balance at the end of the pass.
 

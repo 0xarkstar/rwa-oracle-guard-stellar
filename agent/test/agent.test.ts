@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Challenges, due } from "../src/challenges.js";
 import { submit, SubmitError, Client, type Challenge, type Prediction } from "../src/client.js";
 import { deployment, settings } from "../src/config.js";
-import type { Finding, Snapshot } from "../src/detect.js";
+import type { Finding, Price, Snapshot } from "../src/detect.js";
 import { canonical, explain } from "../src/evidence.js";
 import { pass, refreshDue, settleDue } from "../src/run.js";
 import { Journal, summary } from "../src/state.js";
@@ -322,7 +322,8 @@ function marketFixture() {
   const data = {
     rpc: 90_000, horizon: 90_000, trades: [] as ReturnType<typeof trade>[], book: false,
     bid: 99, ask: 101, amount: "5",
-    posted: null as Snapshot | null, nav: null as { price: bigint; timestamp: bigint } | null,
+    posted: null as Snapshot | null, nav: null as Price | null, pending: null as Price | null,
+    previous: undefined as Price | undefined, latest: undefined as Price | undefined,
   };
   vi.stubGlobal("fetch", async (input: string) => {
     const url = new URL(input);
@@ -344,7 +345,11 @@ function marketFixture() {
       markets: [] as string[], horizonUrl: "https://example.invalid", sdexFeed: "sdex", secondaryFeed: "venue" },
     assets: async () => [a], status: async () => ({ state: ["Normal"] }),
     evaluate: async () => ({ state: ["Normal"] }), challenges: async () => ({ last: 0n, windows }),
-    inputs: async () => ({ config: { sources: [] }, nav: data.nav, posted: data.posted }),
+    inputs: async () => ({
+      config: { sources: [], nav: { expected_daily_accrual_bps: 1, jump_tolerance_bps: 20 } },
+      nav: data.nav && { ...data.nav, low: data.nav.price - 1n, high: data.nav.price + 1n },
+      pending: data.pending, posted: data.posted, previous: data.previous, latest: data.latest,
+    }),
     post_snapshot: vi.fn(async (_: Asset, value: Snapshot) => {
       data.posted = value;
       return receipt();
@@ -356,6 +361,32 @@ function marketFixture() {
     return pass(local as unknown as Client, new Journal(journal.root));
   } };
 }
+
+it("compares accepted NAVs at ledger times even when the oldest vote came 12 hours earlier", async () => {
+  const { data, client, run } = marketFixture();
+  const price = usd + usd * 2075n / 1_000_000n; // 20.75 bps fits a day of accrual plus 20 bps.
+  data.previous = { price: usd, timestamp: 3600n };
+  data.latest = { price, timestamp: 90_000n };
+  data.nav = { price, timestamp: 46_800n };
+  await run();
+  expect(client.commit).not.toHaveBeenCalled();
+  expect(new Journal(journal.root).events.find(e => e.nav)?.nav?.timestamp).toBe("46800");
+});
+
+it("challenges a pending jump while using only accepted NAV for quotes and history", async () => {
+  const { data, client, run } = marketFixture();
+  data.book = true;
+  data.nav = { price: usd, timestamp: 89_000n };
+  data.pending = { price: 2n * usd, timestamp: 89_900n };
+  await run();
+  expect(client.set_sep).toHaveBeenCalledWith("venue", ["Other", "tUSTRY"],
+    { price: usd * 10_005n / 10_000n, timestamp: 90_000n });
+  expect(client.commit).toHaveBeenCalledOnce();
+  expect(client.reveal.mock.calls[0][1].kind).toBe("NavMisreport");
+  expect(new Journal(journal.root).events.filter(e => e.action === "observe_nav").map(e => e.nav)).toEqual([
+    { price: String(usd), timestamp: "89000", low: String(usd - 1n), high: String(usd + 1n) },
+  ]);
+});
 
 it("refreshes stale deployment feeds before checking live state and bonds the next pump at base", async () => {
   const { data, client, run } = marketFixture();
@@ -578,8 +609,9 @@ it("runs two passes with mocked Horizon, feeds, settlement, refresh and withdraw
     evaluate: async () => ({ state: ["Normal"] }),
     challenges: async () => ({ last: 0n, windows }),
     inputs: async () => ({
-      config: { sources: [{ source: ["Sep40", { contract: "sdex", asset }] }] },
-      nav: { price, timestamp: 10n },
+      config: { sources: [{ source: ["Sep40", { contract: "sdex", asset }] }],
+        nav: { expected_daily_accrual_bps: 1, jump_tolerance_bps: 20 } },
+      nav: { price, low: price, high: price, timestamp: 10n },
     }),
     market: vi.fn().mockResolvedValueOnce(prediction(a, 600n, ["Open"]))
       .mockResolvedValueOnce(prediction(a, 601n, ["Open"]))
@@ -750,7 +782,7 @@ it("reuses a confirmed refresh and watches past expiry buckets inside the settle
   expect(client.round_at).toHaveBeenCalledWith(asset, 650n);
   expect(client.round_at).not.toHaveBeenCalledWith(["Other", "B"], 900n);
   expect(journal.events.filter(e => e.action === "expiry_round")).toMatchObject([
-    { id: "2", round: { state: ["Halt"], reasons: 8, price: "0", timestamp: "600" } },
+    { id: "2", reasonNames: ["NAV_STALE"], round: { state: ["Halt"], reasons: 8, price: "0", timestamp: "600" } },
     { id: "3", round: null },
   ]);
 });

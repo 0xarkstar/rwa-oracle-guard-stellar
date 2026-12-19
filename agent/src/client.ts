@@ -23,8 +23,9 @@ export type Windows = {
 };
 export type AssetConfig = {
   sources: { source: [string, { contract: string; asset: Asset }] }[];
-  nav: { expected_daily_accrual_bps: number; jump_tolerance_bps: number };
+  nav: { expected_daily_accrual_bps: number; jump_tolerance_bps: number } | null;
 };
+export type AcceptedNav = Price & { low: bigint; high: bigint };
 export type GuardRound = Pick<Report, "state" | "reasons" | "price" | "timestamp">;
 type Reason = ["Guard", number] | ["MissingPrice" | "MissingStatus" | "WrongBucket"];
 type Status = ["Open"] | ["Deferred", Reason] | ["Settled", ["Yes" | "No"], bigint] | ["Void"];
@@ -111,6 +112,7 @@ export class Client {
     return { hash, value: sent.returnValue && native(sent.returnValue), ts: sent.createdAt };
   }
 
+  setup_finalized() { return this.read<boolean>(this.ids.guard, "setup_finalized"); }
   assets() { return this.read<Asset[]>(this.ids.guard, "assets"); }
   status(a: Asset) { return this.read<Report>(this.ids.guard, "status", asset(a)); }
   round_at(a: Asset, ts: bigint) {
@@ -120,10 +122,12 @@ export class Client {
   lastprice(a: Asset) { return this.read<Price | null>(this.ids.guard, "lastprice", asset(a)); }
   refresh(a: Asset) { return this.write<Report>(this.ids.guard, "refresh", [asset(a)]); }
   post_snapshot(a: Asset, s: Snapshot) {
-    return this.write(this.ids.guard, "post_snapshot", [asset(a), snapshot(s)], this.signers.attester);
+    const { attester } = this.signers;
+    return this.write(this.ids.guard, "post_snapshot", [asset(a), address(attester.publicKey()), snapshot(s)], attester);
   }
   publish_nav(a: Asset, p: Price, publisher: Keypair) {
-    return this.write(this.ids.guard, "publish_nav", [asset(a), i128(p.price), u64(p.timestamp)], publisher);
+    return this.write(this.ids.guard, "publish_nav",
+      [asset(a), address(publisher.publicKey()), i128(p.price), u64(p.timestamp)], publisher);
   }
   set_sep(feed: string, a: Asset, p: Price) {
     return this.write(feed, "set_sep", [asset(a), price(p), sc(14, { type: "u32" })], this.signers.marketMaker);
@@ -152,23 +156,40 @@ export class Client {
   market(id: bigint) { return this.read<Prediction>(this.ids.predictionMarket, "market", u64(id)); }
   settle(id: bigint) { return this.write<Status>(this.ids.predictionMarket, "settle", [u64(id)]); }
 
-  // These inputs have storage keys but no public getters at this revision.
   async inputs(a: Asset) {
-    const names = ["Config", "Nav", "Previous", "Snapshot"];
-    const keys = names.map(name => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    const key = (name: string, ...args: xdr.ScVal[]) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
       contract: new Contract(this.ids.guard).address().toScAddress(),
-      key: variant(name, asset(a)), durability: xdr.ContractDataDurability.persistent,
-    })));
-    const { entries } = await this.server.getLedgerEntries(...keys);
+      key: variant(name, asset(a), ...args), durability: xdr.ContractDataDurability.persistent,
+    }));
+    const names = ["Config", "Nav", "PendingNav", "Count", "Snapshot"];
+    const { entries } = await this.server.getLedgerEntries(...names.map(name => key(name)));
     const fields = new Map();
     for (const { val } of entries) {
       if (val.type === "contractData") fields.set(native(val.contractData.key)[0], native(val.contractData.val));
     }
+    const snapshots = fields.get("Snapshot") as Record<string, Snapshot> | undefined;
+    const count = fields.get("Count") as bigint | undefined;
+    let previous: Price | undefined;
+    let latest: Price | undefined;
+    if (count && count > 1n) {
+      // observations::within_bound stores the latest point at count - 1 in a WINDOW + 2 ring.
+      const size = 86_400n + 2n;
+      const prior = (count - 2n) % size;
+      const current = (count - 1n) % size;
+      const points = await this.server.getLedgerEntries(key("Checkpoint", u64(prior)), key("Checkpoint", u64(current)));
+      for (const { val } of points.entries) {
+        if (val.type !== "contractData") continue;
+        const index = native(val.contractData.key)[2];
+        if (index === prior) previous = native(val.contractData.val);
+        if (index === current) latest = native(val.contractData.val);
+      }
+    }
     return {
       config: fields.get("Config") as AssetConfig,
-      nav: fields.get("Nav") as Price | undefined,
-      previous: fields.get("Previous") as Price | undefined,
-      posted: fields.get("Snapshot") as Snapshot | undefined,
+      nav: fields.get("Nav") as AcceptedNav | undefined,
+      pending: fields.get("PendingNav") as Price | undefined,
+      previous, latest,
+      posted: snapshots?.[this.signers.attester.publicKey()],
     };
   }
 

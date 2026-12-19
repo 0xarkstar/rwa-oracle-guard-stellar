@@ -1,6 +1,7 @@
 import { Asset as Token, Horizon } from "@stellar/stellar-sdk";
+import { reasons } from "../../shared/guard.js";
 import { Challenges } from "./challenges.js";
-import type { Client, Prediction } from "./client.js";
+import type { AcceptedNav, Client, Prediction } from "./client.js";
 import { settings } from "./config.js";
 import { liveFindings, marketFindings, navFindings, snapshotFindings, type Finding, type Price } from "./detect.js";
 import { readMarket } from "./market.js";
@@ -17,17 +18,15 @@ export function settleDue(market: Prediction, now: bigint) {
   return (status === "Open" || status === "Deferred") && now >= market.spec.expiry_ts;
 }
 
-function navHistory(journal: Journal, asset: Asset, current: Price, previous?: Price) {
+function navHistory(journal: Journal, asset: Asset, current: AcceptedNav) {
   const history = journal.events.filter(e => e.nav && e.asset?.[0] === asset[0] && e.asset[1] === asset[1]);
   const prior = history.reverse().find(e => BigInt(e.nav!.timestamp) < current.timestamp)?.nav;
   if (!history.some(e => BigInt(e.nav!.timestamp) === current.timestamp)) {
     journal.log({ role: "watcher", action: "observe_nav", asset,
-      nav: { price: String(current.price), timestamp: String(current.timestamp) } });
+      nav: { price: String(current.price), timestamp: String(current.timestamp),
+        low: current.low.toString(), high: current.high.toString() } });
   }
-  if (prior && (!previous || BigInt(prior.timestamp) >= previous.timestamp)) {
-    return { price: BigInt(prior.price), timestamp: BigInt(prior.timestamp) };
-  }
-  return previous;
+  if (prior) return { price: BigInt(prior.price), timestamp: BigInt(prior.timestamp) };
 }
 
 export async function pass(client: Client, journal: Journal, options = settings()) {
@@ -101,11 +100,16 @@ export async function pass(client: Client, journal: Journal, options = settings(
     });
 
     await step("reporter", "check_inputs", async () => {
-      const { config, nav, previous, posted } = await client.inputs(a);
-      if (nav) watch("check_nav", () => {
-        const prior = navHistory(journal, a, nav, previous);
-        return prior ? navFindings(prior, nav,
-          config.nav.expected_daily_accrual_bps, config.nav.jump_tolerance_bps) : [];
+      const { config, nav, pending, previous, latest, posted } = await client.inputs(a);
+      const limits = config.nav;
+      if (nav && limits) watch("check_nav", () => {
+        const prior = navHistory(journal, a, nav);
+        const compare = (from: Price, to: Price) =>
+          navFindings(from, to, limits.expected_daily_accrual_bps, limits.jump_tolerance_bps);
+        // Checkpoints use ledger acceptance times. NAV observations use the oldest vote.
+        const findings = previous && latest ? compare(previous, latest) : prior ? compare(prior, nav) : [];
+        if (pending) findings.push(...compare(nav, pending));
+        return findings;
       });
 
       const source = (feed: string) => config.sources.find(({ source: [tag, data] }) =>
@@ -191,7 +195,7 @@ export async function pass(client: Client, journal: Journal, options = settings(
         await step("watcher", "check_round", async () => {
           const round = await client.round_at(a, spec.expiry_ts);
           journal.log({ role: "watcher", action: "expiry_round", asset: a, id: String(id),
-            observed: String(spec.expiry_ts), round });
+            observed: String(spec.expiry_ts), round, reasonNames: round ? reasons(round.reasons) : undefined });
         }, a);
       }
     }, a);

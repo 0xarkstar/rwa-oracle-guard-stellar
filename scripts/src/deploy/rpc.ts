@@ -30,7 +30,7 @@ export function writer(pending: NonNullable<Deployment["pending"]>, save: () => 
     if (previous) {
       if (previous.step !== step) throw new Error("Unconfirmed step: " + previous.step);
       const status = await server.pollTransaction(previous.hash, { attempts: 60 });
-      const expired = previous.maxTime && status.latestLedgerCloseTime > previous.maxTime;
+      const expired = previous.maxTime && Number(status.latestLedgerCloseTime) > previous.maxTime;
       if (status.status !== "NOT_FOUND" || !expired || !previous.sequence) {
         const result = confirmedResult(status, failed);
         delete pending.transaction;
