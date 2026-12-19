@@ -11,6 +11,7 @@ From the repository root, with Rust installed through rustup, run
 ```sh
 cargo test --manifest-path contracts/Cargo.toml
 cargo build --manifest-path contracts/Cargo.toml --release --target wasm32v1-none -p guard
+cargo build --manifest-path contracts/Cargo.toml --release --target wasm32v1-none -p challenge
 ```
 
 The toolchain file selects stable Rust and the Wasm target. The tests run in
@@ -144,11 +145,113 @@ Events use the name as the first topic and the asset as the second, except
 `admin_halt` and `state_changed`. The latter emits on the first stored round and
 state transitions with state, reasons and bucket timestamp.
 
+## Bonded challenges
+
+Deploy `challenge` with an authorized `admin`. That admin calls `init(config)`
+once. Supply the `guard` and SEP-41 `bond_token` addresses (tUSDC SAC for
+the demo), the `arbiter`, and the amounts and windows below. Register this
+contract as the asset's `challenge_contract` in the guard and store an initial
+round. A commit requires a stored round and reads the live state before
+taking the bond. Keep registration in place so flag changes can succeed.
+Amounts use the bond token's smallest unit. Anyone can authorize
+`fund(from, amount)` from their own balance. `pool()` excludes locked bonds
+and credits awaiting withdrawal.
+
+```text
+commit(challenger, asset, commitment) -> id, lock required_bond(asset)
+  |-- missed reveal deadline -> expire(id) -> bond to pool
+  `-- reveal(id, claim, salt)
+        |-- LiveStateMismatch -> refresh and credit, refund, or slash
+        `-- Evidence -> try to raise CHALLENGED -> CAUTION (HALT takes precedence)
+              |-- no dispute by deadline -> finalize(id) -> credit challenger
+              `-- dispute(id, disputer) -> lock equal bond
+                    |-- arbiter resolve(id, challenger_wins) -> credit winner
+                    `-- resolve_timeout(id) -> refund both bonds
+```
+
+Compute `commitment_of(asset, claim, salt, challenger)` locally or simulate
+privately. Keep the claim and a fresh unpredictable salt private until reveal.
+The digest is `SHA-256(XDR(asset) || XDR(claim) || salt || XDR(challenger))`.
+Each XDR is a separate Soroban ScVal encoding. Concatenate those bytes with
+the **raw 32 bytes** of salt in the indicated order, with no enclosing tuple
+or extra delimiters. `commit` and `reveal` require the challenger's authorization.
+Wait at least `reveal_min_ledgers` (minimum 1) after commit. Reveal through
+`committed_at + reveal_max_secs`, inclusive. Anyone may expire it later.
+Initialization requires `reveal_max_secs >= 10 * reveal_min_ledgers` to
+allow twice the nominal five seconds per ledger. The dispute and resolution
+windows must both be positive.
+
+| Claim | Decision |
+| --- | --- |
+| `LiveStateMismatch` | Compare live `evaluate` with stored `status` (HALT > CAUTION > NORMAL) at commit and reveal. Settle at reveal using the rules below. |
+| `Evidence({kind, evidence_hash, uri})` | Supply a Symbol from ThinMarket, FalseSnapshot, WashTrading, NavMisreport or KeyCompromise, a 32-byte hash and a String URI. The contract records the evidence without fetching it. Only a dispute requires the arbiter. |
+
+For `LiveStateMismatch`, the commit records the stored state and round
+timestamp plus the live state. Apply the first matching rule at reveal.
+
+1. If live is stricter than the current stored state, accept and `refresh`.
+   The corrected round is the stored timestamp immediately before refresh.
+2. Otherwise, refund the bond without reward if the stored state tightened
+   since commit or live was stricter than stored at commit. This covers a
+   third-party refresh within the same timestamp bucket and price recovery.
+3. Otherwise reject and move the entire bond to the pool.
+
+`SourceDisagreement` is a follow-up. Public guard reports omit the configured
+source list and dispersion limit needed to check a particular source.
+
+Anyone authorizing an equal bond can dispute before
+`revealed_at + dispute_window_secs`. At or after that instant anyone can
+finalize an undisputed claim. Only the arbiter can resolve a dispute before
+`revealed_at + dispute_window_secs + resolve_timeout_secs`. From that instant
+anyone can close it with `resolve_timeout(id)`, refunding both bonds without
+reward or slash.
+
+`get(id)` returns the record. `open_count(asset)`
+counts unresolved Evidence claims, including disputed ones. The last active
+flagged challenge tries to clear the guard flag on settlement. Starting at
+`revealed_at + max_caution_secs`, anyone can call `expire_caution(id)` to
+remove that claim's flag contribution without settling it or releasing funds.
+Other flagged claims keep their protection. Deadlines require a caller.
+A failed guard flag update emits `flag_failed` with the asset and requested
+boolean. Reveal and settlement continue. A failed clear can leave the guard
+flag set until the registered contract clears it.
+
+### Incentives and accounting
+
+* `required_bond(asset)` starts at `base_bond`. For each unsettled commit
+  or claim, and each settled one committed less than `escalation_window_secs`
+  ago, add `ceil(current * escalation_bps / 10000)` once. At 10,000 bps,
+  three successive bonds are 1×, 2× and 4×. Call `expire` to close abandoned
+  commits. A disputer matches the original bond even after escalation.
+* The winner recovers their bond. In a dispute they also get half the
+  loser's bond rounded down, with the rest going to the pool. Only a winning
+  challenger gets `reward`, paid at settlement from the pre-slash pool.
+  Only the first acceptance per `(asset, evidence_hash)` or
+  `(asset, corrected round timestamp)` earns a pool reward. Later wins
+  recover the bond without another reward. A short pool pays its available
+  balance and emits `pool_short`, even if empty. No top-up is owed later.
+* Settlement and refunds credit `claimable(to)`. The recipient authorizes
+  `withdraw(to)` to transfer the entire credit to that same address. If a
+  trustline cannot receive, the credit remains available for retry.
+* Set the bond above the value of forcing a false CAUTION. Allow for the
+  likelihood of detection and for colluding parties recovering half the
+  slash. Optimistic claims need active monitors or false evidence can win
+  by default. Keep the reward below the cost of moving the live price
+  yourself, or a challenger could manufacture a mismatch for profit.
+* Demo mock feeds are publicly settable. Anyone can manufacture mismatches
+  and drain rewards, so keep the testnet pool small. Challenges on mock-fed
+  assets demonstrate the workflow and make no economic claim.
+
+Event topics start with the name and id. Names are `commit` (also indexed
+by asset), `reveal`, `dispute`, `resolve`, `finalize`, `slash`, `expire`,
+`caution_expired`, `flag_failed`, `refund` and `pool_short`. Accepted and rejected
+claims emit `finalize`. Refunded claims emit `refund`.
+
 ## What is mocked
 
 `mocks.wasm` implements all three feed read interfaces in one demo contract.
 Anyone can set prices with `set_sep` (shared decimals per instance), `set_red`
 and `set_chain`. Tests use synthetic NAV, liquidity, roles, ledger time and
-challenge flags. The freeze test uses the SDK host's Stellar Asset Contract
-and its real authorization calls. No live market data, challenge adjudication
-or off-chain attestation service is included.
+evidence. Challenge tests register both contracts and use the SDK host's
+Stellar Asset Contract for transfers. The freeze test exercises SAC
+authorization. No live market data or off-chain attestation service is included.

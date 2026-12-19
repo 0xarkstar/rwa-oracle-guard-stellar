@@ -290,6 +290,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "challenge"
+version = "0.1.0"
+dependencies = [
+ "guard",
+ "mocks",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
