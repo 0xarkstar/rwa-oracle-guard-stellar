@@ -3,6 +3,7 @@ import {
   Contract, Keypair, Networks, TransactionBuilder, nativeToScVal as sc,
   rpc, scValToNative as native, xdr, type Transaction,
 } from "@stellar/stellar-sdk";
+import { padResources, resourceLimit } from "../../shared/soroban.js";
 import type { Deployment, keys } from "./config.js";
 import type { Price, Report, Snapshot } from "./detect.js";
 import {
@@ -39,8 +40,15 @@ export type Prediction = {
   status: Status;
 };
 export type Receipt<T = unknown> = { hash: string; value: T; ts: number };
+type BeforeSend = (hash: string) => void | (() => void);
 export class SubmitError extends Error {
-  constructor(readonly hash: string, readonly result: "failed" | "rejected" | "unconfirmed") { super(result); }
+  readonly exceeded: boolean;
+  constructor(readonly hash: string, readonly result: "failed" | "rejected" | "unconfirmed", xdrResult?: xdr.TransactionResult) {
+    super(result);
+    const code = xdrResult?.result;
+    this.exceeded = code?.type === "txFailed" &&
+      code.value.some(op => op.type === "opInner" && op.value.value.type === resourceLimit);
+  }
 }
 
 export async function submit(server: Pick<rpc.Server, "sendTransaction" | "getTransaction">,
@@ -48,7 +56,7 @@ export async function submit(server: Pick<rpc.Server, "sendTransaction" | "getTr
   const hash = Buffer.from(tx.hash()).toString("hex");
   for (let i = 0; i < 80; i++) {
     const sent = await server.sendTransaction(tx);
-    if (sent.status === "ERROR") throw new SubmitError(hash, "rejected");
+    if (sent.status === "ERROR") throw new SubmitError(hash, "rejected", sent.errorResult);
     if (sent.status !== "TRY_AGAIN_LATER") break;
     if (i === 79) throw new SubmitError(hash, "rejected");
     await pause();
@@ -56,7 +64,7 @@ export async function submit(server: Pick<rpc.Server, "sendTransaction" | "getTr
   for (let i = 0; i < 90; i++) {
     const result = await server.getTransaction(hash);
     if (result.status === "SUCCESS") return result;
-    if (result.status === "FAILED") throw new SubmitError(hash, "failed");
+    if (result.status === "FAILED") throw new SubmitError(hash, "failed", result.resultXdr);
     await pause();
   }
   throw new SubmitError(hash, "unconfirmed");
@@ -83,17 +91,23 @@ export class Client {
   }
 
   private async write<T = void>(id: string, method: string, args: xdr.ScVal[], signer = this.signers.agent,
-    bond?: bigint, beforeSend?: (hash: string) => void): Promise<Receipt<T>> {
+    bond?: bigint, beforeSend?: BeforeSend, retry = false): Promise<Receipt<T>> {
     const { tx, sim, result } = await this.simulate(signer, id, method, args);
     if (bond !== undefined) checkTransfer(result.auth, bond);
+    padResources(sim.transactionData, retry);
     const prepared = rpc.assembleTransaction(tx, sim).build();
     prepared.sign(signer);
     const hash = Buffer.from(prepared.hash()).toString("hex");
-    beforeSend?.(hash);
-    const sent = await submit(this.server, prepared).catch(error => {
-      if (error instanceof SubmitError) throw error;
-      throw new SubmitError(hash, "unconfirmed");
-    });
+    const release = beforeSend?.(hash);
+    let sent;
+    try {
+      sent = await submit(this.server, prepared);
+    } catch (error) {
+      if (!(error instanceof SubmitError)) throw new SubmitError(hash, "unconfirmed");
+      if (!error.exceeded || retry) throw error;
+      release?.();
+      return this.write<T>(id, method, args, signer, bond, beforeSend, true);
+    }
     return { hash, value: sent.returnValue && native(sent.returnValue), ts: sent.createdAt };
   }
 
@@ -119,7 +133,7 @@ export class Client {
   commitment_of(a: Asset, c: Claim, salt: Uint8Array) {
     return this.read<Uint8Array>(this.ids.challenge, "commitment_of", asset(a), claim(c), sc(salt), address(this.who));
   }
-  commit(a: Asset, digest: Uint8Array, bond: bigint, beforeSend: (hash: string) => void) {
+  commit(a: Asset, digest: Uint8Array, bond: bigint, beforeSend: BeforeSend) {
     return this.write<bigint>(this.ids.challenge, "commit", [address(this.who), asset(a), sc(digest)],
       this.signers.agent, bond, beforeSend);
   }

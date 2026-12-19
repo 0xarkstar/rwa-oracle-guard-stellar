@@ -2,7 +2,7 @@ import {
   Account, Contract, rpc, scValToNative, TransactionBuilder, type Keypair, type xdr,
 } from "@stellar/stellar-sdk";
 import { txOptions } from "../setup.js";
-import { confirm, submit } from "../submit.js";
+import { confirmedResult, prepareWrite, submit, withResourceRetry } from "../submit.js";
 import type { Deployment } from "./plan.js";
 import { network } from "../testnet.js";
 
@@ -25,24 +25,44 @@ export function writer(pending: NonNullable<Deployment["pending"]>, save: () => 
     delete pending.transaction;
     save();
   }
-  return async (key: Keypair, op: xdr.Operation, step: string) => {
+  async function attempt(key: Keypair, op: xdr.Operation | xdr.Operation[], step: string, retry: boolean) {
     const previous = pending.transaction;
-    let result;
     if (previous) {
       if (previous.step !== step) throw new Error("Unconfirmed step: " + previous.step);
-      result = await confirm(server, previous.hash, failed);
-    } else {
-      const account = await server.getAccount(key.publicKey());
-      const tx = new TransactionBuilder(account, txOptions).addOperation(op).setTimeout(180).build();
-      const prepared = await server.prepareTransaction(tx);
-      prepared.sign(key);
-      pending.transaction = { step, hash: Buffer.from(prepared.hash()).toString("hex") };
-      save();
-      result = await submit(server, prepared, step, failed);
+      const status = await server.pollTransaction(previous.hash, { attempts: 60 });
+      const expired = previous.maxTime && status.latestLedgerCloseTime > previous.maxTime;
+      if (status.status !== "NOT_FOUND" || !expired || !previous.sequence) {
+        const result = confirmedResult(status, failed);
+        delete pending.transaction;
+        return result && scValToNative(result);
+      }
     }
+    const account = await server.getAccount(key.publicKey());
+    if (previous?.sequence) {
+      // Retry an expired transaction only if its sequence is still unused.
+      if (BigInt(account.sequenceNumber()) >= BigInt(previous.sequence)) {
+        throw new Error("Unconfirmed transaction with consumed sequence: " + previous.hash);
+      }
+      failed();
+    }
+    const builder = new TransactionBuilder(account, txOptions);
+    for (const operation of Array.isArray(op) ? op : [op]) builder.addOperation(operation);
+    const tx = builder.setTimeout(180).build();
+    // The two classic SDEX trades need no Soroban simulation.
+    const prepared = Array.isArray(op) ? tx : await prepareWrite(server, tx, retry);
+    prepared.sign(key);
+    pending.transaction = {
+      step, hash: Buffer.from(prepared.hash()).toString("hex"), sequence: prepared.sequence,
+      maxTime: Number(prepared.timeBounds!.maxTime), retry,
+    };
+    save();
+    const result = await submit(server, prepared, step, failed);
     delete pending.transaction;
     return result && scValToNative(result);
-  };
+  }
+  return (key: Keypair, op: xdr.Operation | xdr.Operation[], step: string) =>
+    Array.isArray(op) ? attempt(key, op, step, false)
+      : withResourceRetry(retry => attempt(key, op, step, retry), pending.transaction?.retry);
 }
 
 export async function codeHash(id: string) {

@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { Asset, Keypair, Networks } from "@stellar/stellar-sdk";
+import { Asset, Horizon, Keypair, Networks, NotFoundError } from "@stellar/stellar-sdk";
 
 export const roles = [
   "issuer", "distributor", "navPublisher", "attester", "marketMaker", "trader", "agent",
@@ -16,10 +16,12 @@ export const deploymentFile = new URL("../../deployments/testnet.json", import.m
 const keyFile = new URL("../../.keys/testnet.json", import.meta.url);
 
 // Only the original seven roles participate in the demo token setup.
-const keyRoles = [...roles, "admin"] as const;
-type KeyRole = typeof keyRoles[number];
+export const newRoles = ["navPublisher2", "guardian"] as const;
+export const deployRoles = ["admin", ...newRoles] as const;
+export const keyRoles = [...roles, ...deployRoles] as const;
+export type KeyRole = typeof keyRoles[number];
 
-export function loadKeys(create = true): Record<KeyRole, Keypair> {
+export function loadKeys(create = true, upgrade = create): Record<KeyRole, Keypair> {
   let secrets: Record<KeyRole, string>;
   try {
     secrets = JSON.parse(readFileSync(keyFile, "utf8"));
@@ -29,14 +31,27 @@ export function loadKeys(create = true): Record<KeyRole, Keypair> {
     mkdirSync(new URL(".", keyFile), { recursive: true, mode: 0o700 });
     writeFileSync(keyFile, JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
   }
-  if (create && !Object.hasOwn(secrets, "admin")) {
-    const upgraded = { ...secrets, admin: Keypair.random().secret() };
+  const missing = (create ? deployRoles : newRoles).filter(role => !Object.hasOwn(secrets, role));
+  if (upgrade && missing.length) {
+    const upgraded = { ...secrets };
+    for (const role of missing) upgraded[role] = Keypair.random().secret();
     const temp = new URL(`testnet-${process.pid}.tmp`, keyFile);
     writeFileSync(temp, JSON.stringify(upgraded), { mode: 0o600, flag: "wx" });
     renameSync(temp, keyFile);
     secrets = upgraded;
   }
   return Object.fromEntries(keyRoles.map(role => [role, Keypair.fromSecret(secrets[role])])) as Record<KeyRole, Keypair>;
+}
+
+export async function fundedAccount(horizon: Horizon.Server, id: string) {
+  try {
+    return await horizon.loadAccount(id);
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+  }
+  const response = await fetch("https://friendbot.stellar.org/?addr=" + id);
+  if (!response.ok) throw new Error("Friendbot HTTP " + response.status);
+  return horizon.loadAccount(id);
 }
 
 export function demoAssets(issuer: string) {
@@ -48,7 +63,7 @@ export const labels = {
   tUSDC: "Mock US dollar",
 };
 
-export function deployment(keys: Keys & { admin?: Keypair }, status: "prepared" | "deployed") {
+export function deployment(keys: Keys & Partial<Record<KeyRole, Keypair>>, status: "prepared" | "deployed") {
   const issuer = keys.issuer.publicKey();
   const assets = demoAssets(issuer);
   const describe = (code: keyof typeof assets) => ({
@@ -57,7 +72,7 @@ export function deployment(keys: Keys & { admin?: Keypair }, status: "prepared" 
   });
   return {
     ...network, status,
-    publicKeys: Object.fromEntries((keys.admin ? keyRoles : roles).map(role => [role, keys[role]!.publicKey()])),
+    publicKeys: Object.fromEntries(keyRoles.filter(role => keys[role]).map(role => [role, keys[role]!.publicKey()])),
     assets: { tUSTRY: describe("tUSTRY"), tUSDC: describe("tUSDC") },
     externalOracles: {
       reflectorCex: {

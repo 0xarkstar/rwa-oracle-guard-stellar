@@ -83,14 +83,7 @@ export function buildSetup(accounts: Accounts, stage: SeedStage) {
     plan.push({ role: "marketMaker", step: "post offers", operations: offers, memo: offerMemo });
   }
   if (stage === "empty" || stage === "offers") {
-    plan.push({ role: "trader", step: "seed trades", memo: tradeMemo, operations: [
-      Operation.pathPaymentStrictReceive({
-        destination: trader.id, sendAsset: counter, sendMax: "1.01", destAsset: base, destAmount: "1",
-      }),
-      Operation.pathPaymentStrictReceive({
-        destination: trader.id, sendAsset: base, sendMax: "1", destAsset: counter, destAmount: "0.99",
-      }),
-    ] });
+    plan.push({ role: "trader", step: "seed trades", memo: tradeMemo, operations: seedTrades(issuer.id, trader.id) });
   }
   if (stage !== "seeded") {
     plan.push({ role: "marketMaker", step: "mark market seeded", operations: [
@@ -98,6 +91,18 @@ export function buildSetup(accounts: Accounts, stage: SeedStage) {
     ] });
   }
   return plan;
+}
+
+export function seedTrades(issuer: string, trader: string) {
+  const { tUSTRY: base, tUSDC: counter } = demoAssets(issuer);
+  return [
+    Operation.pathPaymentStrictReceive({
+      destination: trader, sendAsset: counter, sendMax: "1.01", destAsset: base, destAmount: "1",
+    }),
+    Operation.pathPaymentStrictReceive({
+      destination: trader, sendAsset: base, sendMax: "1", destAsset: counter, destAmount: "0.99",
+    }),
+  ];
 }
 
 // Build just before submission for fresh time bounds. build() advances this role's sequence.

@@ -1,9 +1,9 @@
 import { Address, contract, Keypair, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { expect, it } from "vitest";
 import { assetConfigs, assetScVal, decodeReasons, guardConstructorArgs } from "../src/deploy/guardConfig.js";
-import { deployment, roles, type Keys } from "../src/testnet.js";
+import { deployment, keyRoles, type KeyRole } from "../src/testnet.js";
 
-const keys = Object.fromEntries(roles.map(role => [role, Keypair.random()])) as Keys;
+const keys = Object.fromEntries(keyRoles.map(role => [role, Keypair.random()])) as Record<KeyRole, Keypair>;
 const d = deployment(keys, "deployed");
 const id = (n: number) => Address.contract(Buffer.alloc(32, n)).toString();
 const ids = { challenge: id(1), sdexFeed: id(2), secondaryFeed: id(3) };
@@ -25,12 +25,13 @@ it("encodes SAC addresses and XLM symbols as SEP-40 asset vectors", () => {
 it("configures both demo feeds, watched SAC holders and guard limits in 14-decimal units", () => {
   expect(tUSTRY.config).toMatchObject({
     token: d.assets.tUSTRY.sacId, watch_holders: [d.publicKeys.marketMaker, d.publicKeys.distributor],
-    issuer: d.publicKeys.issuer, attester: d.publicKeys.attester, challenge_contract: ids.challenge,
+    issuer: d.publicKeys.issuer, attesters: [d.publicKeys.attester], min_attesters: 1, challenge_contract: ids.challenge,
     sources: [ids.sdexFeed, ids.secondaryFeed].map(contract => ({
       source: { tag: "Sep40", values: [{ contract, asset: tUSTRY.asset }] },
     })),
     nav: {
-      quote: { tag: "Usd" }, publisher: d.publicKeys.navPublisher,
+      quote: { tag: "Usd" }, publishers: [d.publicKeys.navPublisher, d.publicKeys.navPublisher2],
+      nav_quorum: 2, nav_agree_bps: 10,
       expected_daily_accrual_bps: 1, jump_tolerance_bps: 20,
     },
     thresholds: {
@@ -48,16 +49,18 @@ it("maps CETES to RedStone with MXN conversion and XLM to two always-open USD fe
     fx: [{ source: { tag: "Sep40", values: [{
       contract: reflectorFx.contractId, asset: { tag: "Other", values: ["MXN"] },
     }] } }],
-    watch_holders: [], nav: { quote: { tag: "Fx" }, publisher: d.publicKeys.navPublisher },
+    watch_holders: [], nav: { quote: { tag: "Fx" }, publishers: [d.publicKeys.navPublisher], nav_quorum: 1 },
+    attesters: [], min_attesters: 0,
     thresholds: { min_sources: 1 },
     schedule: { always_open: false, weekday_mask: 31, open_minute: 870, close_minute: 1260 },
   });
   expect(XLM.config).toMatchObject({
     sources: [
-      { source: { tag: "Sep40", values: [{ contract: reflectorCex.contractId, asset: XLM.asset }] } },
-      { source: { tag: "RedStone", values: [{ contract: redStone.contractId, feed_id: "XLM" }] } },
+      { max_age_secs: 900n, source: { tag: "Sep40", values: [{ contract: reflectorCex.contractId, asset: XLM.asset }] } },
+      { max_age_secs: 7200n, source: { tag: "RedStone", values: [{ contract: redStone.contractId, feed_id: "XLM" }] } },
     ],
-    watch_holders: [], thresholds: { min_sources: 2 }, schedule: { always_open: true },
+    nav: undefined, attesters: [], min_attesters: 0,
+    watch_holders: [], thresholds: { min_sources: 1 }, schedule: { always_open: true },
   });
 });
 
@@ -70,14 +73,15 @@ it("encodes the original and timelocked constructors from the WASM spec", () => 
     })),
   ]);
   const admin = Keypair.random().publicKey();
-  const guardian = d.publicKeys.agent;
+  const guardian = d.publicKeys.guardian;
   const args = (s: contract.Spec) => guardConstructorArgs(s, admin, guardian).map(v => scValToNative(v));
   expect(args(spec(input("admin")))).toEqual([admin]);
   const delay = input("delay_secs", xdr.ScSpecTypeDef.scSpecTypeU64());
-  expect(args(spec(input("admin"), input("guardian"), delay))).toEqual([admin, guardian, 3600n]);
+  expect(args(spec(input("admin"), input("guardian"), delay))).toEqual([admin, guardian, 300n]);
 });
 
 it("decodes the guard reason mask in ascending bit order", () => {
+  expect(decodeReasons(0x38000)).toEqual(["SOURCE_CHANGE", "REFRESH_REQUIRED", "NAV_DISAGREE"]);
   expect(decodeReasons(0)).toEqual([]);
   expect(decodeReasons(0x5021)).toEqual(["SOURCES_LOW", "NAV_DEVIATION", "CHALLENGED", "FALLBACK_PRICE"]);
   expect(decodeReasons(0x7fff)).toHaveLength(15);

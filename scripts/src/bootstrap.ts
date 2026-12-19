@@ -1,37 +1,28 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
-  Asset, Contract, Horizon, Keypair, NetworkError, NotFoundError,
+  Asset, Contract, Horizon, Keypair, NetworkError,
   Operation, rpc, TransactionBuilder, TransactionFailedError,
 } from "@stellar/stellar-sdk";
 import { buildSetup, seedStage, setupTransaction, txOptions } from "./setup.js";
-import { submit } from "./submit.js";
-import { demoAssets, deployment, deploymentFile, loadKeys, network, roles, type Role } from "./testnet.js";
+import { prepareWrite, submit, withResourceRetry } from "./submit.js";
+import { demoAssets, deployment, deploymentFile, fundedAccount, deployRoles, loadKeys, network, roles, type Role } from "./testnet.js";
 
 const horizon = new Horizon.Server(network.horizonUrl);
 const server = new rpc.Server(network.rpcUrl);
 let step = "check arguments";
 
-async function fundedAccount(id: string) {
-  try {
-    return await horizon.loadAccount(id);
-  } catch (error) {
-    if (!(error instanceof NotFoundError)) throw error;
-  }
-  const response = await fetch("https://friendbot.stellar.org/?addr=" + id);
-  if (!response.ok) throw new Error("Friendbot HTTP " + response.status);
-  return horizon.loadAccount(id);
-}
-
 async function deploySac(asset: Asset, payer: Keypair) {
   const contract = new Contract(asset.contractId(network.networkPassphrase));
   const { entries } = await server.getLedgerEntries(contract.getFootprint());
   if (entries.length) return;
-  const account = await server.getAccount(payer.publicKey());
-  const unsigned = new TransactionBuilder(account, txOptions)
-    .addOperation(Operation.createStellarAssetContract({ asset })).setTimeout(180).build();
-  const tx = await server.prepareTransaction(unsigned);
-  tx.sign(payer);
-  await submit(server, tx, step);
+  await withResourceRetry(async retry => {
+    const account = await server.getAccount(payer.publicKey());
+    const unsigned = new TransactionBuilder(account, txOptions)
+      .addOperation(Operation.createStellarAssetContract({ asset })).setTimeout(180).build();
+    const tx = await prepareWrite(server, unsigned, retry);
+    tx.sign(payer);
+    await submit(server, tx, step);
+  });
 }
 
 async function main() {
@@ -53,10 +44,12 @@ async function main() {
     const accounts = {} as Record<Role, Horizon.AccountResponse>;
     for (const role of roles) {
       step = "load or fund " + role;
-      accounts[role] = await fundedAccount(keys[role].publicKey());
+      accounts[role] = await fundedAccount(horizon, keys[role].publicKey());
     }
-    step = "load or fund admin";
-    await fundedAccount(keys.admin.publicKey());
+    for (const role of deployRoles) {
+      step = "load or fund " + role;
+      await fundedAccount(horizon, keys[role].publicKey());
+    }
     step = "check market seed progress";
     const stage = await seedStage(horizon, accounts);
     for (const item of buildSetup(accounts, stage)) {

@@ -38,6 +38,12 @@ export class Journal {
     // Save before submission so an interrupted poll cannot lose the reveal.
     writeFileSync(new URL(`state/claims/${p.hash}.json`, this.root), canonical(p), { flag: "wx", mode: 0o600 });
     this.pending.set(p.digest, p);
+    return () => this.release(p);
+  }
+
+  private release(p: Pending) {
+    unlinkSync(new URL(`state/claims/${p.hash}.json`, this.root));
+    this.pending.delete(p.digest);
   }
 
   log(context: Context, result = "ok") {
@@ -60,10 +66,7 @@ export class Journal {
         this.log({ ...context, tx: err.hash }, err.result);
         if (context.action === "commit" && err.result !== "unconfirmed") {
           const p = [...this.pending.values()].find(p => p.tx === err.hash);
-          if (p) {
-            unlinkSync(new URL(`state/claims/${p.hash}.json`, this.root));
-            this.pending.delete(p.digest);
-          }
+          if (p) this.release(p);
         }
       } else this.log(context, "error");
       throw err;

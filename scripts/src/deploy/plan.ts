@@ -6,19 +6,32 @@ import type { assetConfigs } from "./guardConfig.js";
 export const modules = {
   guard: "guard", challenge: "challenge", predictionMarket: "prediction_market",
   sdexFeed: "mocks", secondaryFeed: "mocks",
+  perpLite: "perp_lite", optionLite: "option_lite",
 } as const;
 export type Instance = keyof typeof modules;
 export const instances = Object.keys(modules) as Instance[];
-export type Contracts = Record<Instance, string>;
-export type Markets = { guard: string; naive: string; expiryTs: number; closeTs: number };
+export type Contracts = Record<Exclude<Instance, "perpLite" | "optionLite">, string>;
+export type Pair = { guard: string; naive: string };
+export type Markets = Pair & { expiryTs: number; closeTs: number };
+type Consumers = {
+  perpLite: string;
+  optionLite: string;
+  perpMarkets: Pair;
+  optionSeries: Pair & { expiryTs: number };
+};
 export type Deployment = ReturnType<typeof deployment> & {
   contracts?: Contracts;
   markets?: Markets;
+  consumers?: Partial<Consumers>;
   pending?: {
-    contracts: Partial<Contracts>;
+    contracts: Partial<Record<Instance, string>>;
     completed: string[];
-    markets?: Partial<Markets>;
-    transaction?: { step: string; hash: string };
+    marketsOnly?: boolean;
+    consumersOnly?: boolean;
+    perpMarkets?: Partial<Pair>;
+    optionSeries?: Partial<Pair>;
+    markets?: Pick<Markets, "expiryTs" | "closeTs"> & Partial<Markets>;
+    transaction?: { step: string; hash: string; sequence?: string; maxTime?: number; retry?: boolean };
   };
 };
 
@@ -76,12 +89,43 @@ export function marketSeed(book: Awaited<ReturnType<typeof getMarketSnapshot>>) 
   };
 }
 
-export function marketSpecs(ids: Contracts, asset: ReturnType<typeof assetConfigs>["tUSTRY"]["asset"],
-  collateral: string, expiryTs: number, deviationSupported: boolean) {
-  const common = {
-    asset, collateral, close_ts: BigInt(expiryTs - 600), expiry_ts: BigInt(expiryTs),
-    settle_window_secs: 900n, max_defer_secs: 3600n,
+export function marketTimes(now: number, minutes: number) {
+  const expiryTs = Math.ceil((now + minutes * 60) / 300) * 300;
+  if (!Number.isSafeInteger(minutes) || minutes < 1 || !Number.isFinite(new Date(expiryTs * 1000).getTime())) {
+    throw new Error("--expiry-mins must be a positive whole number of minutes within the date range");
+  }
+  return { expiryTs, closeTs: expiryTs - Math.min(600, minutes * 30) };
+}
+
+type DemoAsset = ReturnType<typeof assetConfigs>["tUSTRY"]["asset"];
+
+function oraclePair<T extends object>(ids: Contracts, spec: T) {
+  return {
+    guard: { ...spec, oracle: ids.guard, oracle_kind: { tag: "Guard" } },
+    naive: { ...spec, oracle: ids.sdexFeed, oracle_kind: { tag: "Sep40Only" } },
   };
+}
+
+export function perpSpecs(ids: Contracts, asset: DemoAsset, collateral: string) {
+  return oraclePair(ids, {
+    asset, collateral, max_leverage_bps: 100_000, maintenance_margin_bps: 900, liquidation_fee_bps: 50,
+  });
+}
+
+export function optionSpecs(ids: Contracts, asset: DemoAsset, collateral: string, expiryTs: number) {
+  return oraclePair(ids, {
+    asset, collateral, strike: 101n * scale / 100n, expiry_ts: BigInt(expiryTs),
+    capacity: 100n, cap: token / 10n, premium_per_unit: token / 1000n,
+    settle_window_secs: 900n, max_defer_secs: 3600n,
+  });
+}
+
+export function marketSpecs(ids: Contracts, asset: DemoAsset,
+  collateral: string, expiryTs: number, deviationSupported: boolean, closeTs = expiryTs - 600) {
+  const common = oraclePair(ids, {
+    asset, collateral, close_ts: BigInt(closeTs), expiry_ts: BigInt(expiryTs),
+    settle_window_secs: 900n, max_defer_secs: 3600n,
+  });
   const when = new Date(expiryTs * 1000).toISOString();
   const price = {
     condition: { tag: "PriceAbove", values: [101n * scale / 100n] },
@@ -89,12 +133,12 @@ export function marketSpecs(ids: Contracts, asset: ReturnType<typeof assetConfig
   };
   return {
     guard: {
-      ...common, oracle: ids.guard, oracle_kind: { tag: "Guard" },
+      ...common.guard,
       ...(deviationSupported ? {
         condition: { tag: "NavDeviationAbove", values: [100] },
         question: `Will tUSTRY trade more than 1% from NAV at ${when}?`,
       } : price),
     },
-    naive: { ...common, oracle: ids.sdexFeed, oracle_kind: { tag: "Sep40Only" }, ...price },
+    naive: { ...common.naive, ...price },
   };
 }

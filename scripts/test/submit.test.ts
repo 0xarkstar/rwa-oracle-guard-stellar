@@ -1,5 +1,6 @@
-import { Account, Keypair, Operation, rpc, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Keypair, Operation, rpc, SorobanDataBuilder, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { afterEach, expect, it, vi } from "vitest";
+import { padResources } from "../../shared/soroban.js";
 import { txOptions } from "../src/setup.js";
 import { submit } from "../src/submit.js";
 
@@ -54,4 +55,31 @@ it("propagates submission and confirmation errors without resubmitting", async (
   expect(poll).not.toHaveBeenCalled();
   await expect(submit(server, tx, "test")).rejects.toThrow("RPC confirmation NOT_FOUND");
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("preserves RPC transaction and operation codes on rejection and ledger failure", async () => {
+  const result = (result: xdr.TransactionResultResult) => new xdr.TransactionResult({
+    feeCharged: 0n, ext: xdr.TransactionResultExt.v0(), result,
+  });
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(server, "sendTransaction")
+    .mockResolvedValueOnce({ ...response, status: "ERROR", errorResult: result(xdr.TransactionResultResult.txBadSeq()) })
+    .mockResolvedValueOnce({ ...response, status: "PENDING" });
+  const inner = xdr.OperationResultTr.payment(xdr.PaymentResult.paymentUnderfunded());
+  vi.spyOn(server, "pollTransaction").mockResolvedValue({
+    status: "FAILED", resultXdr: result(xdr.TransactionResultResult.txFailed([xdr.OperationResult.opInner(inner)])),
+  } as rpc.Api.GetTransactionResponse);
+  const failed = vi.fn();
+  await expect(submit(server, tx, "test", failed)).rejects.toThrow("txBadSeq");
+  await expect(submit(server, tx, "test", failed)).rejects.toThrow("txFailed, paymentUnderfunded");
+  expect(failed).toHaveBeenCalledTimes(2);
+});
+
+it("rounds the resource fee up and caps padded resources at testnet limits", () => {
+  const data = new SorobanDataBuilder().setResources(390_000_000, 180_000, 120_000).setResourceFee(21479n);
+  padResources(data, false);
+  expect(data.build()).toMatchObject({
+    resources: { instructions: 400_000_000, diskReadBytes: 200_000, writeBytes: 132_096 },
+    resourceFee: 1_225_775n,
+  });
 });

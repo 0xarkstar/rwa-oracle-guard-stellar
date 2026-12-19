@@ -33,6 +33,7 @@ export function loadWasm(path?: string) {
   return {
     guard: load(modules.guard), challenge: load(modules.challenge),
     prediction_market: load(modules.predictionMarket), mocks: load(modules.sdexFeed),
+    perp_lite: load(modules.perpLite), option_lite: load(modules.optionLite),
   };
 }
 
