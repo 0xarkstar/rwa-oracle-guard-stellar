@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { Asset, Keypair, Networks } from "@stellar/stellar-sdk";
 
 export const roles = [
@@ -15,17 +15,28 @@ export const network = {
 export const deploymentFile = new URL("../../deployments/testnet.json", import.meta.url);
 const keyFile = new URL("../../.keys/testnet.json", import.meta.url);
 
-export function loadKeys(): Keys {
-  let secrets: Record<Role, string>;
+// Only the original seven roles participate in the demo token setup.
+const keyRoles = [...roles, "admin"] as const;
+type KeyRole = typeof keyRoles[number];
+
+export function loadKeys(create = true): Record<KeyRole, Keypair> {
+  let secrets: Record<KeyRole, string>;
   try {
     secrets = JSON.parse(readFileSync(keyFile, "utf8"));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    secrets = Object.fromEntries(roles.map(role => [role, Keypair.random().secret()])) as Record<Role, string>;
+    if (!create || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    secrets = Object.fromEntries(keyRoles.map(role => [role, Keypair.random().secret()])) as Record<KeyRole, string>;
     mkdirSync(new URL(".", keyFile), { recursive: true, mode: 0o700 });
     writeFileSync(keyFile, JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
   }
-  return Object.fromEntries(roles.map(role => [role, Keypair.fromSecret(secrets[role])])) as Keys;
+  if (create && !Object.hasOwn(secrets, "admin")) {
+    const upgraded = { ...secrets, admin: Keypair.random().secret() };
+    const temp = new URL(`testnet-${process.pid}.tmp`, keyFile);
+    writeFileSync(temp, JSON.stringify(upgraded), { mode: 0o600, flag: "wx" });
+    renameSync(temp, keyFile);
+    secrets = upgraded;
+  }
+  return Object.fromEntries(keyRoles.map(role => [role, Keypair.fromSecret(secrets[role])])) as Record<KeyRole, Keypair>;
 }
 
 export function demoAssets(issuer: string) {
@@ -37,7 +48,7 @@ export const labels = {
   tUSDC: "Mock US dollar",
 };
 
-export function deployment(keys: Keys, status: "prepared" | "deployed") {
+export function deployment(keys: Keys & { admin?: Keypair }, status: "prepared" | "deployed") {
   const issuer = keys.issuer.publicKey();
   const assets = demoAssets(issuer);
   const describe = (code: keyof typeof assets) => ({
@@ -46,7 +57,7 @@ export function deployment(keys: Keys, status: "prepared" | "deployed") {
   });
   return {
     ...network, status,
-    publicKeys: Object.fromEntries(roles.map(role => [role, keys[role].publicKey()])),
+    publicKeys: Object.fromEntries((keys.admin ? keyRoles : roles).map(role => [role, keys[role]!.publicKey()])),
     assets: { tUSTRY: describe("tUSTRY"), tUSDC: describe("tUSDC") },
     externalOracles: {
       reflectorCex: {

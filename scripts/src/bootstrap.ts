@@ -47,7 +47,7 @@ async function main() {
     keys = loadKeys();
   } catch {
     // JSON parse errors can include the contents of the key file.
-    throw new Error("Check key file permissions and the seven role entries");
+    throw new Error("Check key file permissions and the role entries");
   }
   if (!prepare) {
     const accounts = {} as Record<Role, Horizon.AccountResponse>;
@@ -55,6 +55,8 @@ async function main() {
       step = "load or fund " + role;
       accounts[role] = await fundedAccount(keys[role].publicKey());
     }
+    step = "load or fund admin";
+    await fundedAccount(keys.admin.publicKey());
     step = "check market seed progress";
     const stage = await seedStage(horizon, accounts);
     for (const item of buildSetup(accounts, stage)) {
@@ -71,7 +73,9 @@ async function main() {
   step = "write deployments/testnet.json";
   mkdirSync(new URL(".", deploymentFile), { recursive: true });
   const output = deployment(keys, prepare ? "prepared" : "deployed");
-  writeFileSync(deploymentFile, JSON.stringify(output, null, 2) + "\n");
+  const previous = existsSync(deploymentFile) ? JSON.parse(readFileSync(deploymentFile, "utf8")) : undefined;
+  const sameKeys = Object.entries(output.publicKeys).every(([role, id]) => previous?.publicKeys?.[role] === id);
+  writeFileSync(deploymentFile, JSON.stringify(sameKeys ? { ...previous, ...output } : output, null, 2) + "\n");
   console.log("deployments/testnet.json", output.status);
 }
 

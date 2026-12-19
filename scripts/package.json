@@ -7,6 +7,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "bootstrap": "tsx src/bootstrap.ts",
+    "deploy": "tsx src/deploy.ts",
+    "status": "tsx src/status.ts",
     "snapshot": "tsx src/snapshot.ts"
   },
   "dependencies": { "@stellar/stellar-sdk": "17.5.0" },
