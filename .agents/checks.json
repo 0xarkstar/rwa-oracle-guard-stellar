@@ -1,6 +1,8 @@
 {
   "version": 2,
   "checks": [
+    { "name": "x402-test", "argv": ["npm", "--prefix", "x402", "test"], "timeout_ms": 300000 },
+    { "name": "x402-typecheck", "argv": ["npm", "--prefix", "x402", "run", "typecheck"], "timeout_ms": 300000 },
     { "name": "agent-test", "argv": ["npm", "--prefix", "agent", "test"], "timeout_ms": 300000 },
     { "name": "agent-typecheck", "argv": ["npm", "--prefix", "agent", "run", "typecheck"], "timeout_ms": 300000 },
     { "name": "scripts-test", "argv": ["npm", "--prefix", "scripts", "test"], "timeout_ms": 300000 },
