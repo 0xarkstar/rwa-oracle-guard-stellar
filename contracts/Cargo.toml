@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["guard", "mocks"]
+
+[workspace.dependencies]
+soroban-sdk = "30.1.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+lto = true
+panic = "abort"
+codegen-units = 1

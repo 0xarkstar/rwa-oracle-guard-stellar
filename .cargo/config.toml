@@ -1,0 +1,4 @@
+[env]
+# SDK 30 requires the CLI version even for a compile-only Wasm check.
+# Run stellar contract build to finalize the contract spec before using the Wasm.
+STELLAR_CLI_VERSION = "30.1.0"
