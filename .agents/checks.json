@@ -1,6 +1,8 @@
 {
   "version": 2,
   "checks": [
+    { "name": "agent-test", "argv": ["npm", "--prefix", "agent", "test"], "timeout_ms": 300000 },
+    { "name": "agent-typecheck", "argv": ["npm", "--prefix", "agent", "run", "typecheck"], "timeout_ms": 300000 },
     { "name": "scripts-test", "argv": ["npm", "--prefix", "scripts", "test"], "timeout_ms": 300000 },
     { "name": "scripts-typecheck", "argv": ["npm", "--prefix", "scripts", "run", "typecheck"], "timeout_ms": 300000 },
     { "name": "contracts-test", "argv": ["cargo", "test", "--manifest-path", "contracts/Cargo.toml"], "timeout_ms": 900000 },
