@@ -1,0 +1,11 @@
+target/
+node_modules/
+dist/
+.tools/
+.stellar/
+.env
+.env.*
+!.env.example
+*.log
+HANDOFF.md
+.DS_Store
