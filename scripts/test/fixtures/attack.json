@@ -1,0 +1,57 @@
+{
+  "guard": {
+    "normal": {
+      "state": ["Normal"], "reasons": 0, "price": 100000000000000,
+      "nav_usd": 100000000000000, "median": 100000000000000,
+      "sources_fresh": 2, "sources_total": 2, "timestamp": 1000
+    },
+    "halted": {
+      "state": ["Halt"], "reasons": 4608, "price": 100000000000000,
+      "nav_usd": 100000000000000, "median": 110000000000000,
+      "sources_fresh": 2, "sources_total": 2, "timestamp": 1300
+    }
+  },
+  "reactions": {
+    "predictionDeferredGuard": ["Deferred", ["Guard", 4608]],
+    "predictionDeferredMissing": ["Deferred", ["MissingPrice"]],
+    "optionDeferred": ["Deferred"],
+    "predictionSettledYes": { "side": ["Yes"], "price": "120000000000000" },
+    "optionSettled": "120000000000000",
+    "void": ["Void"],
+    "perpPaused": ["Err", ["OraclePaused"]],
+    "perpPaid": "5000000",
+    "invalid": ["Unknown"]
+  },
+  "journal": [
+    {
+      "ts": "2026-12-20T00:00:00.000Z", "role": "watcher", "action": "finding", "result": "ok",
+      "kind": "ThinMarket", "evidence_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "id": null, "bond": null, "reward": null, "tx": null
+    },
+    {
+      "ts": "2026-12-20T00:00:01.000Z", "role": "watcher", "action": "commit", "result": "ok",
+      "kind": "ThinMarket", "id": "1", "bond": "100000000", "reward": null,
+      "tx": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "ts": "2026-12-20T00:00:08.000Z", "role": "watcher", "action": "reveal", "result": "ok",
+      "kind": "ThinMarket", "id": "1", "bond": "100000000", "reward": null,
+      "tx": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "ts": "2026-12-20T00:05:10.000Z", "role": "keeper", "action": "finalize", "result": "ok",
+      "kind": "ThinMarket", "id": "1", "bond": "100000000", "reward": null,
+      "tx": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    {
+      "ts": "2026-12-20T00:05:10.500Z", "role": "watcher", "action": "outcome", "result": "Accepted",
+      "kind": "ThinMarket", "id": "1", "bond": "100000000", "reward": "50000000",
+      "tx": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "ts": "2026-12-20T00:05:12.000Z", "role": "keeper", "action": "withdraw", "result": "ok",
+      "amount": "150000000", "tx": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+  ],
+  "readme": "# rwa-oracle-guard\n\n## Attack replays\n\n- **thin-pump**: <!-- thin-pump --> No testnet run recorded yet.\n- **stale-nav**: <!-- stale-nav --> No testnet run recorded yet.\n"
+}

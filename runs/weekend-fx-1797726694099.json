@@ -1,0 +1,95 @@
+{
+  "scenario": "weekend-fx",
+  "network": "testnet",
+  "startedAt": "2026-12-20T00:31:34.099Z",
+  "asset": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC",
+  "contracts": {
+    "guard": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO",
+    "challenge": "CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK",
+    "predictionMarket": "CBX7F2F7BBQL5DCLQPJO5DQVIJRBFMNMQTSQTLS2LKM5EOXGLBTV56IS",
+    "sdexFeed": "CA66EG5SWBD5FYHHL3L4DQ5BX3Y44UIQKDUBSWYD5HPBYJJC65PO2BPO",
+    "secondaryFeed": "CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX"
+  },
+  "transactions": [],
+  "watcher": [],
+  "guard": {
+    "before": {
+      "median": "5952900000000",
+      "nav_usd": "5952899999999",
+      "price": "5952900000000",
+      "reasons": 0,
+      "sources_fresh": 1,
+      "sources_total": 1,
+      "state": "Normal",
+      "timestamp": "1797723900",
+      "reasonNames": []
+    },
+    "after": {
+      "median": "5952900000000",
+      "nav_usd": "5952899999999",
+      "price": "5952900000000",
+      "reasons": 0,
+      "sources_fresh": 1,
+      "sources_total": 1,
+      "state": "Normal",
+      "timestamp": "1797726600",
+      "reasonNames": []
+    }
+  },
+  "reactions": {
+    "cetes": {
+      "liveClosedMarketMove": false,
+      "simulatedClosedMarketMove": true
+    }
+  },
+  "observations": {
+    "cetes": {
+      "readOnly": true,
+      "now": 1797726691,
+      "sessionOpen": false,
+      "schedule": {
+        "always_open": false,
+        "weekday_mask": 31,
+        "open_minute": 870,
+        "close_minute": 1260
+      },
+      "acceptedNav": {
+        "price": "118990708418411",
+        "timestamp": "1797717921"
+      },
+      "lastOpenNormal": null,
+      "redStoneCetesUsd": {
+        "price": "5952900",
+        "writeTimestamp": "1797700240000"
+      },
+      "reflectorMxn": {
+        "price": "5002827598158",
+        "timestamp": "1797726600",
+        "decimals": 14
+      },
+      "projectedUsdNav": "5952899999999",
+      "live": {
+        "state": "Normal",
+        "reasons": [],
+        "price": "5952900000000"
+      },
+      "simulated": {
+        "anchor": "5952900000000",
+        "navMxn": "118990708418411",
+        "shiftedFx": "4952799322176",
+        "median": "5893370999999",
+        "limitBps": 50,
+        "reasons": [
+          "CLOSED_MARKET_MOVE"
+        ]
+      },
+      "note": "No CETES consumers exist and no live feed is writable. The live evaluate is recorded separately from the offline ±1% FX simulation.",
+      "cetesSacId": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+    }
+  },
+  "status": "complete",
+  "step": "done",
+  "cleanupErrors": [],
+  "finishedAt": "2026-12-20T00:31:36.398Z",
+  "challenges": []
+}

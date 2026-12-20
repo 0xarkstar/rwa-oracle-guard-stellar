@@ -184,3 +184,21 @@ npm --prefix scripts run typecheck
 
 Tests use fixtures and mocked network calls. Live Friendbot funding,
 transaction submission and contract deployment require a testnet run.
+
+## Attack replays
+
+Replay the contract/oracle-integration and stolen-key failure classes against
+the deployed testnet contracts:
+
+```sh
+npm --prefix scripts run attack -- --dry-run
+npm --prefix scripts run attack -- <scenario>
+```
+
+The runner creates fresh paired prediction markets and calls with
+`deploy --markets --expiry-mins 8`, drives the guard and both guarded and naive
+consumers, invokes `npm --prefix agent run once` for the watcher challenge, and
+writes `runs/<scenario>-<ts>.json`. Stop any separate `agent run loop` first.
+Latest completed runs are linked from the repository README under "Attack
+replays". `npm --prefix scripts test` covers scenario planning, record shape
+and consumer-reaction decoding offline.

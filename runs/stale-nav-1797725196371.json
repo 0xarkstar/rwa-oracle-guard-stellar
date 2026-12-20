@@ -1,0 +1,321 @@
+{
+  "scenario": "stale-nav",
+  "network": "testnet",
+  "startedAt": "2026-12-20T00:06:36.371Z",
+  "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+  "contracts": {
+    "guard": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO",
+    "challenge": "CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK",
+    "predictionMarket": "CBX7F2F7BBQL5DCLQPJO5DQVIJRBFMNMQTSQTLS2LKM5EOXGLBTV56IS",
+    "sdexFeed": "CA66EG5SWBD5FYHHL3L4DQ5BX3Y44UIQKDUBSWYD5HPBYJJC65PO2BPO",
+    "secondaryFeed": "CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX"
+  },
+  "transactions": [
+    {
+      "step": "setup sdexFeed set_sep",
+      "hash": "55ba24f178a028e9e51dec72a7ac8e31a30fd3341e4bb7f8105955f05b191c62"
+    },
+    {
+      "step": "setup secondaryFeed set_sep",
+      "hash": "d2c6626e4dcaf4359d0e378e913f22cd14045b75c5b99ed5e2cbdc42dc3a8c3c"
+    },
+    {
+      "step": "setup post_snapshot",
+      "hash": "bda96b80ce1a2972b6d77a9ff8210bf2a9ad7ee047258e9c96a829551ba120cd"
+    },
+    {
+      "step": "setup NAV navPublisher",
+      "hash": "4341919e5efffe3609adc0023f324453f6495bbadd679b5362fab1f3eefd08fd"
+    },
+    {
+      "step": "setup NAV navPublisher2",
+      "hash": "27c0b83e1e9162fdab24fd7e2ac8ff649d057b6f91b5d84686388e362c204337"
+    },
+    {
+      "step": "setup refresh",
+      "hash": "a827e44f2191ae217490862b695a0e1c6f4f54afbbe3d98bbcc75434d4c384b1"
+    },
+    {
+      "step": "create guard",
+      "hash": "2e34a70223144a7eaee428adb0d4092cbb14cb6c37f249a95efd8b6ce1c7ce76"
+    },
+    {
+      "step": "create naive",
+      "hash": "4c4f6795c7ed46305c7320d88f457cc3130cdbe5e2fe588e781641149ca39b99"
+    },
+    {
+      "step": "optionLite.create_series guard",
+      "hash": "0c30b16ec9b14d0a6564084f72c6121f358881fd6308a808ddeda400f69fce1a"
+    },
+    {
+      "step": "optionLite.create_series naive",
+      "hash": "fdf1dc19b0ca10af225c8e9f3efd5ee670318da36ff9a5bb2233e92624ce85ff"
+    },
+    {
+      "step": "perpLite.open guard",
+      "hash": "01271ce6f801ba5e2da4be5fd4d6d15b27b76ac7d87c54ce0c37c429152f4273"
+    },
+    {
+      "step": "optionLite.buy guard",
+      "hash": "f17fdb1928fd9c50c564d6ed9cceb01f1f34225636a2999d905fa3897667a901"
+    },
+    {
+      "step": "perpLite.open naive",
+      "hash": "e7307a556f3f861e6c144b7a32f6acea30c24f419eb70fc1252b37946ca0e0ca"
+    },
+    {
+      "step": "optionLite.buy naive",
+      "hash": "cb5882cdfb7399f96ed33751fca3a87dc8a2ec3493251e257b093274df6bb904"
+    },
+    {
+      "step": "predictionMarket.bet guard Yes",
+      "hash": "826ef51782645897518c7ea7f83a28a834822bf2f58910f67d65177813e16be1"
+    },
+    {
+      "step": "predictionMarket.bet guard No",
+      "hash": "5a35ec9a4972bfd073258dec352adc360a42345990b94b7d91c269ea8e518514"
+    },
+    {
+      "step": "predictionMarket.bet naive Yes",
+      "hash": "a2976a70fe0ef37f04dffeef516052d81bd0c6a4dac3a7494dbf14836a412d56"
+    },
+    {
+      "step": "predictionMarket.bet naive No",
+      "hash": "ca8fcb7f5d8fc896927a3a61ba7c510e1607d8deb65209a521abbe4453fc8a12"
+    },
+    {
+      "step": "stale-nav max_age set_asset",
+      "hash": "75df80d2ff60144a20398763e16d5301bc5a0c466f1f13144b8a89c6e727fcea"
+    },
+    {
+      "step": "stale-nav max_age execute",
+      "hash": "53cc6f8344c7c080dcf42b0ef4f7f381d7da29294333b5e0f73d83a433fa9fee"
+    },
+    {
+      "step": "stale-nav refresh",
+      "hash": "a306298ebe8734b39ee76551b0a291736dff27245af749bdd92ea9a3ce8fa230"
+    },
+    {
+      "step": "expiry sdexFeed set_sep",
+      "hash": "000374f87d259db2091ce97e7bea1ff908e36eb58865e0321244e792007328be"
+    },
+    {
+      "step": "expiry secondaryFeed set_sep",
+      "hash": "3d33da8161756b3da154b10388f2a1d77cfb2b101439b84a24382563712d4125"
+    },
+    {
+      "step": "expiry refresh",
+      "hash": "0a664ab347084ded31c54b2cb1de2cc5e6288f755b119f540dd48a0af82efb39"
+    },
+    {
+      "step": "perpLite.liquidate guard",
+      "hash": "da131f7af7ac3d9267cc296105c3bbccdedf832195148aa6d3b66fb7088091f8"
+    },
+    {
+      "step": "predictionMarket.settle naive",
+      "hash": "b5c12294fd01327564488ede89b2a9dcfc0d6e4337d3242abbeee7822e5c786a"
+    },
+    {
+      "step": "predictionMarket.settle guard",
+      "hash": "672292092cbf5445d57fc47b4117b029631cbc6f9976b0a66d4b71ccb1818a2b"
+    },
+    {
+      "step": "predictionMarket.claim naive No",
+      "hash": "6f3970132295477bb7833c5ae744dc35bc31e4901d73a1221f5ecbfc8c558165"
+    },
+    {
+      "step": "optionLite.settle naive",
+      "hash": "7f3e8ce72e290ca7751fec4120092c0ba9bf04700669493dd8e7bbdcd6e68fac"
+    },
+    {
+      "step": "optionLite.settle guard",
+      "hash": "90c4f73325530d5484c6c16be3591c3654cfd90bd394bf49a9046b444d68444e"
+    },
+    {
+      "step": "optionLite.exercise naive",
+      "hash": "11e2f3eda5a3a860bc51ad4a29136db8084d80cd2558c98d16b5ef0de53daeee"
+    },
+    {
+      "step": "cleanup restore config set_asset",
+      "hash": "6843b410cf19ab2c9a9d719e029806915555e61fdfeb4bb685898b5056abf3d0"
+    },
+    {
+      "step": "cleanup restore config execute",
+      "hash": "ca055bfd9913b42465df477092f43381de013f99b0c523ecd55f35ca10fac4e0"
+    },
+    {
+      "step": "cleanup NAV navPublisher",
+      "hash": "75b55d54f12f64555ff0e34ce985826ce1a51dbb3d0feab5c79f0e9d80f5138f"
+    },
+    {
+      "step": "cleanup NAV navPublisher2",
+      "hash": "3243cb89bed92ef9217237e4e9a31aad56dd76a182919f0b73e1ccff76b40460"
+    },
+    {
+      "step": "cleanup sdexFeed set_sep",
+      "hash": "7dffa6a3e2d1ec6cb0acdebc64b535aeda84e1adc0fa24ddd5136bc83c07bd7d"
+    },
+    {
+      "step": "cleanup secondaryFeed set_sep",
+      "hash": "7a37ab065f27bdb7191cae6cf944700c95903fc168f607ab5ef857846ec76aa9"
+    },
+    {
+      "step": "cleanup post_snapshot",
+      "hash": "933e2b52a7607e36a7e13ca199a583a8baa1984d9481a226e5586922a5c3333f"
+    },
+    {
+      "step": "cleanup refresh",
+      "hash": "1ebcb6fedd2b535466f5d2069ce55ca54a2f3fe5338780bac6eb28e4b43d6d99"
+    },
+    {
+      "step": "cleanup close perp guard",
+      "hash": "87ae9567bf9757476507588c84dfb4bf80e980f8ff8de0ad3194f2781f173014"
+    },
+    {
+      "step": "cleanup close perp naive",
+      "hash": "452730086b8b628a02946c5304374955d5e00edc196c037255e9f2c6ad9c94e1"
+    }
+  ],
+  "watcher": [],
+  "guard": {
+    "before": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797725100",
+      "reasonNames": []
+    },
+    "after": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 8,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Caution",
+      "timestamp": "1797725400",
+      "reasonNames": [
+        "NAV_STALE"
+      ]
+    },
+    "expiry": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 8,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Caution",
+      "timestamp": "1797726000",
+      "reasonNames": [
+        "NAV_STALE"
+      ]
+    },
+    "restored": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797726600",
+      "reasonNames": []
+    }
+  },
+  "reactions": {
+    "perp.guard.liquidate": {
+      "status": "OraclePaused"
+    },
+    "perp.naive.liquidate": {
+      "status": "Healthy"
+    },
+    "prediction.naive.settle": {
+      "status": "Settled",
+      "side": "No",
+      "price": "100000000000000"
+    },
+    "prediction.guard.settle": {
+      "status": "Deferred",
+      "reason": "Guard",
+      "reasons": [
+        "NAV_STALE"
+      ]
+    },
+    "option.naive.settle": {
+      "status": "Settled",
+      "price": "100000000000000"
+    },
+    "option.guard.settle": {
+      "status": "Deferred"
+    },
+    "option.naive.exercise": {
+      "status": "Exercised",
+      "amount": "0"
+    },
+    "option.guard.exercise": {
+      "status": "NotFinal"
+    }
+  },
+  "observations": {
+    "prediction.naive.claim": {
+      "side": "No",
+      "winner": "trader",
+      "amount": "60000000"
+    },
+    "unrestored": [
+      {
+        "contract": "predictionMarket.guard",
+        "id": "11",
+        "status": [
+          "Deferred",
+          [
+            "Guard",
+            8
+          ]
+        ],
+        "note": "Deferred under a non-NORMAL expiry bucket; stakes stay escrowed until a later NORMAL round in the settle window or the void deadline."
+      },
+      {
+        "contract": "optionLite.guard",
+        "id": "11",
+        "status": [
+          "Deferred"
+        ],
+        "note": "Deferred under a non-NORMAL expiry bucket; writer collateral stays reserved until the settle window or void, so reclaim is unavailable."
+      }
+    ],
+    "perp.closed": [
+      "guard:100000000",
+      "naive:100000000"
+    ]
+  },
+  "status": "complete",
+  "step": "done",
+  "cleanupErrors": [],
+  "markets": {
+    "expiryTs": 1797726000,
+    "closeTs": 1797725760,
+    "guard": "11",
+    "naive": "12"
+  },
+  "consumers": {
+    "perpLite": "CC4WUGLSGO5U4LN7HYXG3TSRVAHAQHVLSYA2556GV25GB27YULESRJLO",
+    "optionLite": "CAG4Z2MKMFQ7MIW7EOKWJKLO3HCIL3VRWEQMFETMKKTT4RKQZIZHORVS",
+    "perpMarkets": {
+      "guard": "1",
+      "naive": "2"
+    },
+    "optionSeries": {
+      "guard": "11",
+      "naive": "12",
+      "expiryTs": 1797726000
+    }
+  },
+  "finishedAt": "2026-12-20T00:31:32.361Z",
+  "challenges": []
+}

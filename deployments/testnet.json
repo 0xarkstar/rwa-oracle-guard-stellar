@@ -80,9 +80,9 @@
       "naive": "2"
     },
     "optionSeries": {
-      "guard": "1",
-      "naive": "2",
-      "expiryTs": 1797729000
+      "guard": "11",
+      "naive": "12",
+      "expiryTs": 1797726000
     }
   },
   "contracts": {
@@ -93,9 +93,9 @@
     "secondaryFeed": "CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX"
   },
   "markets": {
-    "expiryTs": 1797729000,
-    "closeTs": 1797728400,
-    "guard": "1",
-    "naive": "2"
+    "expiryTs": 1797726000,
+    "closeTs": 1797725760,
+    "guard": "11",
+    "naive": "12"
   }
 }

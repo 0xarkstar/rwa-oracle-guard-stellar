@@ -1,0 +1,779 @@
+{
+  "scenario": "stolen-attester-key",
+  "network": "testnet",
+  "startedAt": "2026-12-19T23:26:48.698Z",
+  "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+  "contracts": {
+    "guard": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO",
+    "challenge": "CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK",
+    "predictionMarket": "CBX7F2F7BBQL5DCLQPJO5DQVIJRBFMNMQTSQTLS2LKM5EOXGLBTV56IS",
+    "sdexFeed": "CA66EG5SWBD5FYHHL3L4DQ5BX3Y44UIQKDUBSWYD5HPBYJJC65PO2BPO",
+    "secondaryFeed": "CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX"
+  },
+  "transactions": [
+    {
+      "step": "setup sdexFeed set_sep",
+      "hash": "a16483c498257e9b43058aeb45c5153b80794438c215b16606b7a840626d1ba6"
+    },
+    {
+      "step": "setup secondaryFeed set_sep",
+      "hash": "9b8566b177dcad3081f939d1e560eca36857bbb2e9fd8c0c4f8771db06738a94"
+    },
+    {
+      "step": "setup post_snapshot",
+      "hash": "e72dcf2e948b02ff1b71c0aeb991c258b629547fe13605b7b7940e97559fcb67"
+    },
+    {
+      "step": "setup NAV navPublisher",
+      "hash": "80152d200a4aedfa1c52f65a143696a7046d4286bd5c51f53260aefa8b086fb4"
+    },
+    {
+      "step": "setup NAV navPublisher2",
+      "hash": "165efecdbd394269b60a1d13a0acdf475b57e8c242ffdfe4ad2cff301be04256"
+    },
+    {
+      "step": "setup refresh",
+      "hash": "8a1304e00a327d2b896d6bd4cea24efcd0af439beb3c6342734199b6e3089b79"
+    },
+    {
+      "step": "create guard",
+      "hash": "331b91e5714dace399aa136a5a39cbfabe7918affa0fd564893e28da4a3664a6"
+    },
+    {
+      "step": "create naive",
+      "hash": "4baba6787774fa817ab4881f9bd7140c8a388b81e5d834775959c3d958e58492"
+    },
+    {
+      "step": "optionLite.create_series guard",
+      "hash": "bc79eda2aa3a908f26fdf4630bbd637437e4973a2337e365ffd212e122069fa3"
+    },
+    {
+      "step": "optionLite.create_series naive",
+      "hash": "50eb4024d08cf4fe4d1bdad7e22359d233ad01781599197a942fd0ee045febd9"
+    },
+    {
+      "step": "perpLite.open guard",
+      "hash": "08d99780b651f7898fa0b0d391b12bfd12603356d1f98bac1adfbc9a7ac9a122"
+    },
+    {
+      "step": "optionLite.buy guard",
+      "hash": "9b4a6fc33a794bd9ceb39645740a484a1cd1986e05f92a25917b8f2dcb59997e"
+    },
+    {
+      "step": "perpLite.open naive",
+      "hash": "a85a90f3b7146aaadcf830748a9220b1f5c57e0397f8b820e3dbf29910b08673"
+    },
+    {
+      "step": "optionLite.buy naive",
+      "hash": "7c4a205ebed25c05d12863425d405b7a1db90592b43f07e4338c48ce6979ede4"
+    },
+    {
+      "step": "predictionMarket.bet guard Yes",
+      "hash": "150d387fa5d48b6a5a06273c628d1842bf5b2b686aa147d4a457cdfa834e79cf"
+    },
+    {
+      "step": "predictionMarket.bet guard No",
+      "hash": "c15e7b5ddbfcddd62b7a95ef58e9a30c5e750e38d53b3518ae5c6ab7c966396c"
+    },
+    {
+      "step": "predictionMarket.bet naive Yes",
+      "hash": "62aa56261aed7239e2a2e6afca67d2687d61aea53019f2d0d468fc3738aa55ac"
+    },
+    {
+      "step": "predictionMarket.bet naive No",
+      "hash": "825cb1ae327c1694cb1e7ff47663ad95ed400b94275347a34cff4d4e5e541286"
+    },
+    {
+      "step": "stolen-attester fake deep snapshot",
+      "hash": "0b1465dcd25a2e9fc8affc0b84e906845557f857f47022b67b2b3f46e814eac4"
+    },
+    {
+      "step": "stolen-attester refresh",
+      "hash": "ba3f875ec4a0706c03cddbfc3d6d37041003a9a71b9cab336cc56e7d09e2cc5c"
+    },
+    {
+      "step": "agent set_sdex",
+      "hash": "bc72c1eece437ad783e2035af5f434986c666ac26e0363d1852d10ea83c26975"
+    },
+    {
+      "step": "agent set_mock_secondary",
+      "hash": "2f13d7db8e3ba2a789f2b64f8d6517e8726aa148760114d8b8eaa05110c288f8"
+    },
+    {
+      "step": "agent post_snapshot",
+      "hash": "3e5f0b45ffd252586317eadee10d9f1ac6743181a20cbd21371480821d7c8332"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "017d7f9886fdc24ee1c354a3b0be14b09f431e097d21b9e8c37b63f0eba1a958"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "444f9bdc035f959e96ba771d1f0d1fb454085209178c5d34dc55d0e18b1421e2"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "4e61de71b3704d48cf874fa7837d7eb786043cd136ab8386f4f03cd1a1d64fc9"
+    },
+    {
+      "step": "agent commit",
+      "hash": "1dc10a5e2a2410d638319a88bf8908076d3d49b7b9344fc3378107be97a23ab7"
+    },
+    {
+      "step": "agent reveal",
+      "hash": "c84524b2a0c0e8d9b45db5ad289ae898f73af3ba4c1c2bc81523d5acafe4a891"
+    },
+    {
+      "step": "expiry sdexFeed set_sep",
+      "hash": "e49b25c5a7ddd1618a8f393408182221f7571725709579020552ec793689a08b"
+    },
+    {
+      "step": "expiry secondaryFeed set_sep",
+      "hash": "ae3af6c4a18e70ac021259c969b04d736276005fef09b88d444d541b82571823"
+    },
+    {
+      "step": "expiry refresh",
+      "hash": "5978903c4b1255ebfcbd24d255c875b203db1c4b035f2c7afb1c86c92c9ec957"
+    },
+    {
+      "step": "perpLite.liquidate guard",
+      "hash": "19a06abc7526b7fb5f42af2072d437c2122c8fde2c24608a74a1ae3f0780fb76"
+    },
+    {
+      "step": "predictionMarket.settle naive",
+      "hash": "30571a8f8f4e735e246354e0d6b924c6092a6e0dcef516729f7b8a23af17a502"
+    },
+    {
+      "step": "predictionMarket.settle guard",
+      "hash": "c1c6dcf1c819d4b5b75bfc930bf9a5475ea19a6e04d14bd1c376ccad7aa4aea5"
+    },
+    {
+      "step": "predictionMarket.claim naive No",
+      "hash": "5ba4658d683ee485f22707e4e99ce7cff6bd067e321b02793525d876c8c21161"
+    },
+    {
+      "step": "optionLite.settle naive",
+      "hash": "dc1a923116bd62febe58b9cd1e8761754c110ed0b6b7a72e5ca27b15adcb2108"
+    },
+    {
+      "step": "optionLite.settle guard",
+      "hash": "89755d2fd3776725d25a1132603baa5209c2d02a509e3bb756a2a951284c6939"
+    },
+    {
+      "step": "optionLite.exercise naive",
+      "hash": "e267a9bd1814b60f2d3a67114dd1c6672ef389c32a880e232c0784c35554683c"
+    },
+    {
+      "step": "agent finalize",
+      "hash": "253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39"
+    },
+    {
+      "step": "agent set_sdex",
+      "hash": "1c8e6c273911b517c03c63ffe88e5728dc6403c879d53520f73ec14e0aee7244"
+    },
+    {
+      "step": "agent set_mock_secondary",
+      "hash": "7bcd1149b1daaf187d8400a05d4bfb4d1806daf7a9c6eab1d289e38768897267"
+    },
+    {
+      "step": "agent post_snapshot",
+      "hash": "14a9a903871ea72a33a78e39e6ff38d13c06b2db1ffd2b33b1b61f5bcd22810f"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "316877d0cc73861fb531257c932fd4c9dde63e6c118b2aa2a8783e14b3fd3206"
+    },
+    {
+      "step": "agent settle",
+      "hash": "7ba3a0eb6bb771d585a3bb5113ddc9388beeecdfc1465091b5fc14862a2d0d2d"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "105d5f3eb7d99b8dd246022e43934022d3e5bbf8244076f1c84d7c0c9ea97863"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "be204d35c4bcd4a8ed371e9ede33f114d7eb9da453aaec9a61684016210208ed"
+    },
+    {
+      "step": "agent withdraw",
+      "hash": "0854414971092bc9d3ed12898b2a88beda34b916103acc6a7310267b9f5a7874"
+    },
+    {
+      "step": "cleanup NAV navPublisher",
+      "hash": "898d5f172d447577a5b129463669242cfb4eeb6fa50c997fdf7a3e42eec23c8d"
+    },
+    {
+      "step": "cleanup NAV navPublisher2",
+      "hash": "33e8bcc0383019d567ca43a2d4409f2357eefac7963aec63b319913b8889d4d8"
+    },
+    {
+      "step": "cleanup sdexFeed set_sep",
+      "hash": "294c8c6f37d235d9c63da019f5d9edacb01f99a14afbff6bfe84099f24432bf7"
+    },
+    {
+      "step": "cleanup secondaryFeed set_sep",
+      "hash": "67b6587a514dd34b68da501a966b8570d870e6706179aef6b6335ffb81afe430"
+    },
+    {
+      "step": "cleanup post_snapshot",
+      "hash": "8a5c84ebb4342a941f18bca9b63b78e267f52a719f0ce4128c4ba7bb8985fec0"
+    },
+    {
+      "step": "cleanup refresh",
+      "hash": "b9e6bc43adaa05dc47645aa0fb88d46ad6fe6cfca6f9470943f5d9cb2f0344a6"
+    },
+    {
+      "step": "cleanup close perp guard",
+      "hash": "2d89e705905c02eb4e6bca3924117d97b80608abcbe0fd999abf4b9ede426cce"
+    },
+    {
+      "step": "cleanup close perp naive",
+      "hash": "665accb71ce3f405a25fa30d16f0b45ea0c1844acea7e1017585096a75004e95"
+    }
+  ],
+  "watcher": [
+    {
+      "action": "set_sdex",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-19T23:28:52.395Z",
+      "tx": "bc72c1eece437ad783e2035af5f434986c666ac26e0363d1852d10ea83c26975"
+    },
+    {
+      "action": "set_mock_secondary",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-19T23:28:56.635Z",
+      "tx": "2f13d7db8e3ba2a789f2b64f8d6517e8726aa148760114d8b8eaa05110c288f8"
+    },
+    {
+      "action": "post_snapshot",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "depth": "1800000000000000",
+      "evidence_hash": null,
+      "kind": null,
+      "ledgerTs": "1797722941",
+      "mid": "100000000000000",
+      "observed": "1797722921",
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-19T23:29:02.617Z",
+      "tx": "3e5f0b45ffd252586317eadee10d9f1ac6743181a20cbd21371480821d7c8332"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "bucket": 5992409,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:29:07.944Z",
+      "tx": "017d7f9886fdc24ee1c354a3b0be14b09f431e097d21b9e8c37b63f0eba1a958"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+      ],
+      "bond": null,
+      "bucket": 5992409,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:29:12.601Z",
+      "tx": "444f9bdc035f959e96ba771d1f0d1fb454085209178c5d34dc55d0e18b1421e2"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Other",
+        "XLM"
+      ],
+      "bond": null,
+      "bucket": 5992409,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:29:17.493Z",
+      "tx": "4e61de71b3704d48cf874fa7837d7eb786043cd136ab8386f4f03cd1a1d64fc9"
+    },
+    {
+      "action": "observe_nav",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "nav": {
+        "high": "100000000000000",
+        "low": "100000000000000",
+        "price": "100000000000000",
+        "timestamp": "1797722826"
+      },
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-19T23:29:17.993Z",
+      "tx": null
+    },
+    {
+      "action": "commit",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "200000000",
+      "evidence_hash": "0be3373a771a5786ad7a6d097ee23ba5ca6848d5e1536c9d19dc72ab62b36ef3",
+      "id": "2",
+      "kind": "FalseSnapshot",
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-19T23:29:26.489Z",
+      "tx": "1dc10a5e2a2410d638319a88bf8908076d3d49b7b9344fc3378107be97a23ab7"
+    },
+    {
+      "action": "reveal",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "200000000",
+      "evidence_hash": "0be3373a771a5786ad7a6d097ee23ba5ca6848d5e1536c9d19dc72ab62b36ef3",
+      "id": "2",
+      "kind": "FalseSnapshot",
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-19T23:29:37.905Z",
+      "tx": "c84524b2a0c0e8d9b45db5ad289ae898f73af3ba4c1c2bc81523d5acafe4a891"
+    },
+    {
+      "action": "finalize",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "200000000",
+      "evidence_hash": "0be3373a771a5786ad7a6d097ee23ba5ca6848d5e1536c9d19dc72ab62b36ef3",
+      "id": "2",
+      "kind": "FalseSnapshot",
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:45:56.504Z",
+      "tx": "253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39"
+    },
+    {
+      "action": "outcome",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "200000000",
+      "evidence_hash": "0be3373a771a5786ad7a6d097ee23ba5ca6848d5e1536c9d19dc72ab62b36ef3",
+      "id": "2",
+      "kind": "FalseSnapshot",
+      "result": "Accepted",
+      "reward": "50000000",
+      "role": "watcher",
+      "ts": "2026-12-19T23:45:57.313Z",
+      "tx": "253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39"
+    },
+    {
+      "action": "set_sdex",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-19T23:46:06.858Z",
+      "tx": "1c8e6c273911b517c03c63ffe88e5728dc6403c879d53520f73ec14e0aee7244"
+    },
+    {
+      "action": "set_mock_secondary",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-19T23:46:12.972Z",
+      "tx": "7bcd1149b1daaf187d8400a05d4bfb4d1806daf7a9c6eab1d289e38768897267"
+    },
+    {
+      "action": "post_snapshot",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "depth": "1800000000000000",
+      "evidence_hash": null,
+      "kind": null,
+      "ledgerTs": "1797723976",
+      "mid": "100000000000000",
+      "observed": "1797723956",
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-19T23:46:17.371Z",
+      "tx": "14a9a903871ea72a33a78e39e6ff38d13c06b2db1ffd2b33b1b61f5bcd22810f"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "bucket": 5992413,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:46:22.875Z",
+      "tx": "316877d0cc73861fb531257c932fd4c9dde63e6c118b2aa2a8783e14b3fd3206"
+    },
+    {
+      "action": "settle",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "bucket": 5992413,
+      "evidence_hash": null,
+      "id": "7",
+      "kind": null,
+      "ledgerTs": "1797723986",
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:46:27.235Z",
+      "tx": "7ba3a0eb6bb771d585a3bb5113ddc9388beeecdfc1465091b5fc14862a2d0d2d"
+    },
+    {
+      "action": "expiry_round",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "id": "7",
+      "kind": null,
+      "observed": "1797723600",
+      "reasonNames": [
+        "CHALLENGED"
+      ],
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "round": {
+        "price": "100000000000000",
+        "reasons": 4096,
+        "state": [
+          "Caution"
+        ],
+        "timestamp": "1797723600"
+      },
+      "ts": "2026-12-19T23:46:27.744Z",
+      "tx": null
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+      ],
+      "bond": null,
+      "bucket": 5992413,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:46:32.913Z",
+      "tx": "105d5f3eb7d99b8dd246022e43934022d3e5bbf8244076f1c84d7c0c9ea97863"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Other",
+        "XLM"
+      ],
+      "bond": null,
+      "bucket": 5992413,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:46:37.788Z",
+      "tx": "be204d35c4bcd4a8ed371e9ede33f114d7eb9da453aaec9a61684016210208ed"
+    },
+    {
+      "action": "withdraw",
+      "amount": "250000000",
+      "asset": null,
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-19T23:46:46.788Z",
+      "tx": "0854414971092bc9d3ed12898b2a88beda34b916103acc6a7310267b9f5a7874"
+    }
+  ],
+  "guard": {
+    "before": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797722700",
+      "reasonNames": []
+    },
+    "after": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797722700",
+      "reasonNames": []
+    },
+    "challenged": {
+      "median": "100025000000000",
+      "nav_usd": "100000000000000",
+      "price": "100025000000000",
+      "reasons": 4096,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Caution",
+      "timestamp": "1797722700",
+      "reasonNames": [
+        "CHALLENGED"
+      ]
+    },
+    "expiry": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 4096,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Caution",
+      "timestamp": "1797723600",
+      "reasonNames": [
+        "CHALLENGED"
+      ]
+    },
+    "restored": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797723900",
+      "reasonNames": []
+    }
+  },
+  "reactions": {
+    "perp.guard.liquidate": {
+      "status": "OraclePaused"
+    },
+    "perp.naive.liquidate": {
+      "status": "Healthy"
+    },
+    "prediction.naive.settle": {
+      "status": "Settled",
+      "side": "No",
+      "price": "100000000000000"
+    },
+    "prediction.guard.settle": {
+      "status": "Deferred",
+      "reason": "Guard",
+      "reasons": [
+        "CHALLENGED"
+      ]
+    },
+    "option.naive.settle": {
+      "status": "Settled",
+      "price": "100000000000000"
+    },
+    "option.guard.settle": {
+      "status": "Deferred"
+    },
+    "option.naive.exercise": {
+      "status": "Exercised",
+      "amount": "0"
+    },
+    "option.guard.exercise": {
+      "status": "NotFinal"
+    }
+  },
+  "observations": {
+    "attester": {
+      "min_attesters": 1,
+      "attesters": 1,
+      "thresholds": {
+        "min_volume_24h_usd": "100000000000000",
+        "min_trades_24h": 2
+      },
+      "fake": {
+        "volume_24h_usd": "100000000000000000000",
+        "trades_24h": 10000,
+        "unique_traders_24h": 50,
+        "depth_usd": "10000000000000000000",
+        "ts": "1797722906"
+      },
+      "horizon": {
+        "ts": "1797722906",
+        "volume_24h_usd": "212000000000000",
+        "depth_usd": "1800000000000000",
+        "trades_24h": 3,
+        "unique_traders_24h": 2
+      },
+      "guardAfterFake": {
+        "state": "Normal",
+        "reasons": []
+      }
+    },
+    "agentPasses": [
+      {
+        "label": "stolen-attester agent pass",
+        "exit": 0,
+        "error": null
+      },
+      {
+        "label": "cleanup finalize pass",
+        "exit": 0,
+        "error": null
+      }
+    ],
+    "prediction.naive.claim": {
+      "side": "No",
+      "winner": "trader",
+      "amount": "60000000"
+    },
+    "unrestored": [
+      {
+        "contract": "predictionMarket.guard",
+        "id": "7",
+        "status": [
+          "Deferred",
+          [
+            "Guard",
+            4096
+          ]
+        ],
+        "note": "Deferred under a non-NORMAL expiry bucket; stakes stay escrowed until a later NORMAL round in the settle window or the void deadline."
+      },
+      {
+        "contract": "optionLite.guard",
+        "id": "7",
+        "status": [
+          "Deferred"
+        ],
+        "note": "Deferred under a non-NORMAL expiry bucket; writer collateral stays reserved until the settle window or void, so reclaim is unavailable."
+      }
+    ],
+    "perp.closed": [
+      "guard:100000000",
+      "naive:100000000"
+    ]
+  },
+  "status": "complete",
+  "step": "done",
+  "cleanupErrors": [],
+  "markets": {
+    "expiryTs": 1797723600,
+    "closeTs": 1797723360,
+    "guard": "7",
+    "naive": "8"
+  },
+  "consumers": {
+    "perpLite": "CC4WUGLSGO5U4LN7HYXG3TSRVAHAQHVLSYA2556GV25GB27YULESRJLO",
+    "optionLite": "CAG4Z2MKMFQ7MIW7EOKWJKLO3HCIL3VRWEQMFETMKKTT4RKQZIZHORVS",
+    "perpMarkets": {
+      "guard": "1",
+      "naive": "2"
+    },
+    "optionSeries": {
+      "guard": "7",
+      "naive": "8",
+      "expiryTs": 1797723600
+    }
+  },
+  "finishedAt": "2026-12-19T23:47:32.421Z",
+  "challenges": [
+    {
+      "id": "2",
+      "transactions": {
+        "commit": "1dc10a5e2a2410d638319a88bf8908076d3d49b7b9344fc3378107be97a23ab7",
+        "reveal": "c84524b2a0c0e8d9b45db5ad289ae898f73af3ba4c1c2bc81523d5acafe4a891",
+        "finalize": "253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39",
+        "outcome": "253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39"
+      },
+      "kind": "FalseSnapshot",
+      "bond": "200000000",
+      "outcome": "Accepted",
+      "reward": "50000000"
+    }
+  ]
+}
