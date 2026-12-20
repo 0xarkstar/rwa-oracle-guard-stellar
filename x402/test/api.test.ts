@@ -3,7 +3,7 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { Account, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Address, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader } from "@x402/core/http";
 import { wrapFetchWithPayment, type PaymentRequirements } from "@x402/fetch";
 import { createEd25519Signer } from "@x402/stellar";
@@ -27,16 +27,36 @@ const report: Report = {
 const url = "http://local/v1/signal/tUSTRY";
 const receipt = { success: true, network, transaction: "a".repeat(64) } as const;
 
+const payer = Keypair.random().publicKey();
+let nonce = 0n;
+function transfer(offer: PaymentRequirements, id = ++nonce, from = payer) {
+  const address = new Address(from);
+  const call = new xdr.InvokeContractArgs({
+    contractAddress: new Address(offer.asset).toScAddress(), functionName: "transfer",
+    args: [address.toScVal(), new Address(offer.payTo).toScVal(), nativeToScVal(BigInt(offer.amount), { type: "i128" })],
+  });
+  const auth = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
+      address: address.toScAddress(), nonce: id, signatureExpirationLedger: 12345,
+      signature: xdr.ScVal.scvBytes(new Uint8Array(64)),
+    })),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(call), subInvocations: [],
+    }),
+  });
+  return { func: xdr.HostFunction.hostFunctionTypeInvokeContract(call), auth: [auth] };
+}
+
 let sequence = 0;
-function transaction() {
+function transaction(operation: ReturnType<typeof transfer>) {
   return new TransactionBuilder(new Account(ids.distributor, String(++sequence)), {
     fee: "100", networkPassphrase: Networks.TESTNET,
-  }).addOperation(Operation.manageData({ name: "fixture", value: "test" })).setTimeout(60).build().toXdr();
+  }).addOperation(Operation.invokeHostFunction(operation)).setTimeout(60).build().toXdr();
 }
 
 async function fixture(evidenceDir?: URL) {
   const oracle = {
-    supports: (name: string) => name === "tUSTRY",
+    supports: (name: string) => name === "tUSTRY" || name === "XLM",
     status: vi.fn(async (): Promise<Report> => report),
     evaluate: vi.fn(async (): Promise<Report> => report),
     history: vi.fn(async () => [{ timestamp: 1200, state: "NORMAL" }]),
@@ -64,14 +84,14 @@ async function fixture(evidenceDir?: URL) {
     });
   };
   const scheme = new ExactStellarScheme(createEd25519Signer(Keypair.random().secret(), network));
-  vi.spyOn(scheme, "createPaymentPayload").mockImplementation(async () => ({
-    x402Version: 2, payload: { transaction: transaction() },
+  vi.spyOn(scheme, "createPaymentPayload").mockImplementation(async (_, offer) => ({
+    x402Version: 2, payload: { transaction: transaction(transfer(offer)) },
   }));
   const agent = agentClient(ids, scheme);
   return { request, pay: wrapFetchWithPayment(request, agent.client), agent, oracle, server, verify, settle };
 }
 
-function retry(accepted: PaymentRequirements, xdr = transaction()) {
+function retry(accepted: PaymentRequirements, xdr = transaction(transfer(accepted))) {
   return { headers: { "PAYMENT-SIGNATURE": encodePaymentSignatureHeader({
     x402Version: 2, accepted, payload: { transaction: xdr },
   }) } };
@@ -171,18 +191,80 @@ it.each(["status", "evaluate"] as const)("offers and accepts only tUSDC when %s 
 
 it("does not settle when neither report can supply the purchased signal", async () => {
   const { pay, agent, oracle, settle } = await fixture();
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   oracle.status.mockRejectedValue(new Error("RPC failed"));
   oracle.evaluate.mockRejectedValue(new Error("RPC failed"));
   expect((await pay(url)).status).toBe(503);
+  expect(log).toHaveBeenCalledWith("GET /v1/signal/:asset asset=tUSTRY Guard report unavailable");
   expect(agent.selected()).toBe("tUSDC");
   expect(settle).not.toHaveBeenCalled();
+});
+
+it("logs a failed signal read safely and accepts the same payment on retry", async () => {
+  const { request, oracle, settle } = await fixture();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const path = "http://local/v1/signal/XLM";
+  const { accepts } = decodePaymentRequiredHeader((await request(path)).headers.get("payment-required")!);
+  const fakeSeed = "S" + "A".repeat(55);
+  oracle.status.mockResolvedValueOnce(report).mockRejectedValueOnce(new Error(`RPC: timed out ${fakeSeed} token=fixture`));
+  const payment = retry(accepts[0]);
+  const res = await request(path, payment);
+  expect(res.status).toBe(503);
+  expect(await res.json()).toEqual({ error: "Signal or payment service unavailable" });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining("GET /v1/signal/:asset asset=XLM RPC: timed out"));
+  expect(JSON.stringify(log.mock.calls)).not.toContain(fakeSeed);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("fixture");
+  expect(settle).not.toHaveBeenCalled();
+  expect((await request(path, payment)).status).toBe(200);
+  expect(settle).toHaveBeenCalledOnce();
+});
+
+it("accepts a valid payment after verification failed for the same asset, payer and nonce", async () => {
+  const { request, verify, settle } = await fixture();
+  const { accepts } = decodePaymentRequiredHeader((await request(url)).headers.get("payment-required")!);
+  const operation = transfer(accepts[0]);
+  verify.mockResolvedValueOnce({ isValid: false });
+  expect((await request(url, retry(accepts[0], transaction(operation)))).status).toBe(402);
+  expect(settle).not.toHaveBeenCalled();
+  expect((await request(url, retry(accepts[0], transaction(operation)))).status).toBe(200);
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(settle).toHaveBeenCalledOnce();
+});
+
+it("rejects a settled transfer rewrapped with a new sequence before verification", async () => {
+  const { request, verify, settle } = await fixture();
+  const { accepts } = decodePaymentRequiredHeader((await request(url)).headers.get("payment-required")!);
+  const operation = transfer(accepts[0]);
+  const first = transaction(operation);
+  const second = transaction(operation);
+  expect(second).not.toBe(first);
+  expect((await request(url, retry(accepts[0], first))).status).toBe(200);
+  expect((await request(url, retry(accepts[0], second))).status).toBe(402);
+  const extra = transfer(accepts[1]);
+  const reordered = transaction({ ...operation, auth: [...extra.auth, ...operation.auth] });
+  expect((await request(url, retry(accepts[0], reordered))).status).toBe(402);
+  expect(verify).toHaveBeenCalledOnce();
+  expect(settle).toHaveBeenCalledOnce();
+});
+
+it("distinguishes payer, asset and full-width nonce", async () => {
+  const { request } = await fixture();
+  const { accepts } = decodePaymentRequiredHeader((await request(url)).headers.get("payment-required")!);
+  const id = 2n ** 53n;
+  for (const [offer, operation] of [
+    [accepts[0], transfer(accepts[0], id)],
+    [accepts[0], transfer(accepts[0], id + 1n)],
+    [accepts[0], transfer(accepts[0], id, Keypair.random().publicKey())],
+    [accepts[1], transfer(accepts[1], id)],
+  ] as const) {
+    expect((await request(url, retry(offer, transaction(operation)))).status).toBe(200);
+  }
 });
 
 it("rejects concurrent and settled replays before verification through the payment timeout", async () => {
   const { request, verify, settle } = await fixture();
   const { accepts } = decodePaymentRequiredHeader((await request(url)).headers.get("payment-required")!);
-  const xdr = transaction();
+  const xdr = transaction(transfer(accepts[0]));
   const payment = retry(accepts[0], xdr);
   vi.useFakeTimers();
   try {
@@ -204,13 +286,17 @@ it("rejects malformed or underpriced payments and withholds the signal on verify
   const { accepts } = decodePaymentRequiredHeader((await request(url)).headers.get("payment-required")!);
   expect((await request(url, { headers: { "payment-signature": "bad" } })).status).toBe(402);
   expect((await request(url, retry(accepts[0], "bad"))).status).toBe(402);
+  const noAuth = { ...transfer(accepts[0]), auth: [] };
+  expect((await request(url, retry(accepts[0], transaction(noAuth)))).status).toBe(402);
   expect((await request(url, retry({ ...accepts[0], amount: "1" }))).status).toBe(402);
   expect(verify).not.toHaveBeenCalled();
   verify.mockResolvedValueOnce({ isValid: false });
   expect((await request(url, retry(accepts[0]))).status).toBe(402);
   expect(oracle.history).not.toHaveBeenCalled();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   oracle.history.mockRejectedValueOnce(new Error("RPC failed"));
   expect((await request(url, retry(accepts[0]))).status).toBe(503);
+  expect(log).toHaveBeenCalledWith("GET /v1/signal/:asset asset=tUSTRY RPC failed");
   expect(settle).not.toHaveBeenCalled();
   settle.mockResolvedValueOnce({ ...receipt, success: false });
   const failed = await request(url, retry(accepts[0]));

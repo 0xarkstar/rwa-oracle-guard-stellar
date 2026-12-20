@@ -35,15 +35,15 @@ npm --prefix x402 run client
 | `/v1/signal/:asset` | $0.01 | Latest stored guard status and recent round states for tUSTRY, XLM or configured CETES. If tUSTRY status is unavailable, its signal uses the live evaluation. |
 | `/v1/evidence/:hash` | $0.05 | Watcher JSON from `agent/evidence/<64 lowercase hex characters>.json`. Missing files return 404 without payment. |
 
-The server simulates `status` and `round_at` without updating the guard. A signal includes the state, decoded reasons, price, NAV in USD, median, fresh and total source counts and Unix round timestamp. Prices use integer strings with 14 decimals. Missing NAV and median are null. History covers the latest round's 300-second bucket and the previous two buckets, newest first, skipping empty buckets.
+The server simulates `status`, `evaluate` and `round_at` without updating the guard. A signal includes the state, decoded reasons, price, NAV in USD, median, fresh and total source counts and Unix round timestamp. Prices use integer strings with 14 decimals. Missing NAV and median are null. History covers the latest round's 300-second bucket and the previous two buckets, newest first, skipping empty buckets.
 
 Set `SIGNAL_USD` and `EVIDENCE_USD` before starting the server to change the prices. Both accept positive USD decimals with up to seven fractional digits. Evidence must cost more than a signal.
 
-The HTTP 402 response carries the x402 v2 offer in `PAYMENT-REQUIRED`. tUSDC costs the USD price times 10⁷ in atomic units. Each request, including a retry with `PAYMENT-SIGNATURE`, simulates both `status(tUSTRY)` and `evaluate(tUSTRY)`. The server offers and accepts tUSTRY only when both return NORMAL and the live price is positive. If either read fails, only tUSDC remains available. The server must still load the purchased content before settling.
+The HTTP 402 response carries the x402 v2 offer in `PAYMENT-REQUIRED`. tUSDC costs the USD price times 10⁷ in atomic units. Each request, including a retry with `PAYMENT-SIGNATURE`, simulates both `status(tUSTRY)` and `evaluate(tUSTRY)`. The server offers and accepts tUSTRY only when both return NORMAL and the live price is positive. Both guard price feeds must be fresh (maximum age 900 seconds). The [watcher loop](../agent/README.md#install-and-run) keeps them fresh. If either read fails, only tUSDC remains available. The server must still load the purchased content before settling.
 
 For tUSTRY the server divides the atomic amount by the live USD reference price and rounds up. Both routes share the first eligible price in each UTC minute. A failed read, CAUTION, HALT or an unusable live price clears the cached price immediately. A new price can require a fresh offer.
 
-The server rejects duplicate Stellar transaction hashes before verification. It remembers each hash in memory during processing and for the payment timeout afterwards. The agent allows up to one token per call for either deployed SAC and pays only the distributor. Successful settlement returns the receipt in `PAYMENT-RESPONSE`.
+The server identifies a transfer by its asset contract, payer address and Soroban authorization nonce. Reusing that authorization in a new transaction envelope returns HTTP 402 before verification. The server remembers each payment in memory during processing and for the payment timeout afterwards. The agent allows up to one token per call for either deployed SAC and pays only the distributor. Successful settlement returns the receipt in `PAYMENT-RESPONSE`.
 
 ## Testnet verification and demo limits
 

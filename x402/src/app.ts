@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { Networks, Transaction } from "@stellar/stellar-sdk";
+import { Address, inspectAuthEntry, Networks, Transaction } from "@stellar/stellar-sdk";
 import {
   decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymentResponseHeader,
 } from "@x402/core/http";
@@ -8,6 +8,29 @@ import express, { type Request, type Response, type ErrorRequestHandler } from "
 import type { Deployment } from "./config.js";
 import { type guard, GuardSimulationError, signal, type Report } from "./guard.js";
 import { offers } from "./payments.js";
+
+function paymentKey(transaction: string) {
+  const { operations } = new Transaction(transaction, Networks.TESTNET);
+  const op = operations[0];
+  if (operations.length !== 1 || op.type !== "invokeHostFunction" ||
+      op.func.type !== "hostFunctionTypeInvokeContract") return;
+  const call = op.func.invokeContract;
+  if (call.functionName.toString() !== "transfer" || call.args.length !== 3) return;
+  const payer = Address.fromScVal(call.args[0]).toString();
+  const entries = op.auth?.map(inspectAuthEntry).filter(({ address, invocation }) => {
+    const fn = invocation.function;
+    return address === payer && fn.type === "sorobanAuthorizedFunctionTypeContractFn" && fn.contractFn.equals(call);
+  });
+  if (entries?.length !== 1 || entries[0].nonce === null) return;
+  return `${Address.fromScAddress(call.contractAddress)}:${payer}:${entries[0].nonce}`;
+}
+
+function guardMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : "Guard read failed";
+  return message.replace(/S[A-Z2-7]{55}/g, "[redacted]")
+    .replace(/(?:https?:\/\/|bearer\s|[\r\n]|(?:authorization|token|secret|password|key|payment-signature)["']?\s*[:=]).*/is,
+      "[redacted]");
+}
 
 export function app(ids: Deployment, oracle: ReturnType<typeof guard>, server: x402ResourceServer,
   prices: { signal: bigint; evidence: bigint }, evidenceDir = new URL("../../agent/evidence/", import.meta.url)) {
@@ -49,23 +72,30 @@ export function app(ids: Deployment, oracle: ReturnType<typeof guard>, server: x
     const match = payload?.x402Version === 2 && server.findMatchingRequirements(requirements, payload);
     const transaction = payload.payload?.transaction;
     if (!match || typeof transaction !== "string") return challenge("Invalid payment");
-    let hash;
+    let key;
     try {
-      hash = Buffer.from(new Transaction(transaction, Networks.TESTNET).hash()).toString("hex");
+      key = paymentKey(transaction);
     } catch {
       return challenge("Invalid transaction");
     }
-    if (seen.has(hash)) return challenge("Duplicate payment");
-    seen.add(hash);
+    if (!key) return challenge("Invalid transaction");
+    if (seen.has(key)) return challenge("Duplicate payment");
+    seen.add(key);
+    let settlementStarted = false;
     try {
       if (!(await server.verifyPayment(payload, match)).isValid) return challenge("Invalid payment");
       const result = await load(stored ?? live);
+      settlementStarted = true;
       const receipt = await server.settlePayment(payload, match);
       res.set("PAYMENT-RESPONSE", encodePaymentResponseHeader(receipt));
       if (!receipt.success) return challenge("Settlement failed");
       res.json(result);
     } finally {
-      setTimeout(() => seen.delete(hash), match.maxTimeoutSeconds * 1000).unref();
+      if (settlementStarted) {
+        setTimeout(() => seen.delete(key), match.maxTimeoutSeconds * 1000).unref();
+      } else {
+        seen.delete(key);
+      }
     }
   }
 
@@ -75,9 +105,14 @@ export function app(ids: Deployment, oracle: ReturnType<typeof guard>, server: x
     const { asset } = req.params;
     if (!oracle.supports(asset)) return res.sendStatus(404);
     await paid(req, res, prices.signal, async treasury => {
-      const report = asset === "tUSTRY" ? treasury : await oracle.status(asset);
-      if (!report) throw new Error("Guard report unavailable");
-      return { asset, ...signal(report), rounds: await oracle.history(asset, report.timestamp) };
+      try {
+        const report = asset === "tUSTRY" ? treasury : await oracle.status(asset);
+        if (!report) throw new Error("Guard report unavailable");
+        return { asset, ...signal(report), rounds: await oracle.history(asset, report.timestamp) };
+      } catch (error) {
+        console.error(`${req.method} ${req.route.path} asset=${asset} ${guardMessage(error)}`);
+        throw error;
+      }
     });
   });
   api.get("/v1/evidence/:hash", async (req, res) => {
