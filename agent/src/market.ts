@@ -17,6 +17,8 @@ export type Market = {
   previousPrice: bigint | null;
   mid: bigint | null;
   book?: {
+    depth: { bid: bigint; ask: bigint };
+    quotes: { bid: bigint; ask: bigint };
     bid: Horizon.ServerApi.OrderbookRecord["bids"][number];
     ask: Horizon.ServerApi.OrderbookRecord["asks"][number];
   };
@@ -35,12 +37,13 @@ function units(value: string) {
 }
 
 function bookStats({ bids, asks }: Horizon.ServerApi.OrderbookRecord) {
-  if (!bids.length || !asks.length) return { mid: null, depth: 0n };
+  if (!bids.length || !asks.length) return { mid: null, depth: 0n, book: undefined };
   const bid = bids[0].price_r;
   const ask = asks[0].price_r;
   const midN = BigInt(bid.n) * BigInt(ask.d) + BigInt(ask.n) * BigInt(bid.d);
   const midD = 2n * BigInt(bid.d) * BigInt(ask.d);
-  let depth = 0n;
+  let bidDepth = 0n;
+  let askDepth = 0n;
   // Bids sell counter, asks sell base. Include both 2% boundaries.
   for (const side of [bids, asks]) {
     for (const { price_r, amount } of side) {
@@ -48,20 +51,27 @@ function bookStats({ bids, asks }: Horizon.ServerApi.OrderbookRecord) {
       const d = BigInt(price_r.d);
       const price = n * midD * 100n;
       if (price >= 98n * midN * d && price <= 102n * midN * d) {
-        depth += side === bids ? units(amount) : units(amount) * n / d;
+        if (side === bids) bidDepth += units(amount);
+        else askDepth += units(amount) * n / d;
       }
     }
   }
-  return { mid: midN * priceScale / midD, depth: depth * scale };
+  const depth = { bid: bidDepth * scale, ask: askDepth * scale };
+  const quotes = {
+    bid: BigInt(bid.n) * priceScale / BigInt(bid.d),
+    ask: BigInt(ask.n) * priceScale / BigInt(ask.d),
+  };
+  return { mid: midN * priceScale / midD, depth: depth.bid + depth.ask,
+    book: { bid: bids[0], ask: asks[0], depth, quotes } };
 }
 
 export async function readMarket(horizon: Horizon.Server, base: Asset, counter: Asset,
   nowSecs: number, windowSecs: number): Promise<Market> {
-  const [book, first] = await Promise.all([
+  const [orders, first] = await Promise.all([
     horizon.orderbook(base, counter).limit(200).call(),
     horizon.trades().forAssetPair(base, counter).order("desc").limit(200).call(),
   ]);
-  const { mid, depth } = bookStats(book);
+  const { mid, depth, book } = bookStats(orders);
   const snapshot: Snapshot = {
     volume_24h_usd: 0n, trades_24h: 0, unique_traders_24h: 0,
     depth_usd: depth, ts: BigInt(nowSecs),
@@ -101,6 +111,5 @@ export async function readMarket(horizon: Horizon.Server, base: Asset, counter: 
   }
   snapshot.unique_traders_24h = traders.size;
   const price = totalBase ? totalCounter * priceScale / totalBase : mid;
-  return { snapshot, price, previousPrice, mid, trades: trades.reverse(), windowSecs,
-    book: mid === null ? undefined : { bid: book.bids[0], ask: book.asks[0] } };
+  return { snapshot, price, previousPrice, mid, trades: trades.reverse(), windowSecs, book };
 }

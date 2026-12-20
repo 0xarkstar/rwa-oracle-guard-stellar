@@ -321,8 +321,10 @@ function marketFixture() {
   const { client, record } = fixture(a);
   const data = {
     rpc: 90_000, horizon: 90_000, trades: [] as ReturnType<typeof trade>[], book: false,
-    bid: 99, ask: 101, amount: "5",
-    posted: null as Snapshot | null, nav: null as Price | null, pending: null as Price | null,
+    bid: 99, ask: 101, amount: "5", askAmount: "",
+    others: {} as Record<string, Snapshot>, posted: null as Snapshot | null,
+    nav: null as Price | null, pending: null as Price | null,
+    pendingTime: 89_990n, anchor: undefined as Price | undefined,
     previous: undefined as Price | undefined, latest: undefined as Price | undefined,
   };
   vi.stubGlobal("fetch", async (input: string) => {
@@ -332,7 +334,7 @@ function marketFixture() {
     });
     if (url.pathname === "/order_book") return Response.json(data.book ? {
       bids: [{ price_r: { n: data.bid, d: 100 }, amount: data.amount }],
-      asks: [{ price_r: { n: data.ask, d: 100 }, amount: data.amount }],
+      asks: [{ price_r: { n: data.ask, d: 100 }, amount: data.askAmount || data.amount }],
     } : { bids: [], asks: [] });
     if (url.pathname !== "/trades") throw Error("Unexpected request");
     const records = url.searchParams.has("cursor") ? [] : data.trades;
@@ -348,6 +350,11 @@ function marketFixture() {
     inputs: async () => ({
       config: { sources: [], nav: { expected_daily_accrual_bps: 1, jump_tolerance_bps: 20 } },
       nav: data.nav && { ...data.nav, low: data.nav.price - 1n, high: data.nav.price + 1n },
+      snapshots: { ...data.others, ...(data.posted && { [who]: data.posted }) },
+      pendingBounds: async () => ({
+        latest: data.latest!, anchor: data.anchor ?? data.latest!,
+        current: { price: data.pending!.price, timestamp: data.pendingTime },
+      }),
       pending: data.pending, posted: data.posted, previous: data.previous, latest: data.latest,
     }),
     post_snapshot: vi.fn(async (_: Asset, value: Snapshot) => {
@@ -377,6 +384,7 @@ it("challenges a pending jump while using only accepted NAV for quotes and histo
   const { data, client, run } = marketFixture();
   data.book = true;
   data.nav = { price: usd, timestamp: 89_000n };
+  data.latest = { price: usd, timestamp: 89_010n };
   data.pending = { price: 2n * usd, timestamp: 89_900n };
   await run();
   expect(client.set_sep).toHaveBeenCalledWith("venue", ["Other", "tUSTRY"],
@@ -386,6 +394,57 @@ it("challenges a pending jump while using only accepted NAV for quotes and histo
   expect(new Journal(journal.root).events.filter(e => e.action === "observe_nav").map(e => e.nav)).toEqual([
     { price: String(usd), timestamp: "89000", low: String(usd - 1n), high: String(usd + 1n) },
   ]);
+});
+
+it("detects a pending jump only outside the rolling bound, even with an older vote", async () => {
+  const { data, client, run } = marketFixture();
+  data.anchor = { price: usd, timestamp: data.pendingTime - 86_400n };
+  data.latest = { price: usd + usd / 1_000n, timestamp: 89_980n };
+  data.nav = { price: data.latest.price, timestamp: 89_970n };
+  data.pending = { price: usd + usd * 22n / 10_000n, timestamp: 89_960n };
+  await run();
+  expect(client.reveal).toHaveBeenCalledOnce();
+  const { kind, hash } = client.reveal.mock.calls[0][1];
+  expect(kind).toBe("NavMisreport");
+  const file = JSON.parse(readFileSync(new URL(`evidence/${hash}.json`, journal.root), "utf8"));
+  expect(file.evidence.evidence).toMatchObject({
+    previous: { timestamp: String(data.anchor.timestamp) }, current: { timestamp: String(data.pendingTime) },
+  });
+});
+
+it("checks the latest checkpoint even in the same ledger when the rolling anchor allows the move", async () => {
+  const { data, client, run } = marketFixture();
+  data.anchor = { price: usd, timestamp: data.pendingTime - 86_400n };
+  data.latest = { price: usd, timestamp: data.pendingTime };
+  data.nav = { price: usd, timestamp: 1_000n };
+  data.pending = { price: usd + usd * 205n / 100_000n, timestamp: 89_000n };
+  await run();
+  expect(client.reveal.mock.calls.map(([, c]) => c.kind)).toEqual(["NavMisreport"]);
+});
+
+it("allows exact accrual by ledger time despite closely spaced votes", async () => {
+  const { data, client, run } = marketFixture();
+  data.latest = { price: usd, timestamp: data.pendingTime - 86_400n };
+  data.nav = { price: usd, timestamp: data.latest.timestamp };
+  data.pending = { price: usd + usd * 21n / 10_000n, timestamp: data.nav.timestamp + 1n };
+  await run();
+  expect(client.commit).not.toHaveBeenCalled();
+});
+
+it("keeps reporting but marks the pass incomplete if the pending ledger is unavailable", async () => {
+  const { data, client, run } = marketFixture();
+  data.nav = { price: usd, timestamp: 89_000n };
+  data.pending = { price: 2n * usd, timestamp: 89_900n };
+  const inputs = client.inputs;
+  client.inputs = async () => ({
+    ...await inputs(), pendingBounds: async () => { throw Error("missing ledger"); },
+  });
+  await expect(run()).rejects.toThrow("Pass incomplete");
+  expect(client.post_snapshot).toHaveBeenCalledOnce();
+  expect(client.commit).not.toHaveBeenCalled();
+  expect(new Journal(journal.root).events).toContainEqual(expect.objectContaining({
+    action: "check_pending_nav", result: "error",
+  }));
 });
 
 it("refreshes stale deployment feeds before checking live state and bonds the next pump at base", async () => {
@@ -474,6 +533,40 @@ it("files the two quotes as ThinMarket evidence after reporting and refreshing a
       ask: { price_r: { n: 150, d: 100 }, amount: "0.01" },
     },
   });
+});
+
+it.each([
+  { side: "bid", bid: 93, ask: 101, amount: "5", askAmount: "10000" },
+  { side: "ask", bid: 99, ask: 109, amount: "10000", askAmount: "5" },
+])("uses $side depth when that quote alone narrows the spread", async ({ side, ...book }) => {
+  const { data, client, run } = marketFixture();
+  Object.assign(data, { book: true, ...book });
+  await run();
+  data.rpc = data.horizon = 90_060;
+  data.bid = 99;
+  data.ask = 101;
+  await run();
+  expect(client.reveal.mock.calls.map(([, c]) => c.kind)).toEqual(["ThinMarket"]);
+  const { hash } = client.reveal.mock.calls[0][1];
+  const file = JSON.parse(readFileSync(new URL(`evidence/${hash}.json`, journal.root), "utf8"));
+  expect(file.evidence.evidence.side).toBe(side);
+});
+
+it.each([
+  { side: "bid", bid: 99, ask: 104, amount: "10000", askAmount: "5", move: { bid: 102 } },
+  { side: "ask", bid: 96, ask: 101, amount: "5", askAmount: "10000", move: { ask: 98 } },
+])("does not challenge a sustained deep $side move in the first quote-only window", async ({ side, move, ...book }) => {
+  const { data, client, run } = marketFixture();
+  Object.assign(data, { book: true, ...book });
+  data.nav = { price: usd, timestamp: 89_000n };
+  await run();
+  data.rpc = data.horizon = 90_060;
+  Object.assign(data, move);
+  await run();
+  expect(client.commit).not.toHaveBeenCalled();
+  data.rpc = data.horizon = 90_120;
+  await run();
+  expect(client.commit).not.toHaveBeenCalled();
 });
 
 it("uses an earlier confirmed mid during the first quote-only window", async () => {
@@ -575,6 +668,20 @@ it("does not challenge an honest snapshot when a late trade reaches Horizon", as
   expect(client.required_bond).not.toHaveBeenCalled();
   expect(first).toMatchObject({ ts: 89_995n, trades_24h: 1 });
   expect(data.posted?.trades_24h).toBe(2);
+});
+
+it("checks each covered attester at its own timestamp and only waits for the reporter's snapshot", async () => {
+  const { data, client, run } = marketFixture();
+  data.trades = [trade(89_990, "1", "1")];
+  const empty = { ts: 89_980n, trades_24h: 0, volume_24h_usd: 0n, depth_usd: usd, unique_traders_24h: 0 };
+  data.others = { honest: empty, false: { ...empty, trades_24h: 2 }, future: { ...empty, ts: 90_010n } };
+  await run();
+  expect(client.post_snapshot).toHaveBeenCalledOnce();
+  expect(client.reveal).toHaveBeenCalledOnce();
+  const { kind, hash } = client.reveal.mock.calls[0][1];
+  expect(kind).toBe("FalseSnapshot");
+  const file = JSON.parse(readFileSync(new URL(`evidence/${hash}.json`, journal.root), "utf8"));
+  expect(file.evidence.evidence).toMatchObject({ attester: "false", differences: ["trades_24h"] });
 });
 
 it("waits for Horizon to cover an existing snapshot before challenging it", async () => {

@@ -16,18 +16,22 @@ const nav = { price: usd, timestamp: 1797717911n, low: usd, high: usd };
 const posted = { volume_24h_usd: 2n * usd, depth_usd: 18n * usd, trades_24h: 2,
   unique_traders_24h: 2, ts: 1797717896n };
 
-function clientFixture(signer = attester) {
+function clientFixture(signer = attester, checkpoint?: (index: bigint) => xdr.ScVal) {
   const entries = new Map(["Config", "Nav", "Snapshot", "Count"].map(name =>
     [name, val(name as keyof typeof fixture)]));
   const calls: unknown[] = [];
   const server = {
+    getLedgers: async ({ startLedger }: { startLedger: number }) => ({
+      ledgers: startLedger === 6339071 ? [{ sequence: startLedger, ledgerCloseTime: String(nav.timestamp + 60n) }] : [],
+    }),
     getLedgerEntries: async (...keys: xdr.LedgerKey[]) => ({
       entries: keys.reverse().flatMap(k => {
         if (k.type !== "contractData") throw Error();
         const { key } = k.contractData;
         const [name, , index] = native(key);
-        const val = entries.get(index === undefined ? name : name + index);
-        return val ? [{ val: { type: "contractData", contractData: { key, val } } }] : [];
+        const val = index === undefined ? entries.get(name) : entries.get(name + index) ?? checkpoint?.(index);
+        return val ? [{ lastModifiedLedgerSeq: name === "PendingNav" ? 6339071 : 6339070,
+          val: { type: "contractData", contractData: { key, val } } }] : [];
       }),
     }),
     getAccount: async (source: string) => new Account(source, "0"),
@@ -72,7 +76,52 @@ it("separates accepted NAV, pending jumps and the preceding checkpoint", async (
   expect(await client.inputs(a)).toMatchObject({ nav, previous, latest, pending });
 });
 
-it("selects only the posting attester's snapshot and supplies the signer in both write ABIs", async () => {
+it("uses the pending write ledger and the last checkpoint at or before its 24h cutoff", async () => {
+  const { client, entries } = clientFixture();
+  const timestamp = nav.timestamp + 60n;
+  const pending = { price: 2n * usd, timestamp: nav.timestamp - 1n };
+  entries.set("PendingNav", price(pending));
+  const points = [-90_000n, -86_400n, -86_399n, -10n].map(offset => ({ price: usd, timestamp: timestamp + offset }));
+  points.forEach((point, index) => entries.set("Checkpoint" + index, price(point)));
+  entries.set("Count", u64(4n));
+  const inputs = await client.inputs(a);
+  expect(await inputs.pendingBounds()).toEqual({
+    anchor: points[1], latest: points[3], current: { price: pending.price, timestamp },
+  });
+  entries.set("Count", u64(1n));
+  entries.set("Checkpoint0", price(points[3]));
+  const single = await client.inputs(a);
+  expect(await single.pendingBounds()).toMatchObject({ anchor: points[3], latest: points[3] });
+});
+
+it("finds the rolling anchor across the checkpoint ring wrap", async () => {
+  const timestamp = nav.timestamp + 60n;
+  // Count 86405 leaves slots 3..86401,0,1,2 in chronological order.
+  const { client, entries } = clientFixture(attester, index => price({
+    price: usd, timestamp: timestamp - 2n * (1n + (86_402n + 2n - index) % 86_402n),
+  }));
+  entries.set("Count", u64(86_405n));
+  entries.set("PendingNav", price({ price: 2n * usd, timestamp: nav.timestamp }));
+  const inputs = await client.inputs(a);
+  expect(await inputs.pendingBounds()).toMatchObject({
+    anchor: { timestamp: timestamp - 86_400n }, latest: { timestamp: timestamp - 2n },
+  });
+});
+
+it("keeps the full address map even when the reporter has not posted", async () => {
+  const { client, entries } = clientFixture(agent);
+  const other = { ...posted, trades_24h: 8 };
+  expect(await client.inputs(a)).toMatchObject({ snapshots: { [attester.publicKey()]: posted } });
+  entries.set("Snapshot", xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: address(agent.publicKey()), val: snapshot(other) }),
+    new xdr.ScMapEntry({ key: address(attester.publicKey()), val: snapshot(posted) }),
+  ]));
+  expect(await client.inputs(a)).toMatchObject({
+    snapshots: { [agent.publicKey()]: other, [attester.publicKey()]: posted }, posted: other,
+  });
+});
+
+it("selects the posting attester's snapshot and supplies the signer in both write ABIs", async () => {
   const { client, calls } = clientFixture();
   expect((await client.inputs(a)).posted).toEqual(posted);
   expect((await clientFixture(agent).client.inputs(a)).posted).toBeUndefined();

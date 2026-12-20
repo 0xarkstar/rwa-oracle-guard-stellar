@@ -108,7 +108,8 @@ it("prorates NAV accrual and allows exact tolerance in either direction", () => 
     expect(detect(limit)).toEqual([]);
     expect(detect(limit + sign)).toMatchObject([{ kind: "NavMisreport" }]);
   }
-  expect(detect(2n * usd, previous.timestamp)).toEqual([]);
+  expect(detect(2n * usd, previous.timestamp - 1n)).toEqual([]);
+  expect(detect(2n * usd, previous.timestamp)).toMatchObject([{ kind: "NavMisreport" }]);
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -166,10 +167,15 @@ it("checks quote-only moves against the trade or earlier mid with the same stric
   expect(marketFindings(await mockMarket(false, false), 250, usd, 2, usd)).toEqual([]);
 });
 
-it("requires quote-only depth strictly below the minimum", async () => {
-  const book = await mockMarket(true, false);
-  const depth = book.snapshot.depth_usd;
-  expect(marketFindings(book, 250, depth + 1n, 2, usd)).toMatchObject([{ kind: "ThinMarket" }]);
-  expect(marketFindings(book, 250, depth, 2, usd)).toEqual([]);
-  expect(marketFindings(book, 250, depth - 1n, 2, usd)).toEqual([]);
-});
+it.each([
+  { side: "ask", reference: usd, depth: 606n * usd / 100n },
+  { side: "bid", reference: 3n * usd, depth: 5n * usd },
+])("requires strictly low $side depth even when the opposite side covers the shortfall",
+  async ({ side, reference, depth }) => {
+    const book = await mockMarket(true, false);
+    expect(book.snapshot.depth_usd).toBe(1106n * usd / 100n);
+    const detect = (minimum: bigint) => marketFindings(book, 250, minimum, 2, reference);
+    expect(detect(depth + 1n)).toMatchObject([{ kind: "ThinMarket", evidence: { side, depthUsd: depth } }]);
+    expect(detect(depth)).toEqual([]);
+    expect(detect(depth - 1n)).toEqual([]);
+  });

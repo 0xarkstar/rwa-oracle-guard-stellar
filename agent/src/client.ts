@@ -164,31 +164,56 @@ export class Client {
     const names = ["Config", "Nav", "PendingNav", "Count", "Snapshot"];
     const { entries } = await this.server.getLedgerEntries(...names.map(name => key(name)));
     const fields = new Map();
-    for (const { val } of entries) {
-      if (val.type === "contractData") fields.set(native(val.contractData.key)[0], native(val.contractData.val));
+    let pendingLedger: number | undefined;
+    for (const { val, lastModifiedLedgerSeq } of entries) {
+      if (val.type !== "contractData") continue;
+      const [name] = native(val.contractData.key);
+      fields.set(name, native(val.contractData.val));
+      if (name === "PendingNav") pendingLedger = lastModifiedLedgerSeq;
     }
     const snapshots = fields.get("Snapshot") as Record<string, Snapshot> | undefined;
+    const pending = fields.get("PendingNav") as Price | undefined;
     const count = fields.get("Count") as bigint | undefined;
-    let previous: Price | undefined;
-    let latest: Price | undefined;
-    if (count && count > 1n) {
-      // observations::within_bound stores the latest point at count - 1 in a WINDOW + 2 ring.
-      const size = 86_400n + 2n;
-      const prior = (count - 2n) % size;
-      const current = (count - 1n) % size;
-      const points = await this.server.getLedgerEntries(key("Checkpoint", u64(prior)), key("Checkpoint", u64(current)));
-      for (const { val } of points.entries) {
-        if (val.type !== "contractData") continue;
-        const index = native(val.contractData.key)[2];
-        if (index === prior) previous = native(val.contractData.val);
-        if (index === current) latest = native(val.contractData.val);
+    const day = 86_400n;
+    const size = day + 2n;
+    const points = new Map<bigint, Price>();
+    const fetchPoints = async (...indices: bigint[]) => {
+      const result = await this.server.getLedgerEntries(...indices.map(i => key("Checkpoint", u64(i % size))));
+      for (const { val } of result.entries) {
+        if (val.type === "contractData") points.set(native(val.contractData.key)[2], native(val.contractData.val));
       }
-    }
+    };
+    if (count && count > 1n) await fetchPoints(count - 2n, count - 1n);
+    const previous = count && count > 1n ? points.get((count - 2n) % size) : undefined;
+    const latest = count ? points.get((count - 1n) % size) : undefined;
+
+    // PendingNav stores the oldest vote. within_bound ran at the write ledger's close.
+    const pendingBounds = async () => {
+      if (!pending || !count || pendingLedger === undefined) throw new Error("Missing pending NAV reference");
+      const { ledgers: [ledger] } = await this.server.getLedgers({ startLedger: pendingLedger, pagination: { limit: 1 } });
+      if (ledger?.sequence !== pendingLedger) throw new Error("Missing pending NAV ledger");
+      const timestamp = BigInt(ledger.ledgerCloseTime);
+      const read = async (i: bigint) => {
+        if (!points.has(i % size)) await fetchPoints(i);
+        const point = points.get(i % size);
+        if (!point) throw new Error("Missing NAV checkpoint");
+        return point;
+      };
+      // Match the guard's binary search over logical indices, including a wrapped ring.
+      const cutoff = timestamp > day ? timestamp - day : 0n;
+      let lo = count > size ? count - size : 0n;
+      let hi = count;
+      while (hi - lo > 1n) {
+        const mid = (lo + hi) / 2n;
+        if ((await read(mid)).timestamp <= cutoff) lo = mid;
+        else hi = mid;
+      }
+      return { anchor: await read(lo), latest: await read(count - 1n), current: { price: pending.price, timestamp } };
+    };
     return {
       config: fields.get("Config") as AssetConfig,
       nav: fields.get("Nav") as AcceptedNav | undefined,
-      pending: fields.get("PendingNav") as Price | undefined,
-      previous, latest,
+      pending, pendingBounds, previous, latest, snapshots,
       posted: snapshots?.[this.signers.attester.publicKey()],
     };
   }

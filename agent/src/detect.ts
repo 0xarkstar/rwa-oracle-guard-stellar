@@ -58,14 +58,20 @@ function hasCycle(trades: Market["trades"]) {
   return [...edges.keys()].some(visit);
 }
 
-export function marketFindings({ trades, windowSecs, price, previousPrice, book, snapshot }: Market, moveBps: number,
-  minVolumeUsd: bigint, maxAccounts: number, nav?: bigint, previousMid?: bigint): Finding[] {
+export function marketFindings({ trades, windowSecs, price, previousPrice, book }: Market, moveBps: number,
+  minVolumeUsd: bigint, maxAccounts: number, nav?: bigint, previousMid?: bigint,
+  previousQuotes?: { bid: bigint; ask: bigint }): Finding[] {
   const reference = nav ?? previousPrice ?? previousMid;
   const moved = reference !== undefined && price !== null && exceeds(price, reference, moveBps);
   const referenceSource = nav != null ? "nav" : previousPrice != null ? "trade" : previousMid != null ? "book" : null;
   if (!trades.length) {
-    return moved && snapshot.depth_usd < minVolumeUsd ? [{ kind: "ThinMarket", evidence: {
-      windowSecs, trades, volumeUsd: 0n, moveBps, price, reference, referenceSource, book, depthUsd: snapshot.depth_usd,
+    if (!moved || !book) return [];
+    const bidMove = distance(book.quotes.bid, previousQuotes?.bid ?? reference);
+    const askMove = distance(book.quotes.ask, previousQuotes?.ask ?? reference);
+    const side = bidMove > askMove || (bidMove === askMove && price < reference) ? "bid" : "ask";
+    const depthUsd = book.depth[side];
+    return depthUsd < minVolumeUsd ? [{ kind: "ThinMarket", evidence: {
+      windowSecs, trades, volumeUsd: 0n, moveBps, price, reference, referenceSource, book, previousQuotes, side, depthUsd,
     } }] : [];
   }
   let selfCross = false;
@@ -91,20 +97,20 @@ export function marketFindings({ trades, windowSecs, price, previousPrice, book,
 }
 
 export function snapshotFindings(posted: Snapshot, own: Snapshot, toleranceBps: number,
-  compareDepth = true): Finding[] {
+  compareDepth = true, attester?: string): Finding[] {
   if (posted.ts !== own.ts) return [];
   const fields: (keyof Snapshot)[] = ["volume_24h_usd", "trades_24h", "unique_traders_24h"];
   if (compareDepth) fields.push("depth_usd");
   const differences = fields.filter(key => exceeds(BigInt(posted[key]), BigInt(own[key]), toleranceBps));
   if (!differences.length) return [];
   const observations = Object.fromEntries(fields.map(key => [key, own[key]]));
-  return [{ kind: "FalseSnapshot", evidence: { posted, observations, differences, toleranceBps } }];
+  return [{ kind: "FalseSnapshot", evidence: { attester, posted, observations, differences, toleranceBps } }];
 }
 
 export function navFindings(previous: Price, current: Price, dailyBps: number,
   toleranceBps: number): Finding[] {
   const elapsed = current.timestamp - previous.timestamp;
-  if (elapsed <= 0n) return [];
+  if (elapsed < 0n) return [];
   const allowance = BigInt(dailyBps) * elapsed + BigInt(toleranceBps) * 86_400n;
   if (distance(current.price, previous.price) * 10_000n * 86_400n <= previous.price * allowance) return [];
   return [{ kind: "NavMisreport", evidence: { previous, current, dailyBps, toleranceBps } }];

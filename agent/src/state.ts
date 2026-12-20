@@ -7,7 +7,7 @@ type Context = {
   role: "reporter" | "keeper" | "watcher"; action: string;
   asset?: Asset | null; kind?: Kind; evidence_hash?: string; id?: string;
   bond?: bigint; reward?: bigint; tx?: string | null; amount?: bigint; bucket?: number;
-  round?: GuardRound | null; reasonNames?: string[]; mid?: string; ledgerTs?: number;
+  round?: GuardRound | null; reasonNames?: string[]; mid?: string; quotes?: { bid: string; ask: string }; ledgerTs?: number;
   nav?: { price: string; timestamp: string; low?: string; high?: string }; depth?: string; observed?: string;
 };
 type Event = Omit<Context, "bond" | "reward" | "round"> & {

@@ -100,17 +100,21 @@ export async function pass(client: Client, journal: Journal, options = settings(
     });
 
     await step("reporter", "check_inputs", async () => {
-      const { config, nav, pending, previous, latest, posted } = await client.inputs(a);
+      const { config, nav, pending, pendingBounds, previous, latest, snapshots, posted } = await client.inputs(a);
       const limits = config.nav;
-      if (nav && limits) watch("check_nav", () => {
-        const prior = navHistory(journal, a, nav);
+      if (nav && limits) {
         const compare = (from: Price, to: Price) =>
           navFindings(from, to, limits.expected_daily_accrual_bps, limits.jump_tolerance_bps);
-        // Checkpoints use ledger acceptance times. NAV observations use the oldest vote.
-        const findings = previous && latest ? compare(previous, latest) : prior ? compare(prior, nav) : [];
-        if (pending) findings.push(...compare(nav, pending));
-        return findings;
-      });
+        watch("check_nav", () => {
+          const prior = navHistory(journal, a, nav);
+          return previous && latest ? compare(previous, latest) : prior ? compare(prior, nav) : [];
+        });
+        if (pending) watch("check_pending_nav", async () => {
+          const { anchor, latest, current } = await pendingBounds();
+          const findings = compare(anchor, current);
+          return findings.length ? findings : compare(latest, current);
+        });
+      }
 
       const source = (feed: string) => config.sources.find(({ source: [tag, data] }) =>
         tag === "Sep40" && data.contract === feed)?.source[1].asset;
@@ -120,27 +124,38 @@ export async function pass(client: Client, journal: Journal, options = settings(
       const horizonTime = BigInt(Date.parse(root.history_latest_ledger_closed_at) / 1000);
       const ts = horizonTime < rpcTime ? horizonTime : rpcTime;
       const market = await marketAt(ts);
-      let cachedDepth: bigint | undefined;
-      let previousMid: bigint | undefined;
-      let recentMid: bigint | undefined;
+      const depths = new Map<string, bigint | undefined>();
+      for (const report of Object.values(snapshots ?? {})) depths.set(String(report.ts), undefined);
+      let recent: typeof journal.events[number] | undefined;
+      let beforeWindow: typeof recent;
       for (const e of journal.events) {
         if (e.action !== "post_snapshot" || e.result !== "ok" || e.asset?.[0] !== a[0] || e.asset[1] !== a[1]) continue;
-        if (posted && e.observed === String(posted.ts) && e.depth) cachedDepth = BigInt(e.depth);
+        if (e.observed && e.depth && depths.has(e.observed)) depths.set(e.observed, BigInt(e.depth));
         // The confirmation time bounds when the book was read even if Horizon lagged.
         if (e.mid && e.ledgerTs !== undefined && e.ledgerTs < Number(ts)) {
-          recentMid = BigInt(e.mid);
-          if (e.ledgerTs < Number(ts) - options.window) previousMid = recentMid;
+          recent ??= e;
+          if (e.ledgerTs < Number(ts) - options.window) beforeWindow = e;
         }
       }
-      if (!market.trades.length) previousMid ??= recentMid;
-      if (posted && posted.ts <= ts) watch("check_snapshot", async () => {
-        const own = posted.ts === ts ? market.snapshot : (await marketAt(posted.ts)).snapshot;
-        const compareDepth = posted.ts === horizonTime || cachedDepth !== undefined;
-        return snapshotFindings(posted, { ...own, depth_usd: cachedDepth ?? own.depth_usd },
-          options.tolerance, compareDepth);
-      });
+      const priorBook = beforeWindow ?? (!market.trades.length ? recent : undefined);
+      const previousMid = priorBook?.mid ? BigInt(priorBook.mid) : undefined;
+      const previousQuotes = priorBook?.quotes && {
+        bid: BigInt(priorBook.quotes.bid), ask: BigInt(priorBook.quotes.ask),
+      };
+      const observations = new Map([[ts, market.snapshot]]);
+      for (const [attester, reported] of Object.entries(snapshots ?? {})) {
+        if (reported.ts > ts) continue;
+        watch("check_snapshot", async () => {
+          const time = reported.ts;
+          const own = observations.get(time) ?? (await marketAt(time)).snapshot;
+          observations.set(time, own);
+          const depth = depths.get(String(time));
+          return snapshotFindings(reported, { ...own, depth_usd: depth ?? own.depth_usd },
+            options.tolerance, time === horizonTime || depth !== undefined, attester);
+        });
+      }
       watch("check_market", () =>
-        marketFindings(market, options.move, options.volume, options.accounts, nav?.price, previousMid));
+        marketFindings(market, options.move, options.volume, options.accounts, nav?.price, previousMid, previousQuotes));
       if (posted && posted.ts > ts) return;
 
       // The demo feed keeps only its last sample. Try settlement before a
@@ -168,6 +183,7 @@ export async function pass(client: Client, journal: Journal, options = settings(
           () => client.set_sep(id, source(id) ?? a, { price, timestamp: ts })), a);
       }
       await journal.send({ ...reporter, action: "post_snapshot", observed: String(ts),
+        quotes: market.book && { bid: String(market.book.quotes.bid), ask: String(market.book.quotes.ask) },
         mid: market.mid?.toString(), depth: String(market.snapshot.depth_usd) },
         () => client.post_snapshot(a, market.snapshot));
     }, a);
