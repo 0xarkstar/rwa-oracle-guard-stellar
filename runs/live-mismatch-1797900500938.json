@@ -1,0 +1,144 @@
+{
+  "scenario": "live-mismatch",
+  "network": "testnet",
+  "startedAt": "2026-12-22T00:48:20.938Z",
+  "finishedAt": "2026-12-22T00:48:45.211Z",
+  "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+  "contracts": {
+    "guard": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO",
+    "challenge": "CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK"
+  },
+  "transactions": [
+    {
+      "step": "agent commit",
+      "hash": "8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527"
+    },
+    {
+      "step": "agent reveal",
+      "hash": "09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d"
+    }
+  ],
+  "watcher": [
+    {
+      "action": "commit",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "4a498986d6327bdae051439a0bf66ab4569bf4942bb6d8accc7c699e15f8766b",
+      "id": "3",
+      "kind": "LiveStateMismatch",
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-22T00:48:29.102Z",
+      "tx": "8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527"
+    },
+    {
+      "action": "reveal",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "4a498986d6327bdae051439a0bf66ab4569bf4942bb6d8accc7c699e15f8766b",
+      "id": "3",
+      "kind": "LiveStateMismatch",
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-22T00:48:43.932Z",
+      "tx": "09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d"
+    },
+    {
+      "action": "outcome",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "4a498986d6327bdae051439a0bf66ab4569bf4942bb6d8accc7c699e15f8766b",
+      "id": "3",
+      "kind": "LiveStateMismatch",
+      "result": "Accepted",
+      "reward": "50000000",
+      "role": "watcher",
+      "ts": "2026-12-22T00:48:44.549Z",
+      "tx": "09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d"
+    }
+  ],
+  "challenges": [
+    {
+      "id": "3",
+      "kind": "LiveStateMismatch",
+      "bond": "100000000",
+      "outcome": "Accepted",
+      "reward": "50000000",
+      "transactions": {
+        "commit": "8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527",
+        "reveal": "09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d",
+        "outcome": "09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d"
+      }
+    }
+  ],
+  "guard": {
+    "before": {
+      "median": "100025000000000",
+      "nav_usd": "100000000000000",
+      "price": "100025000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797732000",
+      "reasonNames": []
+    },
+    "live": {
+      "median": null,
+      "nav_usd": "100000000000000",
+      "price": "100025000000000",
+      "reasons": 16642,
+      "sources_fresh": 0,
+      "sources_total": 2,
+      "state": "Halt",
+      "timestamp": "1797900300",
+      "reasonNames": [
+        "NO_SOURCES",
+        "SNAPSHOT_STALE",
+        "FALLBACK_PRICE"
+      ]
+    },
+    "after": {
+      "median": null,
+      "nav_usd": "100000000000000",
+      "price": "100025000000000",
+      "reasons": 16642,
+      "sources_fresh": 0,
+      "sources_total": 2,
+      "state": "Halt",
+      "timestamp": "1797900300",
+      "reasonNames": [
+        "NO_SOURCES",
+        "SNAPSHOT_STALE",
+        "FALLBACK_PRICE"
+      ]
+    }
+  },
+  "reactions": {},
+  "observations": {
+    "note": "The challenge contract settled this claim inside the reveal transaction. No dispute window applied and no arbiter acted. The challenger is this project's own agent account and the reward came from the pool this project funded.",
+    "challenge": {
+      "challenger": "GDXASIMNGA7Q55RQVHZ4N32B4VAICI43KYBZ5QLE54VY4NIT4VCREVUJ",
+      "phase": "Accepted",
+      "committedAt": "1797900507",
+      "revealedAt": "1797900522",
+      "disputer": null
+    },
+    "disputeWindowSecs": "300",
+    "claimableAfter": "150000000"
+  },
+  "status": "complete",
+  "step": "outcome",
+  "cleanupErrors": []
+}

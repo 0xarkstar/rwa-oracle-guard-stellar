@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
+import type { Asset } from "./wire.js";
 
 type Token = { issuer: string; sacId: string };
 const contractNames = ["guard", "challenge", "predictionMarket", "sdexFeed", "secondaryFeed"] as const;
@@ -9,12 +10,14 @@ type Network = {
   assets: { tUSTRY: Token; tUSDC: Token };
 };
 export type Deployment = Network & Contracts & {
+  cetes: string;
   markets: (number | string | { id: number | string })[];
 };
 export class SetupError extends Error {}
 
 export function deployment(file = new URL("../../deployments/testnet.json", import.meta.url)): Deployment {
-  let data: Network & { contracts: Contracts; markets: { guard: string; naive: string } };
+  let data: Network & { contracts: Contracts; markets: { guard: string; naive: string };
+    etherfuseSandbox: { assets: { CETES: { sacId: string } } } };
   try {
     data = JSON.parse(readFileSync(file, "utf8"));
   } catch {
@@ -23,7 +26,7 @@ export function deployment(file = new URL("../../deployments/testnet.json", impo
   function missing(name: string): never {
     throw new SetupError(`Missing deployments/testnet.json entry ${name}. Run the testnet contract deployment step.`);
   }
-  const { networkPassphrase, rpcUrl, horizonUrl, contracts, markets, assets } = data;
+  const { networkPassphrase, rpcUrl, horizonUrl, contracts, markets, assets, etherfuseSandbox } = data;
   if (networkPassphrase !== Networks.TESTNET) throw new SetupError("Expected Stellar testnet");
   for (const name of contractNames) {
     if (!contracts?.[name]) missing(`contracts.${name}`);
@@ -35,21 +38,31 @@ export function deployment(file = new URL("../../deployments/testnet.json", impo
     if (!assets?.[name]?.issuer) missing(`assets.${name}.issuer`);
     if (!assets[name].sacId) missing(`assets.${name}.sacId`);
   }
-  return { networkPassphrase, rpcUrl, horizonUrl, assets, ...contracts, markets: [markets.guard, markets.naive] };
+  const cetes = etherfuseSandbox?.assets?.CETES?.sacId;
+  if (!cetes) missing("etherfuseSandbox.assets.CETES.sacId");
+  return { networkPassphrase, rpcUrl, horizonUrl, assets, cetes, ...contracts, markets: [markets.guard, markets.naive] };
 }
 
-export function keys() {
+export const assetNames = ["tUSTRY", "CETES", "XLM"] as const;
+
+export function namedAsset(ids: Pick<Deployment, "assets" | "cetes">, name?: string): Asset | undefined {
+  if (name === "tUSTRY") return ["Stellar", ids.assets.tUSTRY.sacId];
+  if (name === "CETES") return ["Stellar", ids.cetes];
+  if (name === "XLM") return ["Other", "XLM"];
+}
+
+function load<R extends string>(roles: readonly R[]) {
   try {
     const raw = JSON.parse(readFileSync(new URL("../../.keys/testnet.json", import.meta.url), "utf8"));
-    return {
-      agent: Keypair.fromSecret(raw.agent),
-      marketMaker: Keypair.fromSecret(raw.marketMaker),
-      attester: Keypair.fromSecret(raw.attester),
-    };
+    return Object.fromEntries(roles.map(role => [role, Keypair.fromSecret(raw[role])])) as Record<R, Keypair>;
   } catch {
-    throw new SetupError("Run testnet bootstrap. Expected agent, marketMaker and attester in .keys/testnet.json");
+    throw new SetupError(`Run testnet bootstrap. Expected ${roles.join(", ")} in .keys/testnet.json`);
   }
 }
+
+export const keys = () => load(["agent", "marketMaker", "attester"]);
+// The watcher runs without these. Only the demo operator signs with them.
+export const operatorKeys = () => load(["agent", "marketMaker", "attester", "trader", "navPublisher", "navPublisher2"]);
 
 function integer(name: string, fallback: number, min = 0) {
   const n = Number(process.env[name] ?? fallback);

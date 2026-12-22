@@ -20,8 +20,8 @@ export type Answer = Reaction & { amount?: string };
 export type Answers = { perp: Answer; prediction: Answer; option: Answer; exercise: Answer };
 export type Outcome = {
   summary: string;
-  // `during` is the state the consumers met.
-  guard: { before: GuardView; during: GuardView; restored: GuardView | null };
+  // `during` is the state the consumers met. `live` is the evaluation a live challenge was based on.
+  guard: { before: GuardView; live: GuardView | null; during: GuardView; restored: GuardView | null };
   naive: Answers | null; guarded: Answers | null;
   claim: { side: string; amount: string } | null;
   challenges: { id: string; kind: string | null; status: string | null; bond: string | null; reward: string | null }[];
@@ -30,7 +30,11 @@ export type Replay = {
   scenario: string; path: string; startedAt: number; asset: string; steps: Step[]; outcome: Outcome;
 };
 
-const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+function seconds(iso: string) {
+  const ts = Math.floor(Date.parse(iso) / 1000);
+  if (Number.isNaN(ts)) throw new Error("Invalid time: " + iso);
+  return ts;
+}
 
 function view(r: GuardReport): GuardView {
   return {
@@ -129,6 +133,11 @@ function agentStep(action: string, { run, event, challenge }: Scene): Told | und
     }
     case "commit": return { title: "Watcher commits a bonded challenge", lane: "watcher", facts: id };
     case "reveal":
+      // The contract judges a live mismatch itself, inside the reveal.
+      if (challenge) return {
+        title: "Contract checks the claim and accepts it", lane: "watcher",
+        facts: { ...id, Claim: event.kind!, Result: challenge.outcome!, "Reward (tUSDC)": token(challenge.reward!) },
+      };
       return {
         title: "Watcher reveals its claim", lane: "watcher",
         facts: { ...id, Claim: event.kind!, "Evidence hash": event.evidence_hash! },
@@ -197,7 +206,7 @@ function describe(step: string, scene: Scene): Told {
 function reportAfter(step: string, { scenario, guard }: Run) {
   switch (step) {
     case "setup refresh": return guard.before;
-    case "agent reveal": return guard.challenged ?? (scenario === "thin-pump" ? guard.after : undefined);
+    case "agent reveal": return guard.challenged ?? (["thin-pump", "live-mismatch"].includes(scenario) ? guard.after : undefined);
     case "stale-nav refresh": case "issuer-freeze refresh":
     case "stolen-nav refresh": case "stolen-attester refresh": return guard.after;
     case "expiry refresh": return guard.expiry;
@@ -213,7 +222,7 @@ function transactionSteps(run: Run): Step[] {
     if (!time) throw new Error(`No ledger time for ${hash}. Run npm --prefix web run tx-times`);
     const { title, lane, facts = {} } = describe(step, {
       run, event: run.watcher.find(e => e.tx === hash),
-      challenge: run.challenges.find(c => c.transactions.finalize === hash),
+      challenge: run.challenges.find(c => [c.transactions.finalize, c.transactions.outcome].includes(hash)),
     });
     const report = reportAfter(step, run);
     return {
@@ -225,7 +234,7 @@ function transactionSteps(run: Run): Step[] {
 
 // weekend-fx sent nothing: it read the live guard and simulated a rate move offline.
 function readOnlySteps({ observations: { cetes }, guard }: Run): Step[] {
-  if (!cetes) return [];
+  if (!cetes) throw new Error("The run has no steps");
   const { now: ts, sessionOpen, simulated } = cetes;
   const step = { ts, ledger: null, tx: null, lane: "guard", phase: "run" } as const;
   return [{
@@ -240,16 +249,31 @@ function readOnlySteps({ observations: { cetes }, guard }: Run): Step[] {
   }];
 }
 
-function summarize(asset: string, during: GuardView, naive: Answers | null, guarded: Answers | null, claim: Outcome["claim"]) {
-  const because = during.reasons.length ? ` (${during.reasons.join(", ")})` : "";
-  if (!naive || !guarded) return `Read only: the guard reported ${asset} as ${during.state}${because}. No consumers took part.`;
-  const { side, price } = naive.prediction;
-  return `The naive market settled ${side!.toUpperCase()} at ${price}${claim ? ` and paid ${claim.amount} tUSDC` : ""}. ` +
-    `The guard was in ${during.state}${because} and the guarded market answered ${guarded.prediction.status}.`;
+const because = ({ reasons }: GuardView) => reasons.length ? ` (${reasons.join(", ")})` : "";
+
+function summarizeLive(before: GuardView, live: GuardView, [challenge]: ChallengeSummary[]) {
+  if (challenge?.outcome !== "Accepted" || challenge.transactions.outcome !== challenge.transactions.reveal) {
+    throw new Error("The contract did not accept the challenge in the reveal");
+  }
+  return `The stored round said ${before.state}${because(before)} while a live evaluation said ${live.state}${because(live)}. ` +
+    `The challenge contract accepted the claim in the reveal transaction and credited a ${token(challenge.reward!)} tUSDC reward.`;
 }
 
-export function replay(path: string, run: Run): Replay {
-  const { before, after, expiry, restored } = run.guard;
+function summarize(asset: string, during: GuardView, naive: Answers | null, guarded: Answers | null, claim: Outcome["claim"]) {
+  if (!naive || !guarded) return `Read only: the guard reported ${asset} as ${during.state}${because(during)}. No consumers took part.`;
+  const { side, price } = naive.prediction;
+  return `The naive market settled ${side!.toUpperCase()} at ${price}${claim ? ` and paid ${claim.amount} tUSDC` : ""}. ` +
+    `The guard was in ${during.state}${because(during)} and the guarded market answered ${guarded.prediction.status}.`;
+}
+
+const scenarios = ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch"];
+
+function replay(path: string, run: Run): Replay {
+  if (!scenarios.includes(run.scenario)) throw new Error("Unknown scenario: " + run.scenario);
+  if (run.status !== "complete") throw new Error("The run is " + run.status);
+  const { after, expiry, restored } = run.guard;
+  const before = view(run.guard.before!);
+  const live = run.scenario === "live-mismatch" ? view(run.guard.live!) : null;
   const asset = assetCode(run.asset);
   const during = view((expiry ?? after)!);
   const [naive, guarded] = [answers(run, "naive"), answers(run, "guard")];
@@ -260,8 +284,8 @@ export function replay(path: string, run: Run): Replay {
     scenario: run.scenario, path, startedAt: seconds(run.startedAt), asset,
     steps: run.transactions.length ? transactionSteps(run) : readOnlySteps(run),
     outcome: {
-      summary: summarize(asset, during, naive, guarded, claim),
-      guard: { before: view(before!), during, restored: restored ? view(restored) : null },
+      summary: live ? summarizeLive(before, live, run.challenges) : summarize(asset, during, naive, guarded, claim),
+      guard: { before, live, during, restored: restored ? view(restored) : null },
       naive, guarded, claim,
       challenges: run.challenges.map(({ id, kind, outcome, bond, reward }) =>
         ({ id, kind: kind ?? null, status: outcome ?? null, bond: amount(bond), reward: amount(reward) })),
@@ -269,15 +293,27 @@ export function replay(path: string, run: Run): Replay {
   };
 }
 
-export const replays = runs.map(({ path, run }) => replay(path, run));
-
 export type Activity = {
   run: string; runStartedAt: number; ts: number; role: string; action: string; result: string;
   asset: string | null; kind: string | null; challenge: string | null; tx: string | null;
 };
-// What the watcher agent logged during the runs. These are records, not a live feed.
-export const activity: Activity[] = runs.flatMap(({ run }) => run.watcher.map(e => ({
+const logged = (run: Run): Activity[] => run.watcher.map(e => ({
   run: run.scenario, runStartedAt: seconds(run.startedAt), ts: seconds(e.ts), role: e.role, action: e.action,
   result: e.result, asset: e.asset && assetCode(e.asset[1]), kind: e.kind,
   challenge: ["commit", "reveal", "finalize", "outcome"].includes(e.action) ? e.id ?? null : null, tx: e.tx,
-})));
+}));
+
+// Each record stands alone, so one that cannot be used never hides the others.
+export const unusable: { path: string; reason: string }[] = [];
+const usable = runs.flatMap(({ path, run }) => {
+  try {
+    return [{ replay: replay(path, run), activity: logged(run) }];
+  } catch (error) {
+    unusable.push({ path, reason: error instanceof Error ? error.message : String(error) });
+    return [];
+  }
+}).sort((a, b) => a.replay.startedAt - b.replay.startedAt);
+
+export const replays = usable.map(u => u.replay);
+// What the watcher agent logged during the runs. These are records, not a live feed.
+export const activity = usable.flatMap(u => u.activity);

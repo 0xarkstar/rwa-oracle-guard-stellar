@@ -1,13 +1,14 @@
 import { expect, it } from "vitest";
-import { activity, replays } from "../src/data/replay";
+import { activity, replays, unusable } from "../src/data/replay";
 import { runs } from "../src/data/runs";
 import times from "../src/data/tx-times.json";
 
 const find = (scenario: string) => replays.find(r => r.scenario === scenario)!;
 
-it("turns all six run records into steps in ledger order", () => {
+it("turns every committed run record into steps in ledger order", () => {
+  expect(unusable).toEqual([]);
   expect(replays.map(r => r.scenario)).toEqual(
-    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx"]);
+    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch"]);
   expect(Object.keys(times).sort()).toEqual(runs.flatMap(({ run }) => run.transactions.map(t => t.hash)).sort());
   for (const { steps } of replays.slice(0, 5)) {
     const ledgers = steps.map(s => s.ledger!);
@@ -54,6 +55,23 @@ it("replays weekend-fx, which has no consumers and no transactions", () => {
   expect(asset).toBe("CETES");
   expect(steps.map(s => [s.tx, s.ledger, s.ts])).toEqual(Array(2).fill([null, null, 1797726691]));
   expect(outcome).toMatchObject({ naive: null, guarded: null, claim: null, challenges: [], guard: { during: { state: "Normal" } } });
+});
+
+it("replays the live mismatch that the contract accepted in the reveal", () => {
+  const { asset, steps, outcome } = find("live-mismatch");
+  expect(asset).toBe("tUSTRY");
+  expect(steps).toMatchObject([
+    { title: "Watcher commits a bonded challenge", phase: "run", lane: "watcher", ts: 1797900507, guard: null,
+      facts: { Challenge: "#3", "Bond (tUSDC)": "10" } },
+    { phase: "run", lane: "watcher", ts: 1797900522, ledger: 6375373, guard: { state: "Halt" },
+      facts: { Claim: "LiveStateMismatch", Result: "Accepted", "Reward (tUSDC)": "5" } },
+  ]);
+  const halt = { state: "Halt", reasons: ["NO_SOURCES", "SNAPSHOT_STALE", "FALLBACK_PRICE"] };
+  expect(outcome).toMatchObject({
+    guard: { before: { state: "Normal" }, live: halt, during: halt, restored: null }, naive: null, guarded: null,
+    challenges: [{ id: "3", kind: "LiveStateMismatch", status: "Accepted", bond: "10", reward: "5" }],
+  });
+  expect(outcome.summary).toContain("accepted the claim in the reveal transaction");
 });
 
 it("labels agent activity with its run and time", () => {

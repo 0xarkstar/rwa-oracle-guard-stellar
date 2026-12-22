@@ -1,0 +1,69 @@
+# Keeps the testnet demo feeds fresh with this project's own demo accounts.
+# Testnet only. Needs the repository secret STELLAR_TESTNET_ROLE_KEYS (agent/README.md).
+name: Testnet keeper
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+# One run at a time. The next scheduled run waits for the current one to end.
+concurrency:
+  group: testnet-keeper
+  cancel-in-progress: false
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - id: secret
+        env:
+          ROLE_KEYS: ${{ secrets.STELLAR_TESTNET_ROLE_KEYS }}
+        run: |
+          if [ -n "$ROLE_KEYS" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Secret STELLAR_TESTNET_ROLE_KEYS is not set. The testnet keeper did not run."
+          fi
+      - if: steps.secret.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.secret.outputs.present == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # The journal holds the salts of committed challenges, never the role keys.
+      - if: steps.secret.outputs.present == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            agent/state
+            agent/evidence
+          key: testnet-keeper-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: testnet-keeper-
+      - if: steps.secret.outputs.present == 'true'
+        run: npm --prefix agent ci
+      - if: steps.secret.outputs.present == 'true'
+        env:
+          ROLE_KEYS: ${{ secrets.STELLAR_TESTNET_ROLE_KEYS }}
+        run: |
+          umask 077
+          mkdir .keys
+          printf '%s' "$ROLE_KEYS" > .keys/testnet.json
+      # Stops itself before the job limit so that the state is always saved.
+      - id: loop
+        if: steps.secret.outputs.present == 'true'
+        run: npm --prefix agent run demo:loop -- --minutes 320
+      - if: always() && steps.loop.outcome != 'skipped'
+        run: |
+          rm -f .keys/testnet.json
+          npm --prefix agent run report
+          jq -r 'select(.result != "ok") | [.ts, .role, .action, .result] | @tsv' agent/state/events.jsonl | tail -n 50
+      - if: always() && steps.loop.outcome != 'skipped'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            agent/state
+            agent/evidence
+          key: testnet-keeper-${{ github.run_id }}-${{ github.run_attempt }}

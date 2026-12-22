@@ -12,19 +12,19 @@ export type WatcherEvent = {
 };
 export type ChallengeSummary = {
   id: string; kind?: string; bond?: string; outcome?: string; reward?: string;
-  transactions: { commit?: string; reveal?: string; finalize?: string };
+  transactions: { commit?: string; reveal?: string; finalize?: string; outcome?: string };
 };
 type Snapshot = {
   volume_24h_usd: string; trades_24h: number; unique_traders_24h: number; depth_usd: string;
 };
 export type Run = {
-  scenario: string; startedAt: string; asset: string;
+  scenario: string; status: string; startedAt: string; asset: string;
   contracts: { challenge: string };
-  markets: { guard: string; naive: string } | null;
+  markets?: { guard: string; naive: string } | null;
   transactions: { step: string; hash: string }[];
   watcher: WatcherEvent[];
   challenges: ChallengeSummary[];
-  guard: Partial<Record<"before" | "after" | "challenged" | "expiry" | "band" | "restored", GuardReport>>;
+  guard: Partial<Record<"before" | "live" | "after" | "challenged" | "expiry" | "band" | "restored", GuardReport>>;
   reactions: Record<string, RawReaction>;
   observations: {
     "prediction.naive.claim"?: { side: string; winner: string; amount: string };
@@ -41,5 +41,4 @@ export type Run = {
 const files = import.meta.glob<Run>("../../../runs/*.json", { eager: true, import: "default" });
 
 export const runs = Object.entries(files)
-  .map(([file, run]) => ({ path: file.replace("../../../", ""), run }))
-  .sort((a, b) => a.run.startedAt.localeCompare(b.run.startedAt));
+  .map(([file, run]) => ({ path: file.replace("../../../", ""), run }));

@@ -23,7 +23,10 @@ export type Windows = {
 };
 export type AssetConfig = {
   sources: { source: [string, { contract: string; asset: Asset }] }[];
-  nav: { expected_daily_accrual_bps: number; jump_tolerance_bps: number } | null;
+  nav: {
+    expected_daily_accrual_bps: number; jump_tolerance_bps: number; max_age_secs: bigint; publishers: string[];
+  } | null;
+  thresholds: { min_trades_24h: number; min_volume_24h_usd: bigint };
 };
 export type AcceptedNav = Price & { low: bigint; high: bigint };
 export type GuardRound = Pick<Report, "state" | "reasons" | "price" | "timestamp">;
@@ -187,12 +190,9 @@ export class Client {
     const previous = count && count > 1n ? points.get((count - 2n) % size) : undefined;
     const latest = count ? points.get((count - 1n) % size) : undefined;
 
-    // PendingNav stores the oldest vote. within_bound ran at the write ledger's close.
-    const pendingBounds = async () => {
-      if (!pending || !count || pendingLedger === undefined) throw new Error("Missing pending NAV reference");
-      const { ledgers: [ledger] } = await this.server.getLedgers({ startLedger: pendingLedger, pagination: { limit: 1 } });
-      if (ledger?.sequence !== pendingLedger) throw new Error("Missing pending NAV ledger");
-      const timestamp = BigInt(ledger.ledgerCloseTime);
+    // The two checkpoints that within_bound compares with a NAV accepted at timestamp.
+    const navBounds = async (timestamp: bigint) => {
+      if (!count) throw new Error("Missing NAV checkpoint");
       const read = async (i: bigint) => {
         if (!points.has(i % size)) await fetchPoints(i);
         const point = points.get(i % size);
@@ -208,12 +208,20 @@ export class Client {
         if ((await read(mid)).timestamp <= cutoff) lo = mid;
         else hi = mid;
       }
-      return { anchor: await read(lo), latest: await read(count - 1n), current: { price: pending.price, timestamp } };
+      return { anchor: await read(lo), latest: await read(count - 1n) };
+    };
+    // PendingNav stores the oldest vote. within_bound ran at the write ledger's close.
+    const pendingBounds = async () => {
+      if (!pending || !count || pendingLedger === undefined) throw new Error("Missing pending NAV reference");
+      const { ledgers: [ledger] } = await this.server.getLedgers({ startLedger: pendingLedger, pagination: { limit: 1 } });
+      if (ledger?.sequence !== pendingLedger) throw new Error("Missing pending NAV ledger");
+      const timestamp = BigInt(ledger.ledgerCloseTime);
+      return { ...await navBounds(timestamp), current: { price: pending.price, timestamp } };
     };
     return {
       config: fields.get("Config") as AssetConfig,
       nav: fields.get("Nav") as AcceptedNav | undefined,
-      pending, pendingBounds, previous, latest, snapshots,
+      pending, pendingBounds, navBounds, previous, latest, snapshots,
       posted: snapshots?.[this.signers.attester.publicKey()],
     };
   }

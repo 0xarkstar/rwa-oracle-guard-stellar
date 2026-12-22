@@ -13,7 +13,7 @@ npm --prefix agent run typecheck
 npm --prefix agent run report
 ```
 
-The report reads the local journal and needs no credentials. The other two commands below **sign and submit testnet transactions**. Run one agent per state directory. A pass can take longer than a minute while waiting for confirmation and reveal ledgers. The loop targets 60 seconds between starts and never overlaps passes.
+The report reads the local journal and needs no credentials. The other commands below **sign and submit testnet transactions**. Run one agent per state directory. A pass can take longer than a minute while waiting for confirmation and reveal ledgers. The loop targets 60 seconds between starts and never overlaps passes.
 
 ```sh
 npm --prefix agent run once
@@ -24,7 +24,7 @@ Before running either command, bootstrap the demo accounts and deploy and initia
 
 - `.keys/testnet.json` contains testnet secret keys named `agent`, `attester` and `marketMaker`. Fund the agent with testnet XLM and tUSDC and give it a tUSDC trustline.
 - `deployments/testnet.json` contains the bootstrap network settings and the issuer and `sacId` for each of `assets.tUSTRY` and `assets.tUSDC`. The `contracts` object holds `guard`, `challenge`, `predictionMarket`, `sdexFeed` and `secondaryFeed`. The keeper reads the decimal IDs in `markets.guard` and `markets.naive`. It reads each market's expiry from the contract.
-- Register the guard assets, feed sources, attester and challenge contract. Publish the initial issuer NAV and store a round. Only the configured publishers submit NAV votes. The agent never publishes NAV.
+- Register the guard assets, feed sources, attester and challenge contract. Publish the initial issuer NAV and store a round. Only the configured publishers submit NAV votes. The watcher never publishes NAV. The separate [demo operator](#demo-operator) does.
 
 ## Prediction markets
 
@@ -35,6 +35,51 @@ The keeper calls `settle` at most once per market per resolution bucket (300 sec
 For a registered local Guard asset, the keeper reuses a confirmed refresh in the same bucket. Otherwise it waits for refresh confirmation before submitting the group's settlements. Refresh and settlement are separate transactions in different ledgers. A failed refresh skips that group for this pass. Sep40Only markets and markets without a locally refreshable asset settle independently. After the expiry bucket, the keeper tries the demo Sep40Only market before the reporter overwrites the feed's only retained sample.
 
 For a past expiry bucket, the watcher records `round_at(asset, expiry_ts)` in the journal as `expiry_round` after the local group's settlement attempts. The record includes state, reason bits, decoded reason names, price and bucket timestamp. A halted round has state `Halt` and price zero. A missing or evicted round is null. The contract may use a later normal round within the window.
+
+## Demo operator
+
+The watcher alone cannot keep tUSTRY `Normal`. The guard needs at least two trades in 24 hours and a NAV younger than its age limit. The demo operator (`src/operator.ts`) supplies both with **this project's own demo accounts**. These are the two NAV publishers, the market maker and the trader in `deployments/testnet.json`. Its trades are the project trading with itself on testnet, not organic volume.
+
+```sh
+npm --prefix agent run demo:once
+npm --prefix agent run demo:loop -- --minutes 60
+```
+
+Both commands run the operator before each watcher pass. Without `--minutes` the loop does not end. They also need `trader`, `navPublisher` and `navPublisher2` in `.keys/testnet.json`. `once` and `loop` run the watcher without the operator and never load those three keys. Operator actions appear in the journal with role `operator`. A failed step is logged as `error` and neither stops the other steps nor the watcher.
+
+Each pass does at most the following.
+
+- **XLM.** Asks friendbot to top up any of the six accounts it holds that has less than 1,000 testnet XLM.
+- **Trades.** When fewer trades than the guard's minimum (or less volume) would remain three hours from now, sends one transaction signed by both accounts. It restores the maker's four quotes (5 tUSTRY each at 0.98, 0.99, 1.01 and 1.02), buys 1 tUSTRY at 1.01 and sells 1 at 0.99. The average price is 1.00. It sends nothing more for 10 minutes after a confirmed or uncertain batch.
+- **tUSTRY NAV.** At three quarters of the age limit (3 of 4 days) both publishers vote for the accepted NAV plus the configured accrual of 1 bp per day. The quotes stay centered on 1.00, so a long-running demo drifts from them by 1 bp per day.
+- **CETES NAV.** Once an hour reads the MXN cost that Etherfuse, the issuer of CETES, publishes at `api.etherfuse.com`. If it differs from the accepted mock NAV by at least 5 bps, publishes it. If Etherfuse is unavailable when the age limit nears, publishes the configured accrual instead.
+
+Every NAV is first limited to what the guard accepts, 20 bps plus 1 bp per day from both its latest checkpoint and the one 24 hours earlier. A larger correction therefore takes several days.
+
+The CETES mock NAV was set once on 2026-12-19 to 1.18991 MXN, by dividing a RedStone price by a Reflector FX rate from a different time on a Saturday. Etherfuse published 1.198126 MXN on 2026-12-22, about 69 bps higher. When RedStone next updated, `evaluate` returned `Caution` with `NAV_DEVIATION`. The operator closes this gap in steps and the guard's limits are unchanged.
+
+## Challenge a live mismatch
+
+```sh
+npm --prefix agent run challenge-live -- tUSTRY
+```
+
+This compares the stored round of tUSTRY, CETES or XLM with a simulated `evaluate`. Only if the live state is stricter does it lock a bond, commit and reveal a `LiveStateMismatch`. Otherwise it exits 1 without a transaction. The challenge contract evaluates the guard itself, settles inside the reveal transaction and refreshes the round, with no dispute window and no arbiter. The command writes `runs/live-mismatch-<ts>.json`.
+
+In [the run of 2026-12-22](../runs/live-mismatch-1797900500938.json) the stored state was `Normal` and the live state was `Halt` (`NO_SOURCES`, `SNAPSHOT_STALE`) because nobody had refreshed the feeds for two days. Our agent account [committed](https://stellar.expert/explorer/testnet/tx/8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527) a 10 tUSDC bond. The [reveal](https://stellar.expert/explorer/testnet/tx/09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d) was accepted and credited the bond plus a 5 tUSDC reward from the pool that this project funded.
+
+## Scheduled keeper
+
+`.github/workflows/keeper.yml` runs `demo:loop` for 320 minutes. A new run is scheduled every hour, only one runs at a time and the next waits for the current one. GitHub can delay or drop scheduled runs, so short gaps are possible.
+
+It reads the keys from the repository secret `STELLAR_TESTNET_ROLE_KEYS`. Without the secret it prints a notice and exits 0. The secret holds only the six roles the operator loads, not the issuer, admin or guardian. The owner can set it without printing it.
+
+```sh
+jq -c '{agent, attester, marketMaker, trader, navPublisher, navPublisher2}' .keys/testnet.json |
+  gh secret set STELLAR_TESTNET_ROLE_KEYS
+```
+
+The journal, claim salts and evidence move between runs in the Actions cache, saved at the end of a run even if it failed. If GitHub kills the runner itself between a commit and its reveal, that salt is lost and the bond expires to the pool. Do not run a local agent or a replay with the same keys while the keeper runs.
 
 ## What runs
 
@@ -83,4 +128,4 @@ The watcher checks other open or disputed claims for the asset and kind, the req
 
 Keep `agent/state/claims/` private. It holds reveal data and reserves each hash across restarts. Failed submissions with a definite rejection can retry. An uncertain submission stays reserved to avoid a duplicate. The keeper matches on-chain commitments to local data on the next pass. Keep the state directory with its deployment.
 
-`agent/state/events.jsonl` records UTC time, role, action, asset, transaction hash (`tx`), result, kind, evidence hash, bond and reward. Inapplicable fields are null. The report counts successful commits and terminal outcomes. Net tUSDC includes actual pool awards and dispute shares, less rejected and expired bonds. Locked principal, returned principal, withdrawals and XLM fees do not change realized net tUSDC. Reward accounting requires the RPC to retain the settlement event. Both state and evidence directories are ignored by Git.
+`agent/state/events.jsonl` records UTC time, role, action, asset, transaction hash (`tx`), result, kind, evidence hash, bond and reward. Inapplicable fields are null. The report counts successful commits and terminal outcomes. Net tUSDC includes actual pool awards and dispute shares, less rejected and expired bonds. Locked principal, returned principal, withdrawals and XLM fees do not change realized net tUSDC. Reward accounting requires the RPC to retain the settlement event. Claims that settled before this state directory existed are not counted. Both state and evidence directories are ignored by Git.

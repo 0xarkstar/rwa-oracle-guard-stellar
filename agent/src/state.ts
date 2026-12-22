@@ -4,7 +4,7 @@ import { canonical } from "./evidence.js";
 import type { Asset, Claim, Kind } from "./wire.js";
 
 type Context = {
-  role: "reporter" | "keeper" | "watcher"; action: string;
+  role: "reporter" | "keeper" | "watcher" | "operator"; action: string;
   asset?: Asset | null; kind?: Kind; evidence_hash?: string; id?: string;
   bond?: bigint; reward?: bigint; tx?: string | null; amount?: bigint; bucket?: number;
   round?: GuardRound | null; reasonNames?: string[]; mid?: string; quotes?: { bid: string; ask: string }; ledgerTs?: number;

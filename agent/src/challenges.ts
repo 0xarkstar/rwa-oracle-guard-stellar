@@ -97,7 +97,8 @@ export class Challenges {
       this.journal.log({ ...context, role: "watcher", action: "commit", tx: p.tx });
     }
 
-    if (!["Committed", "Open", "Disputed"].includes(r.phase[0]) && !ours) return;
+    // Without local state there is nothing to account for, and the RPC may have dropped the event.
+    if (!["Committed", "Open", "Disputed"].includes(r.phase[0]) && !p) return;
     let ledger = await client.server.getLatestLedger();
     if (p && r.phase[0] === "Committed") {
       while (ledger.sequence < r.ledger + windows.reveal_min_ledgers &&

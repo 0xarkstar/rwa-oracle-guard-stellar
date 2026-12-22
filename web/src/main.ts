@@ -1,6 +1,6 @@
 import { loadLive, type ConsumerSide, type Live, type Missing, type Section } from "./data/live";
 import { explain } from "./data/format";
-import { activity, replays, type GuardView } from "./data/replay";
+import { activity, replays, unusable, type GuardView } from "./data/replay";
 
 const utc = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 19).replace("T", " ") + " UTC";
 const show = (id: string, lines: string[]) => { document.getElementById(id)!.textContent = lines.join("\n"); };
@@ -35,13 +35,13 @@ function live({ board, challenges, consumers }: Live) {
 
 const guard = (g: GuardView | null) => g ? ` [guard ${[g.state, ...g.reasons].join(" ")}]` : "";
 
-show("replays", replays.flatMap(r => [
+show("replays", [...unusable.map(u => `${u.path} could not be used: ${u.reason}`), ...replays.flatMap(r => [
   `${r.scenario} (${r.path}, ${r.asset}, ${utc(r.startedAt)})`, `  ${r.outcome.summary}`,
   ...r.outcome.challenges.map(c => `  challenge ${JSON.stringify(c)}`),
   ...r.steps.map(s => `  ${utc(s.ts)} ${s.ledger ?? "no ledger"} ${s.phase} ${s.lane}: ${s.title}` +
     `${Object.entries(s.facts).map(([k, v]) => `; ${k}: ${v}`).join("")}${guard(s.guard)}`),
   "",
-]));
+])]);
 show("activity", activity.map(a =>
   `${a.run} (${utc(a.runStartedAt)}) ${utc(a.ts)} ${a.role} ${a.action} ${a.asset ?? ""} ${a.result}`));
 

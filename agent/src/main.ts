@@ -1,12 +1,19 @@
 import { setTimeout as wait } from "node:timers/promises";
+import { parseArgs } from "node:util";
 import { rpc } from "@stellar/stellar-sdk";
 import { Client } from "./client.js";
-import { deployment, keys, settings, SetupError } from "./config.js";
+import { deployment, keys, operatorKeys, settings, SetupError } from "./config.js";
+import { operate } from "./operator.js";
 import { pass } from "./run.js";
 import { Journal, summary } from "./state.js";
 
 async function main() {
-  const mode = process.argv[2];
+  const { positionals: [mode], values } = parseArgs({ allowPositionals: true, options: {
+    operator: { type: "boolean" }, minutes: { type: "string" },
+  } });
+  const minutes = Number(values.minutes ?? Infinity);
+  if (!(minutes > 0)) throw new SetupError("Invalid --minutes");
+  const deadline = Date.now() + minutes * 60_000;
   const journal = new Journal(new URL("../", import.meta.url));
   if (mode === "report") {
     console.log(JSON.stringify(summary(journal.events)));
@@ -14,9 +21,13 @@ async function main() {
   }
   const ids = deployment();
   const client = new Client(new rpc.Server(ids.rpcUrl), ids, keys());
+  const operator = values.operator && operatorKeys();
   const options = settings();
   do {
     const start = Date.now();
+    if (operator && !await operate(client, journal, operator)) {
+      console.error("Operator step failed. See agent/state/events.jsonl");
+    }
     try {
       await pass(client, journal, options);
     } catch {
@@ -25,7 +36,9 @@ async function main() {
       if (mode !== "loop") process.exitCode = 1;
     }
     if (mode !== "loop") break;
-    await wait(Math.max(0, start + 60_000 - Date.now()));
+    const next = Math.max(start + 60_000, Date.now());
+    if (next >= deadline) break;
+    await wait(next - Date.now());
   } while (true);
 }
 
