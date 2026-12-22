@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { reasons } from "../../shared/guard";
-import { age, decimal, explain, usd } from "../src/data/format";
+import { decimal, isOld, span, usd } from "../src/data/format";
+import { say } from "../src/ui/reasons";
 
 it("formats fixed-point numbers without losing digits", () => {
   expect(usd("120000000000000")).toBe("1.20");
@@ -10,15 +11,23 @@ it("formats fixed-point numbers without losing digits", () => {
   expect(decimal(0n, 7)).toBe("0");
 });
 
-it("writes ages in at most two units", () => {
-  expect([0, 59, 60, 3725, 86_400, 183_600].map(age)).toEqual([
-    "0 seconds", "59 seconds", "1 minute", "1 hour 2 minutes", "1 day", "2 days 3 hours",
+it("writes ages the short way", () => {
+  expect([-5, 0, 59, 240, 7200, 129_600, 165_600, 259_200].map(span)).toEqual([
+    "0 s", "0 s", "59 s", "4 min", "2 h", "1 d 12 h", "1 d 22 h", "3 d",
   ]);
 });
 
-it("has its own sentence for every reason flag", () => {
+it("calls a round old after two buckets", () => {
+  expect([1600, 1601].map(now => isOld(1000, now))).toEqual([false, true]);
+});
+
+it("has its own plain words for every reason flag", () => {
   const flags = reasons(-1);
   expect(flags).toHaveLength(18);
-  expect(new Set(flags.map(explain)).size).toBe(flags.length);
-  expect(() => explain("NEW_FLAG")).toThrow("NEW_FLAG");
+  const words = say(flags);
+  expect(new Set(words).size).toBe(flags.length);
+  expect(words.filter(w => flags.includes(w))).toEqual([]);
+  expect(say(["NAV_STALE"], { navTs: 1000, navMaxAgeSecs: 120 }, 1240)).toEqual(["The issuer's NAV is 4 min old. The limit is 2 min."]);
+  expect(say(["NAV_STALE"], { navTs: 1000, navMaxAgeSecs: 345_600 }, 1240)).toEqual(["The issuer's NAV is older than its age limit."]);
+  expect(words.at(-1)).toMatch(/last good one/);
 });

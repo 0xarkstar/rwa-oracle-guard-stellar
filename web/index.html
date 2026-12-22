@@ -1,18 +1,39 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RWA Oracle Guard</title>
-  </head>
-  <body>
-    <h1>RWA Oracle Guard</h1>
-    <h2>Live testnet</h2>
-    <pre id="live">Reading testnet</pre>
-    <h2>Replays</h2>
-    <pre id="replays"></pre>
-    <h2>Agent activity</h2>
-    <pre id="activity"></pre>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RWA Oracle Guard</title>
+<link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/jbmono-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<a class="skip" href="#replay">Skip to the replay</a>
+<header class="topbar">
+  <a class="brand" href="#top">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5 12.6 12 15 7-2.4 12-7.5 12-15V7L16 2Z"/><path d="M9 17h4l2-5 3 9 2-4h3"/></svg>
+    <span>RWA Oracle Guard</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#replay">Replay</a><a href="#assets">Assets</a><a href="#challenges">Challenges</a><a href="#agents">Agents</a><a href="#protocols">Protocols</a>
+  </nav>
+  <p class="feed" id="feed" role="status"></p>
+</header>
+<main id="top">
+  <div class="thesis">
+    <h1>The chain records whatever price it is fed. <b>The weak points are the oracle input and the keys.</b></h1>
+    <p>Stellar testnet, demo tokens, our own accounts play both sides.</p>
+  </div>
+  <section id="replay" class="hero" aria-labelledby="rp-title"></section>
+  <section id="assets" class="block" aria-labelledby="h-assets"></section>
+  <div class="split">
+    <section id="challenges" class="block" aria-labelledby="h-ch"></section>
+    <section id="agents" class="block" aria-labelledby="h-ag"></section>
+  </div>
+  <section id="protocols" class="block" aria-labelledby="h-pr"></section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
 </html>

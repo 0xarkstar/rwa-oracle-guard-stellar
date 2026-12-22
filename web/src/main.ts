@@ -1,48 +1,98 @@
-import { loadLive, type ConsumerSide, type Live, type Missing, type Section } from "./data/live";
-import { explain } from "./data/format";
-import { activity, replays, unusable, type GuardView } from "./data/replay";
+import "./css/base.css";
+import "./css/replay.css";
+import "./css/board.css";
+import { loadLive, recordedChallenges } from "./data/live";
+import { unusable } from "./data/replay";
+import { mountBoard } from "./ui/board";
+import { dayYear, esc } from "./ui/html";
+import { renderChallenges, renderFoot, renderProtocols } from "./ui/lists";
+import { answered, emptyPage, headline, later, refreshSecs } from "./ui/page";
+import { pumpHero } from "./ui/pump";
+import { mountReplay } from "./ui/replay";
+import { renderAgents, renderRun, shownRuns as shown } from "./ui/runs";
 
-const utc = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 19).replace("T", " ") + " UTC";
-const show = (id: string, lines: string[]) => { document.getElementById(id)!.textContent = lines.join("\n"); };
+// URL: ?run=<id in ui/runs.ts> ?step=1..12 ?play=1 ?asset=tUSTRY|CETES|XLM
+const query = new URLSearchParams(location.search);
+const $ = (id: string) => document.getElementById(id)!;
 
-function section<T extends { missing: Missing[] }>(name: string, s: Section<T>, lines: (value: T) => string[]) {
-  if (!s.ok) return [`${name}: could not be read (${s.reason})`, ""];
-  return [name, ...lines(s.value), ...s.value.missing.map(m => `  ${m.what}: ${m.reason}`), ""];
+/* Recorded runs. They come with the page and need no network. */
+const hero = $("replay");
+hero.innerHTML = `<h2 class="rp-title" id="rp-title"></h2><p class="rp-sub"></p><p class="rp-date"></p>
+  <div class="runs" role="group" aria-label="Recorded runs"><span id="runs-l">Recorded runs</span>${
+    shown.map(({ copy }) => `<button data-run="${copy.id}">${copy.name}</button>`).join("")}<select aria-labelledby="runs-l">${
+    shown.map(({ copy }) => `<option value="${copy.id}">${copy.name}</option>`).join("")}</select></div>
+  ${unusable.map(u => `<p class="said">${esc(u.path)} could not be used: ${esc(u.reason)}</p>`).join("")}<div></div>`;
+const stage = hero.lastElementChild as HTMLElement, select = hero.querySelector("select")!;
+let leave: (() => void) | undefined;
+
+function openRun(id: string | null, options: { step?: string | null; autoplay?: boolean } = {}) {
+  const { copy, replay } = shown.find(r => r.copy.id === id) ?? shown[0];
+  leave?.();
+  leave = undefined;
+  hero.querySelector(".rp-title")!.textContent = copy.title;
+  hero.querySelector(".rp-date")!.textContent = `${dayYear(replay.startedAt)}, recorded run`;
+  hero.querySelector(".rp-sub")!.textContent = copy.sub;
+  hero.querySelectorAll<HTMLElement>("[data-run]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.run === copy.id)));
+  select.value = copy.id;
+  if (copy.id === "thin-pump") leave = mountReplay(stage, pumpHero(replay), options);
+  else renderRun(stage, copy, replay);
+}
+hero.addEventListener("click", e => {
+  const button = (e.target as Element).closest<HTMLElement>("[data-run]");
+  if (button) openRun(button.dataset.run!);
+});
+select.onchange = () => openRun(select.value);
+
+/* The guard as testnet answers it, read again every minute while somebody can see the page. */
+const clock = () => Math.floor(Date.now() / 1000);
+const records = recordedChallenges();
+const drawBoard = mountBoard($("assets"));
+let page = emptyPage(clock()), asset = query.get("asset") ?? "tUSTRY", attempted = 0;
+
+function draw() {
+  drawBoard(page, asset);
+  renderChallenges($("challenges"), page, records);
+  renderProtocols($("protocols"), page);
+  const feed = $("feed"), [kind, text] = headline(page);
+  feed.className = `feed ${kind}`;
+  if (feed.textContent !== text) feed.textContent = text;
+}
+async function refresh() {
+  attempted = clock();
+  page = later(page, attempted, true);
+  draw();
+  page = answered(page, await loadLive(), clock());
+  draw();
+}
+function refreshIfDue(redraw: boolean) {
+  if (document.hidden) return;
+  if (clock() - attempted >= refreshSecs && !page.reading) return void refresh();
+  // Values that are overdue stop counting as current even while a slow read is still under way.
+  if (!redraw && !page.reading) return;
+  page = later(page, clock(), page.reading);
+  draw();
 }
 
-function side(name: string, s: ConsumerSide | null) {
-  if (!s) return [];
-  const status = s.status ? JSON.stringify(s.status) : `vault ${s.vault} tUSDC`;
-  return [`    ${name} #${s.id}: ${status}. ${s.rule}${s.question ? `. ${s.question}` : ""}`];
-}
+$("assets").addEventListener("click", e => {
+  const target = e.target as Element;
+  if (target.closest("[data-retry]")) {
+    if (!page.reading) void refresh();
+    return;
+  }
+  const button = target.closest<HTMLElement>("[data-asset]");
+  if (!button) return;
+  asset = button.dataset.asset!;
+  drawBoard(page, asset);
+  const detail = $("detail");
+  if (!button.closest("#detail") && detail.getBoundingClientRect().top > innerHeight - 160) {
+    detail.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+});
 
-function live({ board, challenges, consumers }: Live) {
-  return [
-    ...section("Board", board, b => [`  read ${utc(b.readAt)}`, ...b.assets.flatMap(a => [
-      `  ${a.code}: ${a.state}, ${a.lastRound.text}${a.lastRound.old ? " (keeper not running)" : ""}`,
-      `    price ${a.price}, NAV ${a.nav ?? "none"}, median ${a.median ?? "none"}, sources ${a.fresh}/${a.total}, round ${utc(a.roundTs)}`,
-      `    NAV band ${a.bandBps ? `caution ${a.bandBps.caution} bp, halt ${a.bandBps.halt} bp` : "none"}`,
-      `    snapshot ${a.snapshot ? JSON.stringify(a.snapshot) : "none"}`,
-      ...a.reasons.map(flag => `    ${flag}: ${explain(flag)}`),
-      `    ${a.rounds.length} rounds`,
-      ...a.rounds.map(r => `      ${utc(r.ts)} ${r.state} ${r.price ?? "no price"} ${r.reasons.join(", ")}`),
-    ])]),
-    ...section("Challenges", challenges, c => [`  pool ${c.pool} tUSDC`, ...c.challenges.map(x => `  ${JSON.stringify(x)}`)]),
-    ...section("Consumers", consumers, c => c.consumers.flatMap(x =>
-      [`  ${x.name}`, ...side("guard", x.guard), ...side("naive", x.naive)])),
-  ];
-}
-
-const guard = (g: GuardView | null) => g ? ` [guard ${[g.state, ...g.reasons].join(" ")}]` : "";
-
-show("replays", [...unusable.map(u => `${u.path} could not be used: ${u.reason}`), ...replays.flatMap(r => [
-  `${r.scenario} (${r.path}, ${r.asset}, ${utc(r.startedAt)})`, `  ${r.outcome.summary}`,
-  ...r.outcome.challenges.map(c => `  challenge ${JSON.stringify(c)}`),
-  ...r.steps.map(s => `  ${utc(s.ts)} ${s.ledger ?? "no ledger"} ${s.phase} ${s.lane}: ${s.title}` +
-    `${Object.entries(s.facts).map(([k, v]) => `; ${k}: ${v}`).join("")}${guard(s.guard)}`),
-  "",
-])]);
-show("activity", activity.map(a =>
-  `${a.run} (${utc(a.runStartedAt)}) ${utc(a.ts)} ${a.role} ${a.action} ${a.asset ?? ""} ${a.result}`));
-
-show("live", live(await loadLive()));
+openRun(query.get("run"), { step: query.get("step"), autoplay: query.get("play") === "1" });
+renderAgents($("agents"), shown);
+renderFoot($("foot"));
+void refresh();
+setInterval(() => refreshIfDue(false), 5000);
+document.addEventListener("visibilitychange", () => refreshIfDue(true));
+document.documentElement.dataset.ready = "1";

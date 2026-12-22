@@ -18,9 +18,10 @@ type Snapshot = {
   volume_24h_usd: string; trades_24h: number; unique_traders_24h: number; depth_usd: string;
 };
 export type Run = {
-  scenario: string; status: string; startedAt: string; asset: string;
+  scenario: string; status: string; startedAt: string; finishedAt: string; asset: string;
   contracts: { challenge: string };
   markets?: { guard: string; naive: string } | null;
+  consumers?: { optionSeries: { guard: string; naive: string } } | null;
   transactions: { step: string; hash: string }[];
   watcher: WatcherEvent[];
   challenges: ChallengeSummary[];

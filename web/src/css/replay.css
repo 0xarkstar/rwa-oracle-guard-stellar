@@ -1,0 +1,106 @@
+.hero { position: relative; background: var(--night); color: var(--chalk); padding: 12px var(--pad) 14px; }
+.hero a { color: var(--blue); }
+.rp-title { font-size: clamp(23px, 2.35vw, 34px); font-weight: 800; font-stretch: 108%; line-height: 1.12; letter-spacing: -.015em; }
+.rp-date { position: absolute; top: 24px; right: var(--pad); font-size: 13.5px; font-weight: 600; color: var(--amber); white-space: nowrap; }
+.rp-sub { font-size: 14px; color: var(--chalk-2); margin-top: 3px; }
+.runs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 9px 0 10px; }
+.runs > span { font-size: 13px; color: var(--chalk-3); margin-right: 4px; }
+.runs button { background: none; border: 1.5px solid var(--night-rule); border-radius: 4px; padding: 3px 10px; font-size: 13px; font-weight: 600; color: var(--chalk-2); }
+.runs button:hover { border-color: var(--chalk-3); color: var(--chalk); }
+.runs button[aria-pressed="true"] { background: var(--chalk); border-color: var(--chalk); color: var(--night); }
+.runs select { display: none; }
+
+.rp { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 31vw, 460px); gap: 12px 20px; grid-template-areas: "chart side" "outs side"; }
+.box { border: 1.5px solid var(--night-rule); border-radius: 6px; background: var(--night-2); }
+.chartbox { grid-area: chart; padding: 8px 12px 6px; min-width: 0; }
+.cap { display: flex; gap: 14px; align-items: baseline; min-height: 46px; }
+.cap time { font-size: 19px; font-weight: 700; color: var(--blue); white-space: nowrap; }
+.cap p { font-size: 15px; line-height: 1.3; font-weight: 700; } .cap p span { display: block; font-size: 13px; font-weight: 400; color: var(--chalk-2); }
+.plot { height: clamp(176px, calc(100vh - 540px), 376px); }
+.plot svg { display: block; }
+.plot text { font-family: var(--mono); font-size: 11.5px; fill: var(--chalk-3); }
+.plot .lab { font-family: var(--sans); font-size: 13px; font-weight: 700; }
+
+.outs { grid-area: outs; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.out { padding: 10px 13px 11px; min-width: 0; display: flex; flex-direction: column; transition: background-color .3s, border-color .3s; }
+.out h3 { font-size: 14.5px; font-weight: 800; line-height: 1.25; } .out h3 small { display: block; font-size: 12.5px; font-weight: 400; color: var(--chalk-2); }
+.out .flow { font-size: clamp(26px, 2.7vw, 38px); font-weight: 700; letter-spacing: -.05em; line-height: 1.1; margin-top: 7px; white-space: nowrap; color: var(--chalk-3); }
+.out .flow { word-spacing: -.28em; } .out .flow small { word-spacing: 0; margin-left: 4px; font-family: var(--sans); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.out .says { font-size: 13.5px; line-height: 1.3; font-weight: 600; min-height: 2.6em; margin-top: 2px; }
+.out dl { margin-top: auto; padding-top: 6px; font-size: 12.5px; line-height: 1.5; }
+.out dl div { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--night-rule); padding: 2px 0; }
+.out dt { color: var(--chalk-2); } .out dd { text-align: right; font-weight: 600; }
+.out { position: relative; } .out > .state { position: absolute; top: 9px; right: 11px; font-size: 12px; padding: 1px 7px 1px 6px; }
+.out .num { white-space: nowrap; }
+.out.paid { background: #3a1711; border-color: var(--bad); } .out.paid .flow { color: var(--bad); }
+.out.kept { background: #10291e; border-color: #3fbf8a; } .out.kept .flow { color: var(--good); }
+.out.won { background: #1b2142; border-color: var(--blue); } .out.won .flow { color: var(--blue); }
+.out .flow.plain { color: var(--chalk); }
+.out .proof { color: inherit; }
+.cap .tx { font-size: 12px; }
+.out .todo { color: var(--chalk-3); font-weight: 400; }
+
+.side { grid-area: side; min-width: 0; display: flex; flex-direction: column; }
+.ctl { display: flex; gap: 7px; align-items: center; }
+.ctl button { min-height: 34px; padding: 0 13px; border: 1.5px solid var(--chalk-3); border-radius: 4px; background: none; font-weight: 700; font-size: 14px; }
+.ctl .play { background: var(--chalk); border-color: var(--chalk); color: var(--night); min-width: 78px; }
+.ctl button[aria-disabled="true"] { border-color: var(--night-rule); color: var(--chalk-3); cursor: default; }
+.ctl span { margin-left: auto; font-size: 13px; color: var(--chalk-2); }
+.bar { height: 3px; background: var(--night-rule); margin: 9px 0 3px; } .bar i { display: block; height: 100%; background: var(--blue); transition: width .3s; }
+.steps { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+.steps li { display: flex; align-items: stretch; border-top: 1px solid transparent; }
+.steps li + li { border-top-color: #262a33; }
+.steps .go { flex: 1; min-width: 0; display: grid; grid-template-columns: 66px 1fr; gap: 8px; align-items: center; text-align: left; border: 0; background: none; padding: 4px 6px; font-size: 13.5px; line-height: 1.25; color: var(--chalk-3); min-height: 34px; border-radius: 3px; }
+.steps time { font-size: 12.5px; }
+.steps .done .go { color: var(--chalk-2); } .steps .go:hover { color: var(--chalk); }
+.steps .now .go { background: var(--blue); color: var(--night); font-weight: 700; font-stretch: 92%; }
+.steps .tx { flex: none; align-self: center; font-size: 12px; padding: 6px 2px 6px 9px; }
+.steps .gap { font-size: 12px; color: var(--chalk-3); padding: 1px 6px; }
+.rec { font-size: 12.5px; color: var(--chalk-2); margin-top: 8px; }
+
+/* The five short runs: before, after, what each reader did. */
+.ba { grid-area: chart; display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); align-items: stretch; gap: 8px; }
+.ba.three { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr) 26px minmax(0, 1fr); }
+.ba > i { align-self: center; justify-self: center; width: 18px; height: 18px; border: solid var(--chalk-3); border-width: 3px 3px 0 0; transform: rotate(45deg); margin-left: -10px; }
+.ba .box { padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
+.ba time { font-size: 13px; color: var(--chalk-2); }
+.ba .p { font-size: clamp(24px, 2.4vw, 34px); font-weight: 500; letter-spacing: -.03em; line-height: 1.1; }
+.ba .p small { display: block; margin-top: 2px; font-family: var(--sans); font-size: 13px; letter-spacing: 0; color: var(--chalk-2); }
+.ba p { font-size: 14px; line-height: 1.38; color: var(--chalk-2); }
+.said { font-size: 14.5px; line-height: 1.45; color: var(--chalk-2); max-width: 74ch; }
+.said b { color: var(--chalk); }
+.rp.short .steps { justify-content: flex-start; } .rp.short .steps .go { cursor: default; color: var(--chalk-2); }
+.rp.short .side h3 { font-size: 15px; margin-bottom: 5px; }
+.rp.short { grid-template-areas: "chart side" "outs side" "said side"; } .rp.short .said { grid-area: said; }
+.outs.one { grid-template-columns: minmax(0, 1fr); }
+.outs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 980px) {
+  .rp { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ctl" "chart" "outs" "list"; }
+  .rp.short { grid-template-areas: "chart" "outs" "said" "list"; }
+  .side { display: contents; }
+  .ctl { grid-area: ctl; } .bar { display: none; }
+  .list { grid-area: list; }
+  .plot { height: clamp(176px, 26vh, 270px); }
+}
+@media (min-width: 981px) { .list { flex: 1; display: flex; flex-direction: column; } }
+@media (max-width: 760px) {
+  .hero { padding-top: 8px; }
+  /* The date takes the place of the label beside the run picker. */
+  .rp-date { position: static; float: left; line-height: 32px; margin: 6px 10px 0 0; font-size: 12.5px; }
+  .runs > span { display: none; }
+  .rp-title { font-size: 21px; } .rp-sub { font-size: 12.5px; line-height: 1.35; }
+  .rp { gap: 7px; }
+  .runs { margin: 6px 0; } .runs button { display: none; }
+  .runs select { display: block; flex: 1; min-width: 0; text-overflow: ellipsis; min-height: 32px; background: var(--night-2); border: 1.5px solid var(--night-rule); border-radius: 4px; padding: 0 8px; font-weight: 600; }
+  .chartbox { padding: 6px 9px 2px; } .cap { min-height: 72px; gap: 10px; } .cap time { font-size: 13.5px; } .cap p { font-size: 13.5px; line-height: 1.25; } .cap p span { font-size: 12.5px; }
+  .plot { height: 144px; }
+  .outs, .outs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .outs > :nth-child(3) { grid-column: 1 / -1; }
+  .out { padding: 7px 10px; } .out .flow { margin-top: 4px; } .out .says { min-height: 3.9em; font-size: 13px; } .out .flow { font-size: 27px; }
+  .out > .state { display: none; }
+  .outs > :nth-child(3) .says { min-height: 0; }
+  /* The watcher's amount sits beside its name, so it is on the first screen of a phone. */
+  .outs:not(.one) > :nth-child(3) .flow { position: absolute; top: 6px; right: 10px; margin: 0; }
+  .ba, .ba.three { grid-template-columns: minmax(0, 1fr); } .ba > i { transform: rotate(135deg); margin: -6px 0 2px; width: 13px; height: 13px; }
+  .steps .go { min-height: 40px; }
+}

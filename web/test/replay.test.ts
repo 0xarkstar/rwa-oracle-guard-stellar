@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { chainEvents } from "../src/data/chainEvents";
 import { deployment } from "../src/data/deployment";
-import { activity, replays, unusable } from "../src/data/replay";
+import { replays, unusable } from "../src/data/replay";
 import { runs } from "../src/data/runs";
 import times from "../src/data/tx-times.json";
 
@@ -8,8 +9,8 @@ const find = (scenario: string) => replays.find(r => r.scenario === scenario)!;
 
 it("turns every committed run record into steps in ledger order", () => {
   expect(unusable).toEqual([]);
-  expect(replays.map(r => r.scenario)).toEqual(
-    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch", "blend-pool", "blend-pool"]);
+  expect(replays.map(r => r.path).sort()).toEqual(runs.map(r => r.path).sort());
+  expect(replays.map(r => r.startedAt)).toEqual(replays.map(r => r.startedAt).toSorted((a, b) => a - b));
   // The agent logs a challenge's outcome again in a later run, so records can share a hash.
   const hashes = new Set([...runs.flatMap(({ run }) => run.transactions), ...deployment.blend.setup].map(t => t.hash));
   expect(Object.keys(times).sort()).toEqual([...hashes].sort());
@@ -36,7 +37,15 @@ it("tells the thin-pump story with ledger times", () => {
     challenges: [{ id: "1", kind: "ThinMarket", status: "Accepted", bond: "10", reward: "5" }],
   });
   const step = (hash: string) => steps.find(s => s.tx!.startsWith(hash));
-  expect(step("f2ebe4a1")).toMatchObject({ lane: "attacker", facts: { "Naive feed price": "1.20" } });
+  expect(step("f2ebe4a1")).toMatchObject({ lane: "attacker", facts: { "Naive feed price": "1.00" } });
+  // The reporter moves the feed ten seconds later. Its copy after the run carries no such claim.
+  expect(step("1c421526")).toMatchObject({ ts: 1797721216, facts: { "Naive feed price": "1.20" } });
+  expect(step("1e11eac8")!.facts).toEqual({ Asset: "tUSTRY" });
+  // The guard halts inside the depth report, before the watcher commits. The event carries no price.
+  expect(step("cd86a4c2")).toMatchObject({ ts: 1797721226, guard: {
+    state: "Halt", reasons: ["DISPERSION", "NAV_DEVIATION", "FALLBACK_PRICE"], price: null, median: null,
+  } });
+  expect(step("d51888da")).toMatchObject({ title: "Guarded market defers", facts: { Reasons: "MissingPrice" } });
   expect(step("166e6010")).toMatchObject({
     lane: "naive", title: "Naive market settles", ts: 1797721271, facts: { Result: "Settled Yes", Price: "1.20" },
   });
@@ -44,6 +53,27 @@ it("tells the thin-pump story with ledger times", () => {
   expect(step("b8c801ec")).toMatchObject({ lane: "watcher", facts: { Claim: "ThinMarket" }, guard: { state: "Halt" } });
   // Close time 2026-12-19T23:06:21Z, as in the finalize event captured from RPC.
   expect(step("4e25cde5")).toMatchObject({ ledger: 6339585, ts: 1797721581, facts: { "Reward (tUSDC)": "5" } });
+});
+
+it("tells a guarded settlement as deferred only where the record or an event says so", async () => {
+  vi.resetModules();
+  vi.doMock("../src/data/chainEvents", () => ({ chainEvents: chainEvents.filter(e => e.event !== "deferred") }));
+  const { replays } = await import("../src/data/replay");
+  vi.doUnmock("../src/data/chainEvents");
+  const steps = replays.find(r => r.scenario === "thin-pump")!.steps;
+  const own = steps.filter(s => s.name === "agent settle" && s.lane === "guard");
+  expect(own.map(s => [s.title, s.facts])).toEqual(Array(2).fill(["Guarded market is asked to settle", {}]));
+  expect(steps.find(s => s.name === "predictionMarket.settle guard")!.title).toBe("Guarded market defers");
+});
+
+it("gives a halt report without a price none", async () => {
+  const { runs } = await vi.importActual<typeof import("../src/data/runs")>("../src/data/runs");
+  vi.resetModules();
+  vi.doMock("../src/data/runs", () => ({ runs: runs.filter(r => r.run.scenario === "issuer-freeze").map(({ path, run }) =>
+    ({ path, run: { ...run, guard: { ...run.guard, after: { ...run.guard.after!, price: "0" } } } })) }));
+  const { replays } = await import("../src/data/replay");
+  vi.doUnmock("../src/data/runs");
+  expect(replays[0].steps.find(s => s.name === "issuer-freeze refresh")!.guard).toMatchObject({ state: "Halt", price: null });
 });
 
 it("shows the guard's report where the run recorded it", () => {
@@ -75,11 +105,4 @@ it("replays the live mismatch that the contract accepted in the reveal", () => {
     challenges: [{ id: "3", kind: "LiveStateMismatch", status: "Accepted", bond: "10", reward: "5" }],
   });
   expect(outcome.summary).toContain("accepted the claim in the reveal transaction");
-});
-
-it("labels agent activity with its run and time", () => {
-  expect(activity).toHaveLength(runs.reduce((n, { run }) => n + run.watcher.length, 0));
-  expect(activity.find(a => a.action === "outcome")).toMatchObject({
-    run: "thin-pump", runStartedAt: 1797720492, ts: 1797721582, result: "Accepted", asset: "tUSTRY", challenge: "1",
-  });
 });

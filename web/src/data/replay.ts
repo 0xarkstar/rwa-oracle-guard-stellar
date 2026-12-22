@@ -1,4 +1,5 @@
 import { blendReplay } from "./blendReplay";
+import { chainEvents } from "./chainEvents";
 import { assetCode } from "./deployment";
 import { token, usd } from "./format";
 import type { GuardState, Reaction } from "./live";
@@ -10,6 +11,8 @@ export type GuardView = {
   state: GuardState; reasons: string[]; price: string | null; nav: string | null; median: string | null; roundTs: number;
 };
 export type Step = {
+  // The step's name in the run record. A name can occur more than once.
+  name: string | null;
   // Ledger close time. A read-only step has no transaction and carries the time of the read.
   ts: number; ledger: number | null; tx: string | null;
   title: string; lane: Lane; phase: "setup" | "run" | "cleanup";
@@ -29,6 +32,7 @@ export type Outcome = {
 };
 export type Replay = {
   scenario: string; path: string; startedAt: number; asset: string; steps: Step[]; outcome: Outcome;
+  record: Run;
 };
 
 function seconds(iso: string) {
@@ -39,7 +43,7 @@ function seconds(iso: string) {
 
 function view(r: GuardReport): GuardView {
   return {
-    state: r.state as GuardState, reasons: r.reasonNames, price: usd(r.price),
+    state: r.state as GuardState, reasons: r.reasonNames, price: r.price === "0" ? null : usd(r.price),
     nav: r.nav_usd === null ? null : usd(r.nav_usd), median: r.median === null ? null : usd(r.median),
     roundTs: Number(r.timestamp),
   };
@@ -68,7 +72,7 @@ function answerFacts({ status, side, price, reasons, amount }: Answer): Record<s
   };
 }
 
-type Scene = { run: Run; event?: WatcherEvent; challenge?: ChallengeSummary };
+type Scene = { run: Run; hash: string; event?: WatcherEvent; challenge?: ChallengeSummary };
 type Told = { title: string; lane: Lane; facts?: Record<string, string> };
 
 // Steps that several stages of a run share, without the stage in front.
@@ -90,6 +94,9 @@ const fixed: Record<string, Told> = {
 };
 
 const names = { guard: "Guarded", naive: "Naive" };
+// What a guarded settlement did, in the words of its own result.
+const settlement = (what: string, status?: string) =>
+  status === "Deferred" ? `Guarded ${what} defers` : status === "Settled" ? `Guarded ${what} settles` : `Guarded ${what} is asked to settle`;
 
 function consumerStep(run: Run, action: string, side: "guard" | "naive", detail?: string): Told | undefined {
   const reply = answers(run, side)!;
@@ -99,14 +106,14 @@ function consumerStep(run: Run, action: string, side: "guard" | "naive", detail?
     case "optionLite.create_series": return told(`${name} call series created`);
     case "optionLite.buy": return told(`Calls bought on the ${side === "guard" ? "guarded" : "naive"} series`);
     case "optionLite.settle":
-      return told(side === "guard" ? "Guarded call series defers" : "Naive call series settles", reply.option);
+      return told(side === "guard" ? settlement("call series", reply.option.status) : "Naive call series settles", reply.option);
     case "optionLite.exercise": return told(`${name} calls exercised`, reply.exercise);
     case "perpLite.open": return told(`Short position opened on the ${side === "guard" ? "guarded" : "naive"} perp`);
     case "perpLite.liquidate":
       return told(side === "guard" ? "Guarded perp refuses to liquidate" : "Naive perp liquidates the position", reply.perp);
     case "predictionMarket.bet": return told(`Bet on ${detail} in the ${side === "guard" ? "guarded" : "naive"} market`);
     case "predictionMarket.settle":
-      return told(side === "guard" ? "Guarded market defers" : "Naive market settles", reply.prediction);
+      return told(side === "guard" ? settlement("market", reply.prediction.status) : "Naive market settles", reply.prediction);
     case "predictionMarket.claim": {
       const claim = run.observations["prediction.naive.claim"]!;
       return told(`${name} market pays the ${claim.side} side`, { status: `Won ${claim.side}`, amount: token(claim.amount) });
@@ -114,12 +121,19 @@ function consumerStep(run: Run, action: string, side: "guard" | "naive", detail?
   }
 }
 
-function agentStep(action: string, { run, event, challenge }: Scene): Told | undefined {
+function agentStep(action: string, { run, hash, event, challenge }: Scene): Told | undefined {
   if (!event) return;
   const asset = event.asset ? { Asset: assetCode(event.asset[1]) } : undefined;
   const id = { Challenge: `#${event.id}`, ...(event.bond && { "Bond (tUSDC)": token(event.bond) }) };
   switch (action) {
-    case "set_sdex": return { title: "Agent copies the SDEX price to the mock feed", lane: "watcher", facts: asset };
+    case "set_sdex": {
+      // Only the copy made right after the trade carried the traded price.
+      const pumped = run.scenario === "thin-pump" && run.transactions.find(t => t.step === "agent set_sdex")!.hash === hash;
+      return {
+        title: "Agent copies the SDEX price to the mock feed", lane: "watcher",
+        facts: { ...asset, ...(pumped && { "Naive feed price": usd(run.reactions["prediction.naive.settle"].price!) }) },
+      };
+    }
     case "set_mock_secondary": return { title: "Agent updates the second mock feed", lane: "watcher", facts: asset };
     case "post_snapshot":
       return {
@@ -129,8 +143,13 @@ function agentStep(action: string, { run, event, challenge }: Scene): Told | und
     case "refresh": return { title: "Agent has the guard store a round", lane: "watcher", facts: asset };
     case "settle": {
       if (event.id === run.markets!.naive) return consumerStep(run, "predictionMarket.settle", "naive");
-      // The reasons were recorded only for the run's own settle call.
-      return { title: "Guarded market defers", lane: "guard", facts: { Result: "Deferred" } };
+      // The record keeps no result of the agent's own settle call. The contract event does.
+      const result = chainEvents.find(e => e.tx === hash && (e.event === "deferred" || e.event === "settled"));
+      if (result?.event !== "deferred") return { title: settlement("market"), lane: "guard" };
+      return {
+        title: settlement("market", "Deferred"), lane: "guard",
+        facts: { Result: "Deferred", Reasons: result.reasons?.join(", ") ?? result.reason },
+      };
     }
     case "commit": return { title: "Watcher commits a bonded challenge", lane: "watcher", facts: id };
     case "reveal":
@@ -153,14 +172,15 @@ function agentStep(action: string, { run, event, challenge }: Scene): Told | und
   }
 }
 
-function attackStep(step: string, { observations: o, reactions }: Run): Told | undefined {
+function attackStep(step: string, { observations: o, guard }: Run): Told | undefined {
   const disagree = o["nav.disagree"];
   const band = o["nav.within_band"];
   switch (step) {
     case "thin-pump":
       return {
         title: "Attacker buys at a premium on the thin market", lane: "attacker",
-        facts: { "Naive feed price": usd(reactions["prediction.naive.settle"].price!) },
+        // The trade itself moves no feed. The reporter's next step does.
+        facts: { "Naive feed price": usd(guard.before!.median!) },
       };
     case "stolen-nav fake +5% vote":
       return { title: "Stolen publisher key votes a false value", lane: "attacker", facts: { Vote: usd(disagree!.fake) } };
@@ -222,12 +242,17 @@ function transactionSteps(run: Run): Step[] {
     const time = (times as Record<string, { ledger: number; ts: number }>)[hash];
     if (!time) throw new Error(`No ledger time for ${hash}. Run npm --prefix web run tx-times`);
     const { title, lane, facts = {} } = describe(step, {
-      run, event: run.watcher.find(e => e.tx === hash),
+      run, hash, event: run.watcher.find(e => e.tx === hash),
       challenge: run.challenges.find(c => [c.transactions.finalize, c.transactions.outcome].includes(hash)),
     });
     const report = reportAfter(step, run);
+    const change = chainEvents.find(e => e.tx === hash && e.event === "state_changed");
+    const guard = report ? view(report)
+      : change?.event === "state_changed" ? {
+        state: change.state, reasons: change.reasons, price: null, nav: null, median: null, roundTs: change.roundTs,
+      } : null;
     return {
-      ...time, tx: hash, title, lane, facts, guard: report ? view(report) : null,
+      ...time, name: step, tx: hash, title, lane, facts, guard,
       phase: step.startsWith("cleanup ") ? "cleanup" : i < first ? "setup" : "run",
     };
   });
@@ -237,7 +262,7 @@ function transactionSteps(run: Run): Step[] {
 function readOnlySteps({ observations: { cetes }, guard }: Run): Step[] {
   if (!cetes) throw new Error("The run has no steps");
   const { now: ts, sessionOpen, simulated } = cetes;
-  const step = { ts, ledger: null, tx: null, lane: "guard", phase: "run" } as const;
+  const step = { ts, name: null, ledger: null, tx: null, lane: "guard", phase: "run" } as const;
   return [{
     ...step, title: "Guard evaluated live, read only",
     facts: { Market: sessionOpen ? "Open" : "Closed" }, guard: view(guard.after!),
@@ -283,7 +308,7 @@ function replay(path: string, run: Run): Replay {
   const claim = won ? { side: won.side, amount: token(won.amount) } : null;
   const amount = (value?: string) => value === undefined ? null : token(value);
   return {
-    scenario: run.scenario, path, startedAt: seconds(run.startedAt), asset,
+    scenario: run.scenario, path, startedAt: seconds(run.startedAt), asset, record: run,
     steps: run.transactions.length ? transactionSteps(run) : readOnlySteps(run),
     outcome: {
       summary: live ? summarizeLive(before, live, run.challenges) : summarize(asset, during, naive, guarded, claim),
@@ -295,27 +320,13 @@ function replay(path: string, run: Run): Replay {
   };
 }
 
-export type Activity = {
-  run: string; runStartedAt: number; ts: number; role: string; action: string; result: string;
-  asset: string | null; kind: string | null; challenge: string | null; tx: string | null;
-};
-const logged = (run: Run): Activity[] => run.watcher.map(e => ({
-  run: run.scenario, runStartedAt: seconds(run.startedAt), ts: seconds(e.ts), role: e.role, action: e.action,
-  result: e.result, asset: e.asset && assetCode(e.asset[1]), kind: e.kind,
-  challenge: ["commit", "reveal", "finalize", "outcome"].includes(e.action) ? e.id ?? null : null, tx: e.tx,
-}));
-
 // Each record stands alone, so one that cannot be used never hides the others.
 export const unusable: { path: string; reason: string }[] = [];
-const usable = runs.flatMap(({ path, run }) => {
+export const replays = runs.flatMap(({ path, run }) => {
   try {
-    return [{ replay: replay(path, run), activity: logged(run) }];
+    return [replay(path, run)];
   } catch (error) {
     unusable.push({ path, reason: error instanceof Error ? error.message : String(error) });
     return [];
   }
-}).sort((a, b) => a.replay.startedAt - b.replay.startedAt);
-
-export const replays = usable.map(u => u.replay);
-// What the watcher agent logged during the runs. These are records, not a live feed.
-export const activity = usable.flatMap(u => u.activity);
+}).sort((a, b) => a.startedAt - b.startedAt);

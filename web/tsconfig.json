@@ -8,6 +8,7 @@
     "strict": true,
     "types": ["vite/client", "node"],
     "skipLibCheck": true,
+    "allowJs": true,
     "noEmit": true
   },
   "include": ["src", "test", "vite.config.ts"]

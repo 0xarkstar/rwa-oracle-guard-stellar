@@ -76,7 +76,7 @@ function funding(run: BlendRun, side: Side, startedAt: number): Step {
     .filter(s => s.hash in times).map(s => timed(s.hash)).filter(s => s.ts < startedAt).at(-1);
   if (!paid) throw new Error(`No lender deposit for the ${side} pool`);
   return {
-    ...paid, title: `Lender funds the ${names[side]} Blend pool`, lane: side, phase: "setup", guard: null,
+    ...paid, name: null, title: `Lender funds the ${names[side]} Blend pool`, lane: side, phase: "setup", guard: null,
     facts: { "Deposit (CETES)": token(run.positions.before[side].lender.supply[1]) },
   };
 }
@@ -88,7 +88,7 @@ function comparison({ positions: { before } }: BlendRun): Step {
   const { held, reserves } = before.guard;
   const percent = (value: unknown) => decimal(String(value), 5) + "%";
   return {
-    ts: Number(reserves.CETES.data.last_time), ledger: null, tx: null,
+    ts: Number(reserves.CETES.data.last_time), name: null, ledger: null, tx: null,
     title: "Both pools read: same balances and settings, different oracle", lane: "guard", phase: "run", guard: null,
     facts: {
       "CETES in each pool": token(held.CETES), "tUSTRY in each pool": token(held.tUSTRY),
@@ -248,7 +248,7 @@ export function blendReplay(path: string, record: Run): BlendReplay {
     const { title, lane, facts = {}, guard = null } = describe(step, time, run, halted);
     halted ||= guard?.state === "Halt";
     steps.push({
-      ...time, title, lane, facts, guard,
+      ...time, name: step, title, lane, facts, guard,
       phase: step.startsWith("cleanup ") || step.startsWith("attacker withdraws") ? "cleanup" : phase,
     });
   }
@@ -271,7 +271,7 @@ export function blendReplay(path: string, record: Run): BlendReplay {
   };
   const bond = (value?: string) => value === undefined ? null : token(value);
   return {
-    scenario: "blend-pool", path, startedAt, asset: assetCode(run.asset), steps,
+    scenario: "blend-pool", path, startedAt, asset: assetCode(run.asset), steps, record,
     outcome: {
       summary: (makerAssisted
         ? "Our market maker lifted its own asks in the transaction of the attacker's purchase. "

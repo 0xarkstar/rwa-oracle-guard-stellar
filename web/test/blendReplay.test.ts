@@ -5,13 +5,13 @@ import { replays } from "../src/data/replay";
 import { runs, type Run } from "../src/data/runs";
 import times from "../src/data/tx-times.json";
 
-const replay = replays.findLast(isBlendReplay)!;
+const blend = (path: string) => replays.filter(isBlendReplay).find(r => r.path === path)!;
+const replay = blend("runs/blend-pool-1797904887227.json");
 const { path, run } = runs.find(r => r.path === replay.path)!;
-const assisted = replays.find(isBlendReplay)!;
+const assisted = blend("runs/blend-pool-1797901026603.json");
 const step = (hash: string) => replay.steps.find(s => s.tx?.startsWith(hash))!;
 
 it("tells the Blend story in time order", () => {
-  expect(replay.path).toBe("runs/blend-pool-1797904887227.json");
   const times = replay.steps.map(s => s.ts);
   expect(times).toEqual([...times].sort((a, b) => a - b));
   const story = [
@@ -56,7 +56,6 @@ it("gives the key steps their ledger, transaction, lane and facts", () => {
 });
 
 it("says that the maker helped in the earlier run and not in this one", () => {
-  expect(assisted.path).toBe("runs/blend-pool-1797901026603.json");
   expect(assisted.outcome.summary).toMatch(/^Our market maker lifted its own asks in the transaction of the attacker's purchase\./);
   expect(assisted.steps.find(s => s.tx?.startsWith("ebff119f"))!.title)
     .toBe("Our maker lifts its asks and the attacker buys at a premium, in one transaction");
