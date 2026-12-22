@@ -1,17 +1,17 @@
-// Look up the ledger and close time on Horizon of every transaction in runs/ and of the Blend pool setup.
+// Look up the ledger and close time on Horizon of every transaction in runs/ and of the Blend pool setups.
 // RPC keeps about a week of ledgers, so the page cannot read these itself.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../../", import.meta.url);
 const out = new URL("web/src/data/tx-times.json", root);
 const json = url => JSON.parse(readFileSync(url, "utf8"));
-const { horizonUrl, blend } = json(new URL("deployments/testnet.json", root));
+const { horizonUrl, blend, blendNav } = json(new URL("deployments/testnet.json", root));
 const known = existsSync(out) ? json(out) : {};
 
 const runs = new URL("runs/", root);
 const hashes = new Set(readdirSync(runs).filter(name => name.endsWith(".json")).sort()
   .flatMap(name => json(new URL(name, runs)).transactions.map(({ hash }) => hash)));
-for (const { hash } of blend?.setup ?? []) hashes.add(hash);
+for (const { hash } of [...blend?.setup ?? [], ...blendNav?.setup ?? []]) hashes.add(hash);
 
 const times = {};
 for (const hash of hashes) {

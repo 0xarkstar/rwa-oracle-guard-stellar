@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { chainEvents } from "../src/data/chainEvents";
 import { deployment } from "../src/data/deployment";
 import { replays, unusable } from "../src/data/replay";
-import { runs } from "../src/data/runs";
+import { laterRuns, runs, withoutScreen, type Run } from "../src/data/runs";
 import times from "../src/data/tx-times.json";
 
 const find = (scenario: string) => replays.find(r => r.scenario === scenario)!;
@@ -12,10 +12,12 @@ it("turns every committed run record into steps in ledger order", () => {
   expect(replays.map(r => r.path).sort()).toEqual(runs.map(r => r.path).sort());
   expect(replays.map(r => r.startedAt)).toEqual(replays.map(r => r.startedAt).toSorted((a, b) => a - b));
   // The agent logs a challenge's outcome again in a later run, so records can share a hash.
-  const hashes = new Set([...runs.flatMap(({ run }) => run.transactions), ...deployment.blend.setup].map(t => t.hash));
+  const hashes = new Set([
+    ...[...runs, ...laterRuns].flatMap(({ run }) => run.transactions), ...deployment.blend.setup, ...deployment.blendNav.setup,
+  ].map(t => t.hash));
   expect(Object.keys(times).filter(hash => !hashes.has(hash))).toEqual([]);
   // A setup hash is saved before its transaction is sent, so it may never have reached the network.
-  expect(runs.flatMap(({ run }) => run.transactions).filter(t => !(t.hash in times))).toEqual([]);
+  expect([...runs, ...laterRuns].flatMap(({ run }) => run.transactions).filter(t => !(t.hash in times))).toEqual([]);
   for (const { steps } of replays.slice(0, 5)) {
     const ledgers = steps.map(s => s.ledger!);
     expect(ledgers).toEqual([...ledgers].sort((a, b) => a - b));
@@ -107,4 +109,24 @@ it("replays the live mismatch that the contract accepted in the reveal", () => {
     challenges: [{ id: "3", kind: "LiveStateMismatch", status: "Accepted", bond: "10", reward: "5" }],
   });
   expect(outcome.summary).toContain("accepted the claim in the reveal transaction");
+});
+
+it("leaves out a record that has no screen yet without calling it broken", () => {
+  expect(withoutScreen({ scenario: "blend-nav" } as Run)).toBe(true);
+  expect(runs.some(({ run }) => withoutScreen(run))).toBe(false);
+  expect(laterRuns.map(r => [r.path, r.run.status])).toEqual([["runs/blend-nav-1797946403995.json", "complete"]]);
+  // A broken file still reaches the list of unusable records.
+  expect(withoutScreen(null as unknown as Run)).toBe(false);
+});
+
+it("keeps the guard's state changes of the run with three pools", () => {
+  const { transactions } = laterRuns[0].run;
+  const step = (tx: string) => transactions.find(t => t.hash === tx)?.step;
+  const events = chainEvents.filter(e => step(e.tx));
+  expect(events.map(e => [step(e.tx), e.event === "state_changed" ? [e.state, ...e.reasons] : e.event])).toEqual([
+    ["setup NAV navPublisher", ["Caution", "SNAPSHOT_STALE"]], ["setup post_snapshot withNav", ["Normal"]],
+    ["reporter post_snapshot withNav", ["Halt", "NAV_DEVIATION", "FALLBACK_PRICE"]],
+    ["cleanup sdexFeed set_sep", "set_sep"], ["cleanup NAV navPublisher", ["Normal"]],
+  ]);
+  for (const { tx, ledger, ts } of events) expect((times as Record<string, unknown>)[tx]).toEqual({ ledger, ts });
 });

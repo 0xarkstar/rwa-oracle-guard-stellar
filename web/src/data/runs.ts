@@ -41,5 +41,8 @@ export type Run = {
 
 const files = import.meta.glob<Run>("../../../runs/*.json", { eager: true, import: "default" });
 
-export const runs = Object.entries(files)
-  .map(([file, run]) => ({ path: file.replace("../../../", ""), run }));
+const records = Object.entries(files).map(([file, run]) => ({ path: file.replace("../../../", ""), run }));
+// Records the page has no screen for yet. They are left out, not reported as broken.
+export const withoutScreen = (run: Run) => run?.scenario === "blend-nav";
+export const runs = records.filter(({ run }) => !withoutScreen(run));
+export const laterRuns = records.filter(({ run }) => withoutScreen(run));

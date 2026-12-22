@@ -26,10 +26,10 @@ type PoolState = Awaited<ReturnType<typeof poolState>>;
 export type BlendRun = Run & {
   scenario: "blend-pool"; pools: Record<Side, string>; accounts: Record<string, string>; settings: object;
   positions: { before?: Record<Side, PoolState>; after?: Record<Side, PoolState> };
-  result?: ReturnType<typeof outcome> & { capital: ReturnType<typeof capital> };
+  result?: ReturnType<typeof outcome<Side>> & { capital: ReturnType<typeof capital> };
 };
 
-async function poolState(source: string, pool: string, ids: { collateral: string; borrowable: string },
+export async function poolState(source: string, pool: string, ids: { collateral: string; borrowable: string },
   accounts: { attacker: string; lender: string }) {
   const [collateral, loan, attacker, lender, collateralHeld, loanHeld] = await Promise.all([
     readReserve(source, pool, ids.collateral), readReserve(source, pool, ids.borrowable),
@@ -257,7 +257,7 @@ export async function attack() {
     if (!prices.tUSTRY || !prices.CETES) throw new Error("The restored guard returned no price");
     const { start: first, swept, bought } = wallets;
     run.result = {
-      ...outcome({
+      ...outcome<Side>({
         prices: { tUSTRY: prices.tUSTRY.price, CETES: prices.CETES.price }, states: run.positions.after,
         walletBefore: total(first), walletAfter: total(await readWallets("end")),
       }),
@@ -272,7 +272,7 @@ export async function attack() {
   }
 }
 
-function simulated(result: { ok: true; value: unknown } | { ok: false; error: string; name: string }) {
+export function simulated(result: { ok: true; value: unknown } | { ok: false; error: string; name: string }) {
   return result.ok ? { simulation: true, status: "Accepted" }
     : { simulation: true, status: "Refused", error: result.error, name: result.name };
 }

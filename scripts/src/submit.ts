@@ -37,9 +37,10 @@ export function confirmedResult(result: rpc.Api.GetTransactionResponse, failed?:
   return result.returnValue;
 }
 
-export async function submit(server: rpc.Server, tx: Transaction, step: string, failed?: () => void) {
+// Up to five attempts with the same signed transaction while the network is busy.
+export async function sendAccepted(server: rpc.Server, tx: Transaction, step: string, failed?: () => void) {
   const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     const { status, hash, errorResult } = await server.sendTransaction(tx);
     if (status === "TRY_AGAIN_LATER") {
       if (attempt === maxAttempts) {
@@ -54,6 +55,11 @@ export async function submit(server: rpc.Server, tx: Transaction, step: string, 
       throw failure(`RPC submission ${status} (${hash})`, errorResult);
     }
     console.log(step, "transaction", hash);
-    return confirmedResult(await server.pollTransaction(hash, { attempts: 60 }), failed);
+    return hash;
   }
+}
+
+export async function submit(server: rpc.Server, tx: Transaction, step: string, failed?: () => void) {
+  const hash = await sendAccepted(server, tx, step, failed);
+  return confirmedResult(await server.pollTransaction(hash, { attempts: 60 }), failed);
 }

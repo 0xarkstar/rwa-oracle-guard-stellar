@@ -13,5 +13,10 @@
  {"tx":"41f70918f9a617d4de79cfc2858dd0a16c90b703cc2eca068879b3b139eb8de3","ledger":6375583,"ts":1797901572,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797901500},
  {"tx":"16b6035abe7b48eb1260aeef262bbf558f7b6bb601cd24b453e5b14dd59da5ff","ledger":6376326,"ts":1797905287,"contract":"guard","event":"state_changed","state":"Halt","reasons":["DISPERSION","NAV_DEVIATION","FALLBACK_PRICE"],"roundTs":1797905100},
  {"tx":"d66dc5a59b25cbb53b779bc796436030fd0343931902c4249df6dc0ec6c836ca","ledger":6376398,"ts":1797905647,"contract":"sdexFeed","event":"set_sep","price":"100000000000000"},
- {"tx":"7fa60a60f9bc34d7e949f2e5099251b637690bf69be8332a1398a6910a87d3cc","ledger":6376400,"ts":1797905657,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797905400}
+ {"tx":"7fa60a60f9bc34d7e949f2e5099251b637690bf69be8332a1398a6910a87d3cc","ledger":6376400,"ts":1797905657,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797905400},
+ {"tx":"da874103f17ec50bfeb01d6e0fe2c9c0340fb985c4851421b6c111574689f15f","ledger":6384554,"ts":1797946427,"contract":"guard","event":"state_changed","state":"Caution","reasons":["SNAPSHOT_STALE"],"roundTs":1797946200},
+ {"tx":"ea863b310ef6fb4fb824e1c991a424d7d98b988a5e03a18933f288664e32d3a3","ledger":6384559,"ts":1797946452,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797946200},
+ {"tx":"791a50eb50a39d53adfc3f50989b8cb030dd99e682ec95fcd333f6bbdf43ce2c","ledger":6384634,"ts":1797946827,"contract":"guard","event":"state_changed","state":"Halt","reasons":["NAV_DEVIATION","FALLBACK_PRICE"],"roundTs":1797946800},
+ {"tx":"08dfdbf594609e39bb889fdcc9902da7bf50f72285fce5f0856e58bb0da51765","ledger":6384641,"ts":1797946862,"contract":"sdexFeed","event":"set_sep","price":"100000000000000"},
+ {"tx":"f64c7ce149afceecee515c242507fa164900d35e7c9c9eacd3a5929aa6df4de0","ledger":6384643,"ts":1797946872,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797946800}
 ]

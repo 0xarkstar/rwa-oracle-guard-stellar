@@ -3,16 +3,18 @@ import { decimal, token } from "../deploy/plan.js";
 import type { Side } from "./chain.js";
 
 export type Wallet = { tUSTRY: bigint; tUSDC: bigint; CETES: bigint };
-type Pool = {
+export type Pool = {
   attacker: Positions; lender: Positions; reserves: { tUSTRY: Reserve; CETES: Reserve };
   held: { tUSTRY: bigint; CETES: bigint };
 };
 
 const signed = (value: bigint, unit: bigint) => (value < 0n ? "-" : "") + decimal(value < 0n ? -value : value, unit);
 
+type Prices = { tUSTRY: bigint; CETES: bigint };
+
 // Everything valued at the prices the restored guard reports. tUSDC counts as USD 1.
-export function outcome({ prices, states, walletBefore, walletAfter }: {
-  prices: { tUSTRY: bigint; CETES: bigint }; states: Record<Side, Pool>; walletBefore: Wallet; walletAfter: Wallet;
+export function outcome<S extends string = Side>({ prices, states, walletBefore, walletAfter }: {
+  prices: Prices; states: Record<S, Pool>; walletBefore: Wallet; walletAfter: Wallet;
 }) {
   const pool = ({ attacker, lender, reserves, held }: Pool) => {
     const data = positionData(attacker, [
@@ -39,7 +41,7 @@ export function outcome({ prices, states, walletBefore, walletAfter }: {
       tUSTRY: signed(change.tUSTRY, token), tUSDC: signed(change.tUSDC, token), CETES: signed(change.CETES, token),
       netUsd: signed(net, 10n ** 14n),
     },
-    naive: pool(states.naive), guard: pool(states.guard),
+    ...Object.fromEntries(Object.entries<Pool>(states).map(([name, state]) => [name, pool(state)])) as Record<S, ReturnType<typeof pool>>,
     note: "lenderLoss is the attacker's debt above the honest value of the collateral, before any backstop auction. " +
       "The attacker's change includes the pump purchase but not XLM fees.",
   };

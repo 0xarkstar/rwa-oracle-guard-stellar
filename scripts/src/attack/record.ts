@@ -13,7 +13,7 @@ export type ChallengeSummary = {
   transactions: { commit?: string; reveal?: string; finalize?: string; outcome?: string };
 };
 export type Run = {
-  scenario: Scenario | "blend-pool"; network: "testnet"; startedAt: string; finishedAt?: string;
+  scenario: Scenario | "blend-pool" | "blend-nav"; network: "testnet"; startedAt: string; finishedAt?: string;
   asset: string; contracts: object; markets?: object; consumers?: object;
   transactions: Transaction[]; watcher: WatcherEvent[]; challenges?: ChallengeSummary[];
   guard: { before?: Guard; after?: Guard; restored?: Guard; [stage: string]: Guard | undefined };

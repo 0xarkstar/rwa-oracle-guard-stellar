@@ -110,7 +110,7 @@ async function tryCall<T = unknown>(ctx: Ctx, label: string, role: KeyRole, id: 
   }
 }
 
-async function horizonSnapshot(ctx: Ctx) {
+export async function horizonSnapshot(ctx: Ctx) {
   const c = ctx.c;
   await c.waitHorizon(await c.now());
   const horizonTs = await c.horizonNow();
@@ -121,7 +121,7 @@ async function horizonSnapshot(ctx: Ctx) {
   return { ...snapshot, ts: BigInt(Math.min(Number(snapshot.ts), ledgerTs)) };
 }
 
-async function postSnapshot(ctx: Ctx, label: string, snapshot: Awaited<ReturnType<typeof horizonSnapshot>>) {
+export async function postSnapshot(ctx: Ctx, label: string, snapshot: Awaited<ReturnType<typeof horizonSnapshot>>) {
   const c = ctx.c;
   await c.call(label, "attester", c.ids.guard, "post_snapshot",
     c.asset, address(c.pub.attester), snapshotArg(snapshot));
