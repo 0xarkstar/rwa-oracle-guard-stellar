@@ -2,6 +2,8 @@
 
 A price guard for tokenised real-world assets on Stellar, such as treasury bills. Lending pools and other protocols read their price from it.
 
+**[Open the live page](https://0xarkstar.github.io/rwa-oracle-guard-stellar/)** or **[watch the film](https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4)** (2:30, silent).
+
 Several price feeds can agree and still be wrong, if they repeat the same thin market. This guard therefore also compares the market price with the value that the token's issuer publishes, the net asset value (NAV). If the two are too far apart, it returns no price and a lending pool cannot lend on it.
 
 A false price has done damage on Stellar before. In February 2026 [one trade of 0.05 USTRY for 5.35 USDC](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) priced that treasury token at about $107. Within 15 minutes one account borrowed [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) and [61.2 million XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) from a lending pool that accepted USTRY as collateral. [BlockSec describes the incident](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain).
@@ -38,13 +40,15 @@ On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/eviden
 
 ## Try it
 
-You need Node.js 22.12 or newer, but no key and no wallet.
+The page is [live here](https://0xarkstar.github.io/rwa-oracle-guard-stellar/). To run it on your own machine you need Node.js 22.12 or newer, but no key and no wallet.
 
 ```sh
+git clone https://github.com/0xarkstar/rwa-oracle-guard-stellar
+cd rwa-oracle-guard-stellar
 npm run demo
 ```
 
-This builds the page and prints a local address to open. The page starts with the three pools above. A chart below them follows the run step by step, up to the price back at $1.00.
+The last command builds the page and prints a local address to open. The page starts with the three pools above. A chart below them follows the run step by step, up to the price back at $1.00.
 
 Under "Try the attack" you pick a false price and press one button. Your browser sends it to testnet in one real transaction, from a new account with free test money, and links to that transaction. The page then shows what three oracles answer:
 
@@ -59,8 +63,6 @@ Under "Try the attack" you pick a false price and press one button. Your browser
 npm --prefix scripts ci
 npm --prefix scripts run playground -- attack 10
 ```
-
-<!-- Live page and demo video links go here. -->
 
 To read the deployed guard's state and run the tests:
 
@@ -124,6 +126,7 @@ Options and prediction markets stop waiting at a deadline and refund. The three 
 - **The issuer's value helps only next to a market price.** If a pool reads only a published value of the asset, comparing finds nothing without a market price. Three of the seven mainnet pools [do so](docs/evidence.md#mainnet-price-sources).
 - **The three-pool result holds inside the token's market hours**, weekdays 13:30 to 20:00 UTC. Outside them the guard without the issuer's value stops this price too, because it checks for price moves while the market is closed.
 - **Everything in the demo is ours.** tUSTRY and the demo dollar tUSDC have no backing. The tUSTRY feeds and the issuer values are mocks, and our accounts are issuer, market maker, attacker, lender and challenger. [Full list](docs/evidence.md#what-is-mocked).
+- **The live prices depend on one scheduled job.** Our [keeper](agent/README.md#scheduled-keeper) on GitHub Actions refreshes the deployed guard about every five minutes. GitHub can delay it, and it stops if GitHub Actions stops. The guard then keeps its last round, and the page says that nobody is refreshing it. The replays and "Try the attack" work without the keeper.
 - **The thin-market check did not fire in the attack.** For tUSTRY the guard asks for only $1 of volume and 2 trades in 24 hours. This is a demo setting: the two trades of about $1 each that our agent makes to keep the demo market alive are enough to pass. The attacker's own trades count too, and [their $10.14](docs/evidence.md#three-pools) passed the limit alone. The $1,000 limit of our [watcher](agent/README.md#settings) answers another question. It looks only at the last five minutes, after a price move of more than 2.5%, and decides whether to file a challenge. A real token needs higher limits in the guard.
 - **A challenge did not stop the lending attack.** In our [earlier run with two pools](docs/evidence.md#blend-pools) it was filed 25 seconds after the guard had halted and changed nothing. What a challenge can do is shown in [its own run](docs/evidence.md#contract-judged-challenge).
 - One key still suffices in two roles: CETES has a single NAV publisher, and a single account reports the trading volume of tUSTRY.
@@ -151,7 +154,7 @@ if report.state == State::Halt || (!closing && report.state == State::Caution) {
 report.price
 ```
 
-`lastprice` returns the last stored round. Somebody has to call `refresh` to keep it current, so check its timestamp. The [interface](contracts/README.md#interface) describes every call.
+`lastprice` returns the last stored round. Somebody has to call `refresh` to keep it current, in this demo our [keeper](agent/README.md#scheduled-keeper), so check its timestamp. The [interface](contracts/README.md#interface) describes every call.
 
 ## Repository
 

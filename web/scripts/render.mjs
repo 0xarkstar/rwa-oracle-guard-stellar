@@ -335,6 +335,8 @@ async function fonts() {
     return all.map(f => `${f.family} ${f.weight} ${f.status}`);
   });
   check(faces.length === 4 && faces.every(f => f.endsWith(" loaded")), "fonts loaded", faces.join(", "));
+  const ways = await page.locator('footer a[href*="0xarkstar"]').evaluateAll(all => all.map(a => a.href));
+  check(ways.join() === "https://github.com/0xarkstar/rwa-oracle-guard-stellar,https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4", "the footer links the source code and the film");
   const licences = await page.evaluate(async files => (await Promise.all(files.map(f => fetch(f)))).every(r => r.ok), ["fonts/Archivo-OFL.txt", "fonts/JetBrainsMono-OFL.txt"]);
   check(licences, "font licences ship with the page");
   const notices = await page.evaluate(async () => {

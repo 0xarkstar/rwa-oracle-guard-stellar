@@ -21,6 +21,15 @@ jobs:
         with:
           node-version: 22
       - run: npm --prefix web ci && npm --prefix web run build
+      # The film is an asset of the release "film", not a file in git. Without it the page is published all the same.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release download film --pattern demo.mp4 --dir web/dist; then
+            rm -f web/dist/demo.mp4
+            echo "::warning::No film was downloaded from the release \"film\". The page is published without demo.mp4."
+          fi
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: web/dist

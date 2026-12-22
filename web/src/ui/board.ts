@@ -85,7 +85,7 @@ function note({ now, reading, board }: Page) {
   if (!current) return `<div class="note"><p><b>Reading testnet again.</b> These values were read at ${dayHm(readAt!)} UTC.</p></div>`;
   const parts: string[] = [];
   if (value.assets.length && value.assets.every(a => isOld(a.roundTs, now))) {
-    parts.push("<b>Nobody is refreshing the guard right now.</b> The prices below are from its last round. Do not treat them as current.");
+    parts.push("<b>Nobody is refreshing the guard right now.</b> Our keeper on GitHub Actions does this and has paused or stopped. The prices below are from its last round. Do not treat them as current.");
   }
   const lost = value.missing.filter(m => !m.what.startsWith("Live check"));
   if (lost.length) parts.push(`<b>Not shown: ${esc(lost.map(m => m.what).join(", "))}.</b> ${esc(lost[0].reason)}.`);

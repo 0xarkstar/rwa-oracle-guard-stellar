@@ -115,10 +115,13 @@ export function renderProtocols(root: HTMLElement, { consumers: held }: Page) {
       value ? rows.map(([kind, name]) => `<small>${name} ${cell(kind, "naive")}</small>`).join("") : cell("perp_lite", "naive")}</td></tr></tbody></table>`);
 }
 
+const repository = "https://github.com/0xarkstar/rwa-oracle-guard-stellar", film = "https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4";
+
 export function renderFoot(root: HTMLElement) {
   const { contracts: c, consumers } = deployment;
   const list = { Guard: c.guard, Challenge: c.challenge, "Prediction market": c.predictionMarket, Perp: consumers.perpLite, "Call option": consumers.optionLite };
-  root.innerHTML = `<span>Contracts on stellar.expert:</span>${Object.entries(list).map(([name, id]) =>
+  root.innerHTML = `<a href="${repository}" target="_blank" rel="noopener">Source code</a><a href="${film}" target="_blank" rel="noopener">Film, 2:30, silent</a>
+    <span>Contracts on stellar.expert:</span>${Object.entries(list).map(([name, id]) =>
     `<a href="${contractUrl(id)}" target="_blank" rel="noopener">${name}</a>`).join("")}
     <span>Licences:</span><a href="./licenses.md">Bundled packages</a><a href="./fonts/Archivo-OFL.txt">Archivo</a><a href="./fonts/JetBrainsMono-OFL.txt">JetBrains Mono</a>`;
 }
