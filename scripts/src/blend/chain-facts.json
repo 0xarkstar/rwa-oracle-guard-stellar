@@ -1,0 +1,57 @@
+{
+  "record": "runs/blend-nav-1797946403995.json",
+  "xlmUsd": "0.110688",
+  "xlmPriceAt": 1797946800,
+  "transactions": {
+    "dfa0f15ddf03c5a4b53951348b0da1d17a2390704bf799dc994949a403a6a65f": {
+      "fee": "100",
+      "rent": "0",
+      "closedAt": "2026-12-22T13:34:42Z"
+    },
+    "0e650bccff8279b59035b7bfa173545a33b4780e5928ebc099282e34307837b4": {
+      "fee": "1079178728",
+      "rent": "1079164402",
+      "closedAt": "2026-12-22T13:34:47Z"
+    },
+    "54dba9ed630e354cde3fddb87a4084d87648a5a1eba43044b30a6e6e9eec6b9f": {
+      "fee": "1079178728",
+      "rent": "1079164402",
+      "closedAt": "2026-12-22T13:34:52Z"
+    },
+    "3cef60f37114d43be4304e84f030b1176f9476f406af770fa97d5c70e310b9e8": {
+      "fee": "1079178728",
+      "rent": "1079164402",
+      "closedAt": "2026-12-22T13:34:57Z"
+    },
+    "ad2dd28bf716570e0334fe6c66b92bb7873acdada765c79183d04f8862d74ef8": {
+      "fee": "100",
+      "rent": "0",
+      "closedAt": "2026-12-22T13:39:57Z"
+    },
+    "45485528330ea91a922edf5fce5d661870e1990b4acbe81fc56caf54678df4e9": {
+      "fee": "100",
+      "rent": "0",
+      "closedAt": "2026-12-22T13:40:02Z"
+    },
+    "77e33f9550cb9f39b2992330bd6e942e846a7421faa08976a53fe7afcc3eff08": {
+      "fee": "96920338",
+      "rent": "96905103",
+      "closedAt": "2026-12-22T13:40:32Z"
+    },
+    "b18b5bd19b279f37c04ef9056447a6e3eca07c77029e05a22ced378f02ff9969": {
+      "fee": "96920720",
+      "rent": "96905103",
+      "closedAt": "2026-12-22T13:40:37Z"
+    },
+    "4a7f280f2e102d1386efda84978ea2f880689d1d2ae721be84772f84ad7b97ae": {
+      "fee": "14855",
+      "rent": "0",
+      "closedAt": "2026-12-22T13:40:42Z"
+    },
+    "66d967e86bf445e12a78eac0008e870c3fcb70f5ba47910ebd7bbe8fafe27cdf": {
+      "fee": "200",
+      "rent": "0",
+      "closedAt": "2026-12-22T13:40:52Z"
+    }
+  }
+}

@@ -1,45 +1,69 @@
 # RWA Oracle Guard
 
-A price guard for tokenised real-world assets on Stellar. It is for lending pools that take such tokens as collateral, and for markets that settle on their price. It sits between the price feeds and the protocol. When the market price strays too far from the asset's published value (its NAV), or the issuer freezes the token, the guard stops returning a price. A protocol that reads it then refuses to lend or settle until the price recovers.
+A price guard for tokenised real-world assets on Stellar, such as treasury bills. Lending pools and other protocols read their price from it.
 
-This has happened on Stellar. In February 2026 an attacker in a thin market [pushed the USTRY treasury token from about $1.06 to about $107](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain), and a lending pool that trusted that price lost more than $10 million.
+Several price feeds can agree and still be wrong, if they repeat the same thin market. This guard therefore also compares the market price with the value that the token's issuer publishes, the net asset value (NAV). If the two are too far apart, it returns no price and a lending pool cannot lend on it.
 
-## What happened on testnet
+A false price has done damage on Stellar before. In February 2026 [one trade of 0.05 USTRY for 5.35 USDC](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) priced that treasury token at about $107. Within 15 minutes one account borrowed [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) and [61.2 million XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) from a lending pool that accepted USTRY as collateral. [BlockSec describes the incident](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain).
 
-The examples use tUSTRY, our demo treasury token with a NAV of $1.00, and CETES, a tokenised Mexican treasury bill from a testnet sandbox.
+## Two feeds agree on a false price
 
 <!-- blend-result:start -->
-On 2026-12-22 we staged a similar attack on two [Blend](https://docs.blend.capital/) lending pools with the same settings and deposits. One reads the raw market price, the other reads the guard. The loans are in CETES.
+On 22 December 2026 we staged this attack on testnet. The token is tUSTRY, our demo treasury token. Its issuer's value was $1.00.
 
-| Step | Pool on the raw price | Pool on the guard |
+The attacker first bought all 9 tUSTRY that our market maker offered, for 9.14 demo dollars. Then it traded a little tUSTRY between two accounts of its own at $10.00, and both price feeds reported $10.00. For about six minutes nobody else offered any, including our market maker. An active one makes this attack harder.
+
+Three lending pools with the same code and settings got the same request: lend 95 CETES, a test version of a Mexican treasury token, against 1 tUSTRY. At honest prices that is a loan of about $5.70 against $1.00.
+
+| What the pool reads | Price it got | Answer |
 | --- | --- | --- |
-| The lender deposits 100 CETES | [deposited](https://stellar.expert/explorer/testnet/tx/c4c123d40c39918c0578454d0645a39b675be595626195dd7d12f89f3c12683f) | [deposited](https://stellar.expert/explorer/testnet/tx/6c9e4bf6246f81c0212dd76cc7dfa6338bb21b887465cc45cd53f9487375cc6b) |
-| The attacker [buys every tUSTRY on offer](https://stellar.expert/explorer/testnet/tx/4d0a6d1c3a3bbe1a12d9f4fc52678bc78842411761e07c6f804e77c42da23c40) for 9.14 tUSDC and posts 1 as collateral | [posted](https://stellar.expert/explorer/testnet/tx/c5c45188dd43def280fa85e42bb36388a100476797749c5b2262a523804c708b) | [posted](https://stellar.expert/explorer/testnet/tx/4287eac24b8e80ea36dd397090540da9c7ceaacec79ec12661092957673cdf30) |
-| Five minutes later the attacker [offers 0.1 tUSTRY at 10 tUSDC](https://stellar.expert/explorer/testnet/tx/b6fb81d3dd91d3324cc696e505f4733d4a5db06145c398f6dc658a323ed4c945) each, and its second account [buys it](https://stellar.expert/explorer/testnet/tx/4e7856626b24db8ebeb2eb9ee04d57476f8558a98322a3d0fb479f7c93e25db4) | our agent [writes 10 to the mock feed](https://stellar.expert/explorer/testnet/tx/88c532347bf0ba8687a7211fb34c5b1eb8a2dba89f30bcdfb54424e302487fe2) that this pool reads | the guard [halts](https://stellar.expert/explorer/testnet/tx/16b6035abe7b48eb1260aeef262bbf558f7b6bb601cd24b453e5b14dd59da5ff) |
-| The attacker asks for a loan of 95 CETES | [**paid out**, 5 of 100 CETES left](https://stellar.expert/explorer/testnet/tx/d7052f28ddad85f0cfd009ef5a29e9fb935d7af43c3cefa6942547e3b2fc7466) | [**failed on chain**, 100 of 100 CETES left](https://stellar.expert/explorer/testnet/tx/0fde1656c26639f59ee0d02412c06feeab1da7edc8c9829e0d6067206ffbe754) |
-| The price recovers and another account borrows 5 CETES | not tried | [paid out](https://stellar.expert/explorer/testnet/tx/874b86ac1c6ce292ac29f91d28734ef26bcd7e6ff9cf984d6a54436190f501aa) |
+| One price feed | $10.00 | [lent 95 CETES](https://stellar.expert/explorer/testnet/tx/77e33f9550cb9f39b2992330bd6e942e846a7421faa08976a53fe7afcc3eff08) |
+| Two price feeds, through a copy of our guard with the issuer's value switched off for this comparison | $10.00 | [lent 95 CETES](https://stellar.expert/explorer/testnet/tx/b18b5bd19b279f37c04ef9056447a6e3eca07c77029e05a22ced378f02ff9969) |
+| Two price feeds and the issuer's value, through our guard as deployed | none | [**refused**](https://stellar.expert/explorer/testnet/tx/4a7f280f2e102d1386efda84978ea2f880689d1d2ae721be84772f84ad7b97ae) |
 
-The attacker needed 10.14 tUSDC and gained about $4.56 before fees. The lender in the raw-price pool was left $4.70 short.
+The lender was left $4.70 short in each of the first two pools and lost nothing in the third. After the price had recovered, the third pool [lent 5 CETES](https://stellar.expert/explorer/testnet/tx/db935a5880dfc705237984b5db19b45058d7a7e0b640ccada78c64acace93fec) to another account.
 
-Every account here is ours. The attacker bought our market maker's standing offers, and from then until the refused loan only the attacker's two accounts placed orders. Our market maker posted no new offers for almost seven minutes, and an active one makes this attack harder. Our issuer had [given the two accounts](https://stellar.expert/explorer/testnet/tx/1253b218c888350b326281c62532334d315035b81e6b9c272cf5a1c2de46a002) 20 tUSDC and 10 tUSTRY four minutes before the first purchase. The balances are in the [run record](runs/blend-pool-1797904887227.json), and [what our accounts did](scripts/README.md#what-our-accounts-did) has the details. In an [earlier run](runs/blend-pool-1797901026603.json) the market maker had helped to move the price.
+We played every part. Both feeds are mocks, and our script wrote the price of the attacker's trade into them. The pools are our own instance of Blend's published code. See the [details](docs/evidence.md#three-pools), the [record](runs/blend-nav-1797946403995.json) and the [limits](#limits).
 <!-- blend-result:end -->
 
-## Run it
+## Why not just several oracles?
 
-You need Node.js 22.12 or newer. These commands need no key and send no transaction.
+A second feed helps only if it does not repeat the first one's market. In the run above both feeds carried the same trade, so comparing them showed nothing. The issuer's value does not come from that market.
+
+On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/evidence.md#mainnet-price-sources). Each tokenised real-world asset in them had exactly one price source, so none of these pools could notice a false price by comparing sources. The pool in the February incident had one source for USTRY then too.
+
+It is our inference, not a measurement, that a second feed of the same market would not have helped in February. We found no pool that uses two.
+
+## Try it
+
+You need Node.js 22.12 or newer, but no key and no wallet.
 
 ```sh
 npm run demo
 ```
 
-This builds the dashboard and prints a local address to open. It replays a recorded attack and shows the guard's current state on testnet.
+This builds the page and prints a local address to open. The page starts with the three pools above. A chart below them follows the run step by step, up to the price back at $1.00.
 
-<!-- Live dashboard and demo video links go here. -->
+Under "Try the attack" you pick a false price and press one button. Your browser sends it to testnet in one real transaction, from a new account with free test money, and links to that transaction. The page then shows what three oracles answer:
 
-To read the same state in the terminal, then run the tests:
+- One feed, and the guard without the issuer's value, pass your price on.
+- The guard with the issuer's value of $1.00 returns no price when yours is more than 3% away, such as $10.00.
+- Between 0.5% and 3% away it returns a price held within 0.5% of the issuer's value. Closer than that, such as $1.004, it returns yours.
+
+
+[Our contract](contracts/README.md#price-playground) writes your price into two mock feeds, asks the three oracles and sets the feeds back. No lending pool is involved, so the amounts are what a pool would lend. The market-hours check is off here, so the answer does not depend on when you visit. The same call from a terminal, and [one we sent](https://stellar.expert/explorer/testnet/tx/2ef8c75f12adae2d0435259e11b744a2b3fb7bfbf4f83504e0b91cc67746ca32):
 
 ```sh
-npm --prefix scripts ci && npm --prefix scripts run status
+npm --prefix scripts ci
+npm --prefix scripts run playground -- attack 10
+```
+
+<!-- Live page and demo video links go here. -->
+
+To read the deployed guard's state and run the tests:
+
+```sh
+npm --prefix scripts run status
 npm --prefix scripts test
 npm --prefix agent ci && npm --prefix agent test
 npm --prefix x402 ci && npm --prefix x402 test
@@ -47,7 +71,7 @@ npm --prefix web ci && npm --prefix web test
 cargo test --manifest-path contracts/Cargo.toml
 ```
 
-The last line needs Rust through rustup. Once the packages are installed, the tests need no network. [docs/evidence.md](docs/evidence.md) has the test counts, the contract addresses and the transactions of the latest runs, and says which transactions it [leaves out](docs/evidence.md#not-listed). To deploy your own copy and repeat the attacks, follow [docs/run-it-yourself.md](docs/run-it-yourself.md).
+The last line needs Rust through rustup. [docs/evidence.md](docs/evidence.md) lists test counts, contract addresses and transactions, and [what it leaves out](docs/evidence.md#not-listed). [docs/run-it-yourself.md](docs/run-it-yourself.md) shows how to deploy your own copy and repeat the attacks.
 
 ## How it works
 
@@ -66,49 +90,50 @@ flowchart LR
 At each refresh the guard asks these questions, as far as they are set up for the asset:
 
 - Are there enough fresh prices, and do they agree with each other?
-- Is the market price close to the NAV, and is the NAV recent?
-- Did the NAV move more than its expected daily growth plus a tolerance?
+- Is the market price close to the issuer's value (NAV), and is that value recent?
+- Did that value move more than its expected daily growth plus a tolerance?
 - Were there enough trades in the last 24 hours to trust the market price?
 - Did the price move while the asset's market was closed?
 - Has the issuer frozen the token or stopped redemptions?
 
 For tUSTRY, a market price more than 0.5% from the NAV gives `CAUTION` and more than 3% gives `HALT`. These and the other limits are set per asset in [guardConfig.ts](scripts/src/deploy/guardConfig.ts). The [contract documentation](contracts/README.md#reason-bits) lists every reason the guard can report.
 
-| State | Price returned | Perpetuals | Options and prediction markets | Blend pool |
+| State | Price returned | Perpetuals | Options and prediction markets | Lending pool |
 | --- | --- | --- | --- | --- |
 | `NORMAL` | median of the feeds | everything works | settle | lends |
 | `CAUTION` | median held near the NAV, or the last normal price | closing only, no opening or liquidation | wait for a normal price | lends at the returned price |
 | `HALT` | none | paused | wait for a normal price | refuses loans against the asset |
 
-Options and prediction markets stop waiting at a deadline and refund. The three example consumers are in [contracts/](contracts/README.md#binary-prediction-markets). Blend's code is unmodified and cannot see the state, only the price.
+Options and prediction markets stop waiting at a deadline and refund. The three example consumers are in [contracts/](contracts/README.md#binary-prediction-markets). The lending pools run Blend's published code unmodified. They see only the price, not the state.
 
-## What is different here
+## What else it does
 
-**One stolen NAV key is not enough.** The two tUSTRY publishers must agree within 0.1% before a NAV is accepted. In our [test with one stolen key](runs/stolen-nav-key-1797721697333.json) a [vote 5% too high](https://stellar.expert/explorer/testnet/tx/ebfb32256a6d86e0b52c59990c68c0ed23fab8fae1edbc0a2696f174dd08124c) was not adopted, the guard went to `CAUTION`, and the price stayed at 1.00. Inside the 0.1% band, one key can shift the NAV by at most 0.05%, as long as the other publisher and the feeds have sources of their own ([Limits](#limits)).
+**One stolen NAV key is not enough.** Two publishers must agree on tUSTRY's value within 0.1%. In a [test with one stolen key](runs/stolen-nav-key-1797721697333.json) a [vote 5% too high](https://stellar.expert/explorer/testnet/tx/ebfb32256a6d86e0b52c59990c68c0ed23fab8fae1edbc0a2696f174dd08124c) was not adopted and the price stayed at $1.00.
 
-**An issuer freeze stops the price.** When the issuer [froze a watched holder](https://stellar.expert/explorer/testnet/tx/f6ebf7ce8d206dc1ad8ed7eb384b4c36ae95c7098606bfde00c0431caac0fb62), the next [refresh halted the guard](https://stellar.expert/explorer/testnet/tx/5369414724ff0bcdee2625dc83b944b992c06a9a0bba10b4013c20f2c2a62f70), even though both feeds still said 1.00.
+**An issuer freeze stops the price.** After the issuer [froze a watched holder](https://stellar.expert/explorer/testnet/tx/f6ebf7ce8d206dc1ad8ed7eb384b4c36ae95c7098606bfde00c0431caac0fb62), the next [refresh halted the guard](https://stellar.expert/explorer/testnet/tx/5369414724ff0bcdee2625dc83b944b992c06a9a0bba10b4013c20f2c2a62f70), even though both feeds still said $1.00.
 
-**The contract itself can judge a challenge.** Anyone can post a bond and claim that the stored price state is too lenient. This takes two steps, so that nobody can copy a claim: a commit locks the bond and a hidden claim, and a reveal shows it. The challenge contract then evaluates the guard itself and settles in the same transaction as the reveal. In [our run](runs/live-mismatch-1797900500938.json) the feeds had gone stale: the [commit](https://stellar.expert/explorer/testnet/tx/8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527) and the [reveal that halted the guard](https://stellar.expert/explorer/testnet/tx/09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d) are 15 seconds apart.
+**Anyone can challenge the stored state.** A challenger locks a bond with a hidden claim, then reveals it. If the claim is that the guard is too lenient, the contract evaluates the guard itself and settles in the same transaction. In [our run](runs/live-mismatch-1797900500938.json) the feeds had gone stale, and the [reveal halted the guard](https://stellar.expert/explorer/testnet/tx/09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d) 15 seconds after the [bond](https://stellar.expert/explorer/testnet/tx/8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527). Claims that need outside evidence, such as a thin market, pass if nobody disputes them within 300 seconds, as [this one did](https://stellar.expert/explorer/testnet/tx/4e25cde51ad4efb546441f252156784c85309db9fbd23f9cf65062d03f16c5e1). An arbiter decides a dispute, and in this demo that is our own admin account.
 
-Claims that need outside evidence, such as a thin market, work differently. They pass if nobody disputes them within 300 seconds, as [this one did](https://stellar.expert/explorer/testnet/tx/4e25cde51ad4efb546441f252156784c85309db9fbd23f9cf65062d03f16c5e1). A disputed claim goes to an arbiter, and in this demo the arbiter is our own admin account.
-
-**Agents can pay for the signal.** An [API using x402](x402/README.md), a protocol for paying per web request, sells the guard's last stored report for $0.01 in tUSDC, or in tUSTRY while the guard rates tUSTRY `NORMAL`. The stored report can be older than the live state, and its `timestamp` field shows its age. Our agent account paid ours twice, [0.01 tUSTRY](https://stellar.expert/explorer/testnet/tx/e8cd8f3b9e16a2600fd9868bd4289b479d85e107c3c187e2ebdd7d57357ab29c) and [0.0099976 tUSTRY](https://stellar.expert/explorer/testnet/tx/eb8f49f17bc950a6fc568ad6c63f0cc881967d7e57abc5cf82d91ba9a8ca7328), on 2026-12-19 while an earlier deployment of the guard was in use.
+**Agents can pay for the signal.** An [API](x402/README.md) sells the guard's last stored report for $0.01 per request over x402, a protocol for paying per web request. Our agent account paid ours [twice](docs/evidence.md#x402-payments).
 
 ## Limits
 
 - This is a testnet prototype. It has not been audited and holds no real funds.
-- tUSTRY and tUSDC are our own demo tokens with no backing. Our accounts play every side: issuer, publishers, market maker, attacker, lender and challenger.
-- Both tUSTRY price feeds are mocks that anyone can write to. Our agent copies the testnet DEX price into one and a fixed NAV of $1.00 plus 0.05% into the other. The tUSTRY and CETES NAVs are also mocks. CETES and XLM prices come from RedStone and Reflector on testnet. [Full list](docs/evidence.md#what-is-mocked).
-- CETES has a single NAV publisher and tUSTRY a single market attester, the account that reports trading volume, so the protection against one stolen key does not cover those two roles.
-- The pools run Blend's published code, but from [our own factory and backstop](scripts/README.md#why-our-own-blend-instance), the reserve that covers bad debt first. Activating a pool in Blend's own instance takes a backstop deposit that our accounts cannot fund.
-- The protection against a stolen NAV key needs publishers and feeds with sources of their own. Our agent does this for tUSTRY now, but it did not yet in the recorded testnet runs. If they copy the NAV the guard accepted instead, small false votes add up: in a [contract test](contracts/guard/src/test.rs) with the two deployed feeds the served price was up to 0.50% too high in `NORMAL` and 5.81% in `CAUTION` before the guard halted.
+- **The issuer's value helps only next to a market price.** If a pool's only feed already is the net asset value, comparing the two finds nothing. One of the seven mainnet pools [is such a case](docs/evidence.md#mainnet-price-sources).
+- **The three-pool result holds inside the token's market hours**, weekdays 13:30 to 20:00 UTC. Outside them the guard without the issuer's value stops this price too, because it checks for price moves while the market is closed.
+- **Everything in the demo is ours.** tUSTRY and the demo dollar tUSDC have no backing. The tUSTRY feeds and the issuer values are mocks, and our accounts are issuer, market maker, attacker, lender and challenger. [Full list](docs/evidence.md#what-is-mocked).
+- **The thin-market check did not fire in the attack.** For tUSTRY the guard asks for only $1 of volume and 2 trades in 24 hours. This is a demo setting: the two trades of about $1 each that our agent makes to keep the demo market alive are enough to pass. The attacker's own trades count too, and [their $10.14](docs/evidence.md#three-pools) passed the limit alone. The $1,000 limit of our [watcher](agent/README.md#settings) answers another question. It looks only at the last five minutes, after a price move of more than 2.5%, and decides whether to file a challenge. A real token needs higher limits in the guard.
+- **A challenge did not stop the lending attack.** In our [earlier run with two pools](docs/evidence.md#blend-pools) it was filed 25 seconds after the guard had halted and changed nothing. What a challenge can do is shown in [its own run](docs/evidence.md#contract-judged-challenge).
+- One key still suffices in two roles: CETES has a single NAV publisher, and a single account reports the trading volume of tUSTRY.
+- The pools come from [our own instance](scripts/README.md#why-our-own-blend-instance) of Blend's published code. A pool in Blend's own instance needs a deposit that our accounts cannot fund.
+- The protection against a stolen NAV key needs publishers and feeds with sources of their own. Our agent does this for tUSTRY now, but did not in the replays up to 22 December. If they copy the guard's own accepted value instead, small false votes add up: in a [contract test](contracts/guard/src/test.rs) the price was up to 0.50% too high in `NORMAL` and 5.81% in `CAUTION` before the guard halted.
 - During a halt, underwater loans against the asset [cannot be liquidated](scripts/README.md#what-our-accounts-did), so a bad position can get worse until the price returns.
 - Caution has a cost too. In four of our six [other replays](docs/evidence.md#attack-replays) the unguarded side lost nothing, because the price stayed right while the guard made its users wait.
 - A stolen admin key can change the limits after a 300-second delay unless the guardian cancels. See the [threat model](contracts/README.md#threat-model).
 
 ## Integrating it
 
-The guard answers the calls of SEP-40, Stellar's common interface for price oracles, so a protocol that already reads a SEP-40 oracle can point at the guard's address. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
+The guard answers the calls of SEP-40, Stellar's common interface for price oracles, so a protocol that already reads one can point at the guard's address. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
 
 SEP-40 has no field for the state. To tell `CAUTION` from `NORMAL`, call the guard's own `refresh`, which checks the inputs again and returns the full report. This is how [perp_lite](contracts/perp_lite/src/oracle.rs) reads it:
 
@@ -130,9 +155,9 @@ report.price
 
 | Folder | Contents |
 | --- | --- |
-| [contracts/](contracts/README.md) | Guard, challenge contract, three example consumers and mock feeds, in Rust |
+| [contracts/](contracts/README.md) | Guard, challenge contract, three example consumers, price playground and mock feeds, in Rust |
 | [agent/](agent/README.md) | Watcher that refreshes prices and files challenges, and the operator of the demo accounts |
-| [scripts/](scripts/README.md) | Deployment, status, attack replays and the Blend pools |
+| [scripts/](scripts/README.md) | Deployment, status, attack replays and the lending pools |
 | [x402/](x402/README.md) | Paid signal API and client |
 | [web/](web) | Dashboard |
 | [runs/](runs) and [deployments/](deployments/testnet.json) | Run records and contract addresses |

@@ -183,10 +183,12 @@ which is null without liquidity.
 ## Offline checks
 
 ```sh
+npm --prefix agent ci
 npm --prefix scripts test
 npm --prefix scripts run typecheck
 ```
 
+The typecheck needs the first line, because the scripts import code from `agent/`.
 Tests use fixtures and mocked network calls. Live Friendbot funding,
 transaction submission and contract deployment require a testnet run.
 

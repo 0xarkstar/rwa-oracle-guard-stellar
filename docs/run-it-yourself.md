@@ -1,6 +1,6 @@
 # Run it yourself
 
-This deploys a second copy of everything on Stellar testnet with your own keys. To look at the published deployment instead, use `npm run demo` or `npm --prefix scripts run status`, which need no key.
+This deploys a second copy of everything on Stellar testnet with your own keys. To look at the published deployment instead, use `npm run demo` or `npm --prefix scripts run status`, which need no key. Neither does [an attack on the price playground](../README.md#try-it).
 
 Run every command from the repository root. Steps 2 to 7 sign and submit testnet transactions. No real funds are involved, because Friendbot supplies the testnet XLM.
 
@@ -30,8 +30,8 @@ It ends with `deployments/testnet.json deployed`. Your ten role keys are now in 
 
 To go back to the published addresses later, keep a copy of your version and run `git checkout deployments/testnet.json`. Do not commit your version. Some tests need the published file and fail while yours is in place:
 
-- `scripts/test/blend.test.ts`
-- `web/test/blendHero.test.ts`, `web/test/blendReplay.test.ts`, `web/test/brokenHero.test.ts`, `web/test/brokenRecord.test.ts`, `web/test/hero.test.ts`, `web/test/live.test.ts`, `web/test/navReplay.test.ts` and `web/test/replay.test.ts`
+- `scripts/test/blend.test.ts`, `scripts/test/blendNav.test.ts` and `scripts/test/blendReadme.test.ts`
+- `web/test/blendHero.test.ts`, `web/test/blendReplay.test.ts`, `web/test/brokenHero.test.ts`, `web/test/brokenRecord.test.ts`, `web/test/hero.test.ts`, `web/test/live.test.ts`, `web/test/navReplay.test.ts`, `web/test/playground.test.ts` and `web/test/replay.test.ts`
 - `agent/test/agent.test.ts` and `agent/test/guard.test.ts`, only until you have finished step 3
 
 ## 3. Deploy the contracts
@@ -72,6 +72,21 @@ npm --prefix scripts run blend -- attack
 ```
 
 Setup creates two pools and buys 200 CETES with testnet XLM from a small sandbox pool. **On 2026-12-22 that pool held only about 92 CETES, so setup stops at this purchase until the pool is refilled.** `npm --prefix scripts run blend -- setup --dry-run` prints the steps without sending anything. The attack takes about 14 minutes and leaves loans in both pools. For another run, create a new pair with `setup --fresh`. Read [the notes on Blend](../scripts/README.md#blend-pools) first.
+
+For the comparison with three pools, continue on a weekday between 13:30 and 19:30 UTC, because the run needs the token's market to stay open for half an hour:
+
+```sh
+npm --prefix scripts run blend -- nav-setup
+npm --prefix scripts run blend -- nav-attack
+```
+
+This setup needs 300 CETES. It first collects what the earlier steps left with your accounts and buys the rest from the same small sandbox pool. If the attack is interrupted, `npm --prefix scripts run blend -- nav-restore` sets the market and both feeds back.
+
+A complete run writes `runs/blend-nav-<time>.json`. This command puts it into the README and [evidence.md](evidence.md#three-pools), and `scripts/test/blendReadme.test.ts` fails until you have run it:
+
+```sh
+npm --prefix scripts run readme -- runs/blend-nav-<time>.json
+```
 
 ## 7. Buy a signal over x402
 
