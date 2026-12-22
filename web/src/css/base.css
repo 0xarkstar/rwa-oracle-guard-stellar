@@ -70,7 +70,7 @@ footer { margin-top: 40px; padding: 14px var(--pad) 30px; border-top: 2px solid 
   .split { grid-template-columns: minmax(0, 1fr); }
   .split > :first-child, .split > :last-child { padding: 0 var(--pad); }
 }
-@media (max-width: 900px) { .topbar { gap: 8px 12px; } .topbar nav a { padding: 8px 6px; } }
+@media (max-width: 900px) { .topbar { gap: 8px 12px; } .topbar nav .wide { display: none; } .topbar nav a { padding: 8px 6px; } }
 @media (max-width: 760px) {
   :root { --bar: 82px; }
   .topbar { flex-wrap: wrap; justify-content: space-between; padding-top: 6px; padding-bottom: 0; gap: 0 10px; }

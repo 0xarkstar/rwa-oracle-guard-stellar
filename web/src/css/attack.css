@@ -1,0 +1,61 @@
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px; border: 1.5px solid var(--ink); border-radius: 4px; background: var(--card); color: var(--ink); font-weight: 700; font-size: 15px; text-decoration: none; white-space: nowrap; }
+.btn.main { background: var(--ink); color: var(--paper); }
+.btn.main[aria-disabled="true"] { background: var(--paper-2); border-color: var(--rule-2); color: var(--ink-3); }
+.try [hidden] { display: none; }
+.try p { text-wrap: pretty; overflow-wrap: anywhere; }
+.tg { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; }
+.pick { border: 1.5px solid var(--ink); border-radius: 6px; background: var(--card); padding: 14px 16px; display: flex; flex-direction: column; min-width: 0; }
+.pick h3 { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; } .pick .hint { font-size: 13.5px; line-height: 1.4; color: var(--ink-2); margin-top: 3px; } .pick .tip:not(:empty) { margin-top: 12px; }
+.choose { border: 0; margin: 0; padding: 0; min-width: 0; }
+.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 11px 0 9px; }
+.chips label { position: relative; border: 1.5px solid var(--rule-2); border-radius: 4px; padding: 6px 10px; font-size: 12.5px; line-height: 1.3; color: var(--ink-2); cursor: pointer; } .chips b { display: block; font-size: 20px; line-height: 1.2; color: var(--ink); }
+.chips label:hover { border-color: var(--ink-2); }
+.chips label:has(:checked) { border-color: var(--ink); background: var(--ink); color: var(--paper); } .chips label:has(:checked) b { color: var(--paper); }
+.chips label:has(:focus-visible) { outline: 3px solid var(--agent); outline-offset: 2px; }
+.own { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 600; }
+.own input { width: 116px; min-width: 0; border: 1.5px solid var(--ink-3); border-radius: 4px; background: #fff; padding: 6px 9px; font: 500 16px var(--mono); color: var(--ink); text-align: right; } .own input::placeholder { color: var(--ink-3); opacity: 1; font-weight: 400; }
+.own [aria-invalid] { border-color: var(--halt); } .wrong { color: var(--halt); font-size: 13px; font-weight: 600; line-height: 1.35; } .wrong:not(:empty) { margin-top: 7px; }
+.pick .btn { width: 100%; margin-top: 12px; min-height: 46px; } .pick .other { margin-top: 8px; min-height: 40px; }
+.pick .foot { font-size: 13px; line-height: 1.42; color: var(--ink-2); margin-top: auto; padding-top: 12px; }
+.prog { margin-top: 13px; }
+.prog li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--rule); font-size: 14px; font-weight: 600; line-height: 1.35; } .prog small { display: block; font-weight: 400; font-size: 13px; color: var(--ink-2); } .prog .num { font-size: 13px; font-weight: 500; }
+.prog li::before { content: ""; width: 14px; height: 14px; margin-top: 3px; border: 2px solid var(--rule-2); border-radius: 50%; }
+.prog .done::before { background: var(--normal); border-color: var(--normal); }
+.prog .now::before { border-color: var(--agent); border-right-color: transparent; animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
+.prog .todo { color: var(--ink-3); } .prog .fail { color: var(--halt); } .prog .fail::before { border-radius: 0; background: var(--halt); border-color: var(--halt); }
+
+.res { display: flex; flex-direction: column; min-width: 0; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1; }
+.oracle { border: 1.5px solid var(--rule-2); border-radius: 6px; background: var(--card); padding: 13px 15px; display: flex; flex-direction: column; min-height: 318px; min-width: 0; }
+.oracle h3 { font-size: 16.5px; font-weight: 800; line-height: 1.2; } .oracle .reads { font-size: 13.5px; line-height: 1.35; color: var(--ink-2); margin-top: 3px; min-height: 37px; }
+.oracle .served { font-size: 40px; letter-spacing: -.04em; line-height: 1.1; margin: 12px 0 7px; } .oracle .long { font-size: .5em; letter-spacing: -.02em; }
+.oracle .is { min-height: 25px; font-size: 13.5px; color: var(--ink-2); } .oracle .why { font-size: 14px; line-height: 1.38; margin: 8px 0; }
+.oracle .lend { margin-top: auto; border-top: 1px solid var(--rule-2); padding-top: 8px; font-size: 13.5px; line-height: 1.35; color: var(--ink-2); } .lend b { display: block; font-size: 21px; letter-spacing: -.02em; line-height: 1.25; color: var(--ink); } .lend .long { font-size: 16px; line-height: 1.64; }
+.none-yet { margin-top: 12px; font-size: 21px; color: var(--ink-3); }
+.oracle .sk { height: 36px; width: 120px; max-width: 100%; margin: 16px 0 7px; } .oracle .sk.line { height: 15px; width: 92%; margin: 8px 0 0; }
+.oracle.bad { border-color: var(--halt); background: var(--halt-bg); } .oracle.bad .num { color: var(--halt); }
+.oracle.careful { border-color: var(--caution); background: var(--caution-bg); } .oracle.careful .num { color: var(--caution); }
+.oracle.good { border-color: var(--normal); background: var(--normal-bg); } .oracle.good .num { color: var(--normal); }
+.oracle .state { background: var(--card); }
+.after { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; font-size: 14px; line-height: 1.4; margin-top: 12px; padding: 10px 14px; border: 1.5px solid var(--rule-2); border-radius: 6px; background: var(--card); } .after p { flex: 1 1 300px; min-width: 0; } .after .small { font-size: 13px; }
+.after.err { border-color: var(--halt); background: var(--halt-bg); } .after .btn { min-height: 36px; font-size: 14px; padding: 0 14px; }
+
+@media (max-width: 1100px) {
+  .tg { grid-template-columns: minmax(0, 1fr); gap: 12px; } .chips { grid-template-columns: repeat(4, 1fr); } .oracle { min-height: 270px; }
+}
+@media (max-width: 760px) {
+  .tg { gap: 9px; } .pick { padding: 10px 12px; } .pick .btn { margin-top: 9px; } .pick .other { margin-top: 7px; } .pick .foot { padding-top: 8px; font-size: 12.5px; line-height: 1.36; }
+  .chips { gap: 6px; margin: 8px 0; } .chips label { padding: 5px 6px; font-size: 11.5px; } .chips b { font-size: 16px; }
+  .prog { margin-top: 8px; } .prog li { padding: 5px 0; }
+  /* With an answer the phone shows the three oracles, not how long it took. */
+  .pick[data-kind="answered"] .prog, .pick[data-kind="answered"] .tip { display: none; }
+  .trio { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .oracle { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 12px; }
+  .oracle h3 { font-size: 15px; } .oracle .reads { min-height: 0; font-size: 12.5px; margin: 0; }
+  .oracle .served, .oracle .none-yet, .oracle .sk { grid-column: 2; grid-row: 1 / span 2; margin: 0; } .oracle .served { font-size: 28px; text-align: right; }
+  .oracle .none-yet { font-size: 13px; align-self: center; } .oracle .sk { width: 74px; height: 28px; margin-top: 3px; } .oracle .sk.line { display: none; }
+  .oracle .is { min-height: 0; font-size: 12.5px; grid-column: 1 / -1; } .oracle .why { grid-column: 1 / -1; margin: 2px 0 0; font-size: 13px; line-height: 1.32; }
+  .oracle .lend { grid-column: 1 / -1; margin: 3px 0 0; padding-top: 4px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; font-size: 12.5px; } .lend b { font-size: 16px; order: 2; }
+  .after { margin-top: 8px; padding: 9px 12px; font-size: 13px; gap: 8px; } .after p { flex-basis: 100%; } .after .btn { flex: 1; min-height: 42px; }
+}
+@media (max-width: 350px) { .chips { grid-template-columns: 1fr 1fr; } .oracle .served { font-size: 23px; } }

@@ -532,6 +532,9 @@ and from 3% it is HALT. Exactly 0.5% is still NORMAL and exactly 3% still CAUTIO
   the guard's SEP-40 rule, so HALT serves no price.
 - **After each call** both feeds hold 1.00 again, because the call sets them back before it ends.
   Anyone can also write to the mock feeds directly. The next call overwrites that first.
+  Anyone can then call `refresh` on the guard without the NAV too. Its own status and `lastprice`
+  show the false price until its next refresh, at the latest the daily one. `attack` is not
+  affected: it sets the feeds itself and does not use the stored round.
 - **NAV.** The first call after 24 hours sets the feeds to 1.00, publishes the NAV and refreshes both
   guards before the attack. The age limit is 4 days. Publishing in every call would write a new
   guard entry each time, and visitors who simulated together would make each other fail. If the 24
@@ -554,21 +557,26 @@ them: the simulation lists them and the network restores them inside the same tr
 
 The visitor's account pays the rent. A normal call costs about 0.002 XLM. The largest payment comes
 from the guard's code, for which 60 days cost about 340 XLM at testnet's rate on 2026-12-22. A
-call after a year would pay about 370 XLM in all. This is calculated from local
-measurements and that rate, not observed. Friendbot gives 10,000 XLM. One transaction can pay at most 429 XLM,
-so if rent rises by more than about 15%, the code has to be extended first in a transaction
+call after a year would pay about 370 to 380 XLM in all while the guards have stored few rounds, and about
+397 XLM once both hold their full history of 64 rounds. Daily use fills it in 64 days, and a stranger
+who calls `refresh` every 5 minutes in 5.3 hours. These amounts are calculated from local
+measurements and that rate, not observed. Friendbot gives 10,000 XLM. One transaction can pay at most 429 XLM.
+With a full history that leaves about 8%: if rent rises by more, the code has to be extended first in a transaction
 of its own (`ExtendFootprintTTL`, or `RestoreFootprint` once archived), which anyone can send.
 
 ### Resources of one transaction
 
 | | Limit | Normal call, on testnet | Call that publishes the NAV, local | Call after a year, local |
 | --- | ---: | ---: | ---: | ---: |
-| Instructions | 400,000,000 | 10.1 million | 20.8 million | 21.8 million |
+| Instructions | 400,000,000 | 10.1 million | 20.8 million new, up to 30.2 million in daily use | 64.6 million |
 | Disk read bytes | 200,000 | 0 | 408 | 71,364 |
-| Write bytes | 132,096 | 696 | 5,548 | 71,884 |
+| Write bytes | 132,096 | 696 | 5,548 new, up to 24,572 with a full history | 71,884 |
 | Written entries | 200 | 4 | 23 | 32 |
 
-The local columns come from the release Wasm in the SDK's test host.
+The local columns come from the release Wasm in the SDK's test host. "New" is a deployment that has stored
+almost no rounds; a full history is 64 rounds in each guard. The instructions after a year and the values
+in daily use are from a second measurement with the deployed contracts' entries, which called once a day
+for 500 days. After 800 more idle days, with a full history, a call wrote 90,916 bytes.
 
 ```sh
 cargo test --manifest-path contracts/Cargo.toml -p playground

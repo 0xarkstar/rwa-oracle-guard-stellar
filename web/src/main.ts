@@ -1,8 +1,10 @@
 import "./css/base.css";
 import "./css/replay.css";
 import "./css/board.css";
+import "./css/attack.css";
 import { loadLive, recordedChallenges } from "./data/live";
 import { unusable } from "./data/replay";
+import { mountAttack } from "./ui/attack";
 import { mountBoard } from "./ui/board";
 import { day, dayYear, esc } from "./ui/html";
 import { renderChallenges, renderFoot, renderProtocols } from "./ui/lists";
@@ -41,6 +43,8 @@ hero.addEventListener("click", e => {
   if (button) openRun(button.dataset.run!);
 });
 select.onchange = () => openRun(select.value);
+
+mountAttack($("try"));
 
 /* The guard as testnet answers it, read again every minute while somebody can see the page. */
 const clock = () => Math.floor(Date.now() / 1000);

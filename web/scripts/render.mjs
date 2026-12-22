@@ -7,6 +7,7 @@ import { availableParallelism } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { isAttack, testnet } from "../test/fixtures/attack.mjs";
 import { answer, rpcUrl, states } from "../test/fixtures/states.mjs";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -51,20 +52,26 @@ const waiting = [];
 const take = () => free > 0 ? void free-- : new Promise(go => waiting.push(go));
 const give = () => { const next = waiting.shift(); if (next) next(); else free++; };
 
-async function open({ query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false }) {
+async function open({ query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false, attack }) {
   await take();
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
   page.once("close", give);
   const name = `${live} ?${query}`;
-  const control = { live };
+  // `attack` is how testnet treats a visitor's own transaction, see testnet() in test/fixtures/attack.mjs.
+  const control = { live, testnet: attack && testnet((states[live] ?? states.now).now, attack.mode) };
   await page.clock.setFixedTime((states[live] ?? states.now).now * 1000);
   page.on("pageerror", e => errors.push(`${name}: ${e.message}`));
   page.on("console", m => {
     // A refused request is what the "down" state is for.
-    if (m.type() === "error" && !/ERR_CONNECTION_REFUSED/.test(m.text())) errors.push(`${name}: ${m.text()}`);
+    if (m.type() === "error" && !/ERR_CONNECTION_REFUSED|status of 429/.test(m.text())) errors.push(`${name}: ${m.text()}`);
   });
   await page.route(url => !url.href.startsWith(base), async route => {
     const request = route.request();
+    if (control.testnet && request.url().startsWith("https://friendbot.stellar.org/?addr=G")) {
+      control.testnet.friendbot++;
+      if (control.testnet.mode === "faucet-waits") return;
+      return route.fulfill({ status: control.testnet.mode === "faucet-limit" ? 429 : 200, json: {}, headers: { "access-control-allow-origin": "*" } });
+    }
     if (!request.url().startsWith(rpcUrl)) {
       outside.push(request.url());
       return route.abort();
@@ -72,8 +79,10 @@ async function open({ query = "", live = "now", width = 1280, height = 720, moti
     if (control.live === "silent") return;
     if (control.live === "down") return route.abort("connectionrefused");
     const { id, method, params } = request.postDataJSON();
+    const own = control.testnet && (method === "simulateTransaction" ? isAttack(params.transaction)
+      : method === "getLedgerEntries" ? params.keys.length === 1 && params.keys[0].startsWith("AAAAAAAAAA") : !["getHealth", "getEvents"].includes(method));
     await route.fulfill({
-      json: { jsonrpc: "2.0", id, result: answer(states[control.live], method, params) },
+      json: { jsonrpc: "2.0", id, result: own ? control.testnet.answer(method, params) : answer(states[control.live], method, params) },
       headers: { "access-control-allow-origin": "*" },
     });
   });
@@ -83,7 +92,21 @@ async function open({ query = "", live = "now", width = 1280, height = 720, moti
   if (rest) await page.evaluate(() => document.querySelectorAll("details").forEach(e => { e.open = true; }));
   await page.evaluate(() => document.fonts.ready);
   await drawn(page);
-  return Object.assign(page, { control, label: name });
+  Object.assign(page, { control, label: name });
+  if (attack) await type(page, attack.price, attack.until);
+  return page;
+}
+
+// Types a price, sends it with Enter and waits for what `until` names in the section's form.
+// The link appears before the transaction goes out, so "sent" also waits for the step after testnet's reply.
+const until = (page, kind) => page.waitForFunction(k => k === "sent"
+  ? document.querySelector(".after .tx") && /Sent, waiting for the ledger/.test(document.querySelector(".prog").textContent)
+  : document.querySelector(".pick").dataset.kind === k,
+  kind, { timeout: 20_000 });
+async function type(page, price, kind = "answered") {
+  await page.locator(".own input").fill(price);
+  await page.locator(".own input").press("Enter");
+  await until(page, kind);
 }
 
 // Every entry of the picker after the first, which the other views open.
@@ -96,8 +119,13 @@ const views = [
   ...["", "run=thin-pump&"].flatMap(run => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(step => ({ query: `${run}step=${step}` }))),
   { rest: true },
   { query: "asset=XLM" }, { query: "asset=CETES" },
+  ...["10.00", "1.004", "1.01", "0.5", "0.00000000000001", "999.12345678901234"].map(price => ({ attack: { price } })),
+  { attack: { price: "0", until: "pick" } },
+  { attack: { price: "10", mode: "faucet-waits", until: "running" } }, { attack: { price: "10", mode: "ledger-waits", until: "sent" } },
+  { attack: { price: "10", mode: "faucet-limit", until: "failed" } }, { attack: { price: "10", mode: "late", until: "failed" } },
 ];
-const label = ({ live = "now", query = "", rest }) => `${live} ?${query}${rest ? " with all details open" : ""}`;
+const label = ({ live = "now", query = "", rest, attack }) =>
+  `${live} ?${query}${rest ? " with all details open" : ""}${attack ? ` attacked with ${attack.price}, ${attack.mode ?? "answered"}` : ""}`;
 
 async function layout() {
   const widths = [320, 360, 390, 430, 600, 760, 761, 820, 861, 981, 1024, 1064, 1280, 1440, 1536, 1620, 1680, 1728, 1920], found = [];
@@ -328,6 +356,115 @@ async function liveBoard() {
   await down.close();
 }
 
+// Longer than the main button ignores presses after an answer.
+const quiet = 1600;
+
+// Somebody who keeps pressing, a little faster than once a second. The first press comes in the tick that draws the answer
+// and the page's clock is moved on between presses, so a slow machine cannot put them outside the quiet time.
+// Leaves what the cards said before the first press in window.answer.
+const pressAtAnswer = page => page.evaluate(() => {
+  const pick = document.querySelector(".pick");
+  new MutationObserver((_, observer) => {
+    if (pick.dataset.kind !== "answered") return;
+    observer.disconnect();
+    window.answer = [...document.querySelectorAll(".oracle")].map(e => e.innerText);
+    const now = performance.now;
+    let at = performance.now();
+    performance.now = () => at;
+    // Like Enter on the button, click() reaches the page as a click with detail 0.
+    for (let i = 0; i < 4; i++, at += 900) document.activeElement.click();
+    performance.now = now;
+  }).observe(pick, { attributeFilter: ["data-kind"] });
+});
+
+async function tryAttack() {
+  const page = await open({ attack: { price: "0", until: "pick" } }), fake = page.control.testnet;
+  const main = page.locator(".try .main"), text = async selector => (await page.locator(selector).innerText()).replace(/\s+/g, " ");
+  check(/above 0 and up to 1000 USD/.test(await text(".wrong")) && !fake.friendbot && await page.locator(".own input").evaluate(e => e === document.activeElement),
+    "a price outside the limits is refused before anything is sent");
+
+  // Keyboard only, from the chips to the answer. The presses while it runs must not count.
+  await page.locator('.chips [value="1.20"]').focus();
+  await page.keyboard.press("ArrowRight");
+  check(await main.innerText() === "Send 10.00 to both feeds", "the arrow keys choose a price");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  fake.mode = "ledger-waits";
+  await page.keyboard.press("Enter");
+  await until(page, "sent").catch(() => {});
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  const waits = await text(".prog");
+  await pressAtAnswer(page);
+  fake.mode = "answers";
+  await page.waitForFunction(() => window.answer, null, { timeout: 20_000 });
+  check(fake.sent.length === 1 && fake.friendbot === 1, "more presses while it runs send nothing", `${fake.sent.length} sent`);
+  check(/Account funded .*One transaction Sent, waiting for the ledger/.test(waits), "the steps show what is under way", waits);
+  const cards = await page.evaluate(() => window.answer);
+  check((await page.locator(".oracle").allInnerTexts()).join() === cards.join() && fake.sent.length === 1, "presses right after the answer neither wipe it nor send again", `${fake.sent.length} sent`);
+  check(/10\.00[^]*9\.00 USD/.test(cards[0]) && /10\.00\s+NORMAL[^]*9\.00 USD/.test(cards[1]) && /none\s+HALT[^]*900% above[^]*0\.00 USD/.test(cards[2]), "three oracles answer a price of 10");
+  check((await page.locator(".after .tx").getAttribute("href")).endsWith(fake.sent[0].hash), "the link is the visitor's own transaction");
+  check(/Several feeds: Normal, price 10\.00.*Halt, no price/.test(await page.locator('.try [role="status"]').textContent()), "the answer is announced");
+  check(await main.evaluate(e => e === document.activeElement), "the focus stays on the button");
+  await page.locator('nav a[href="#agents"]').click();
+  await page.clock.setFixedTime((states.now.now + 120) * 1000);
+  await page.waitForTimeout(5500);
+  await page.locator('nav a[href="#try"]').click();
+  check((await page.locator(".oracle").allInnerTexts()).join() === cards.join(), "the answer stays after leaving the section and a new board");
+  await main.focus();
+  await page.waitForTimeout(quiet);
+  await page.keyboard.press("Enter");
+  check(await page.evaluate(() => document.activeElement.value) === "1.004" && fake.sent.length === 1, "another try starts at the price beside the issuer's and sends nothing yet");
+  await page.locator(".own input").fill("1,004");
+  await page.keyboard.press("Enter");
+  check(/Use a point for decimals/.test(await text(".wrong")) && fake.sent.length === 1, "a price that can be read in two ways is refused with that reason");
+  await page.locator(".own input").fill("0,5");
+  check(await main.innerText() === "Send 0.50 to both feeds", "a comma that can only be the decimal sign is accepted");
+  fake.mode = "faucet-waits";
+  await page.keyboard.press("Enter");
+  await until(page, "running");
+  check(await main.evaluate(e => e === document.activeElement), "Enter in the price field moves the focus to the button");
+  check(/^Funding, \d+ s$/.test(await main.innerText()) && !/sending/i.test(await text(".tg")), "while funding nothing says that it sends", await main.innerText());
+  await page.close();
+
+  const late = await open({ attack: { price: "10", mode: "late", until: "failed" } }), slow = late.control.testnet, again = late.locator(".try .main");
+  check(await again.innerText() === "Check again" && await late.locator(".after .tx").count() === 1, "a timeout offers to check the same transaction");
+  slow.mode = "ledger-waits";
+  await late.waitForTimeout(quiet);
+  await again.click();
+  await late.waitForFunction(() => /still not confirmed/.test(document.querySelector(".after").textContent), null, { timeout: 10_000 });
+  slow.mode = "answers";
+  await late.waitForTimeout(quiet);
+  await again.click();
+  await until(late, "answered");
+  check(slow.sent.length === 1, "checking again sends nothing and finds the answer", `${slow.sent.length} sent`);
+  await late.close();
+
+  const limit = await open({ attack: { price: "10", mode: "faucet-limit", until: "failed" } });
+  check(/limits how many accounts/.test(await limit.locator(".after").innerText()) && await limit.locator(".try .main").innerText() === "Try again"
+    && !limit.control.testnet.sent.length, "a faucet limit is told, with nothing sent");
+  limit.control.testnet.mode = "answers";
+  await limit.locator(".try .main").click();
+  await until(limit, "answered").catch(() => {});
+  check(limit.control.testnet.sent.length === 1, "Try again works at the first press after an error", `${limit.control.testnet.sent.length} sent`);
+  await limit.close();
+
+  const eager = await open({}), taken = eager.control.testnet = testnet(states.now.now), button = eager.locator(".try .main");
+  await button.focus();
+  for (let i = 0; i < 9; i++) {
+    await eager.keyboard.press("Enter");
+    await eager.waitForTimeout(300);
+  }
+  await until(eager, "answered").catch(() => {});
+  check(await eager.locator(".pick").getAttribute("data-kind") === "answered" && taken.sent.length === 1, "nine rapid presses during a run send once and keep the answer", `${taken.sent.length} sent`);
+  await eager.waitForTimeout(quiet);
+  await button.click();
+  await button.click();
+  await until(eager, "answered").catch(() => {});
+  check(taken.sent.length === 2 && taken.sent[1].price === 100_400_000_000_000n, "Send works at the first press after Try another price", `${taken.sent.length} sent`);
+  await eager.close();
+}
+
 async function resizing() {
   const page = await open({ query: "play=1", live: "live", motion: "no-preference" });
   for (let i = 0; i < 40; i++) {
@@ -339,11 +476,11 @@ async function resizing() {
 }
 
 try {
-  const parts = { firstScreen, fonts, replay, liveBoard, resizing, contrast, layout };
+  const parts = { firstScreen, fonts, replay, liveBoard, tryAttack, resizing, contrast, layout };
   // Named parts only, for example: node scripts/render.mjs layout
   await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => parts[name]()));
   check(!errors.length, "no console or page errors", errors.slice(0, 5).join(" | "));
-  check(!outside.length, "no request leaves the page except to the testnet RPC", outside.slice(0, 5).join(" "));
+  check(!outside.length, "no request leaves the page except to the testnet RPC and faucet", outside.slice(0, 5).join(" "));
 } finally {
   await browser.close();
   files.close();
