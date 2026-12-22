@@ -10,6 +10,7 @@
     "deploy": "tsx src/deploy.ts",
     "attack": "tsx src/attack/main.ts",
     "blend": "tsx src/blend/main.ts",
+    "playground": "tsx src/playground/main.ts",
     "status": "tsx src/status.ts",
     "snapshot": "tsx src/snapshot.ts"
   },

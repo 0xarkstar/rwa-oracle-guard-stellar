@@ -24,12 +24,16 @@ function build() {
   return join(root, "contracts/target/stellar");
 }
 
-export function loadWasm(path?: string) {
+export function wasmLoader(path?: string) {
   const dir = path ? resolve(process.env.INIT_CWD ?? process.cwd(), path) : build();
-  function load(name: string) {
+  return (name: string) => {
     const wasm = readFileSync(join(dir, name + ".wasm"));
     return { wasm, hash: createHash("sha256").update(wasm).digest(), spec: contract.Spec.fromWasm(wasm) };
-  }
+  };
+}
+
+export function loadWasm(path?: string) {
+  const load = wasmLoader(path);
   return {
     guard: load(modules.guard), challenge: load(modules.challenge),
     prediction_market: load(modules.predictionMarket), mocks: load(modules.sdexFeed),

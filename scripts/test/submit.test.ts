@@ -83,3 +83,11 @@ it("rounds the resource fee up and caps padded resources at testnet limits", () 
     resourceFee: 1_225_775n,
   });
 });
+
+it("keeps a large rent payment within the 32-bit transaction fee", () => {
+  const data = new SorobanDataBuilder().setResources(1, 0, 100).setResourceFee(3_900_000_000n);
+  padResources(data, false);
+  const { resourceFee } = data.build();
+  expect(resourceFee).toBe(4_293_967_295n);
+  expect(resourceFee + BigInt(txOptions.fee)).toBeLessThan(2n ** 32n);
+});

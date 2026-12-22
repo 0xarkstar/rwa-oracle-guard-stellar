@@ -307,5 +307,64 @@
         "naive": "CCKLRBOYZIN2KYFJPAJ5PJMFUGQ644SVA5MK436AYWYP5E5O3B2VJODT"
       }
     ]
+  },
+  "playground": {
+    "note": "Mock feeds and guards of our own that only this contract uses. No lending pool is involved. The playground contract is admin of both guards and has no function that uses the role.",
+    "deployer": "GAP5BRZGBXVXKK2GWHUAUMI3D4MLX6LMFA7K5I3CMWBR6PM4W5MD2VYD",
+    "contract": "CAEJ2YVHO66QIWQDRSKUHXAO7S6FIECQK55SEOOMYIUWQPOJGCY76JBH",
+    "feedA": "CAHVXSAGXOIKMEFCYHFNSFNRMI3U2P635B3W7GKHTYVQ762CD3QI2D2G",
+    "feedB": "CC7BHG3MKKR25DTCP7GYMCA55NDIHO6JKSWK5FJ33OV7N3Q2XRM6KQNC",
+    "guardWithoutNav": "CCIUMRQYTJHM6WZP2GEXTGYS26WUURJIILIBVHX25PD5S3HAYGTG5RMT",
+    "guardWithNav": "CASNC25OPTDEIBBKIPJCYMA6DEM7YQMKXZQNNLPLL64BLR4I2M5UDOSN",
+    "setup": [
+      {
+        "step": "upload mocks",
+        "hash": "7918ce58b065b174275dffb78472747bf3acc6ac71092b5231c741b13e2ec7d0"
+      },
+      {
+        "step": "upload guard",
+        "hash": "74b44a981405e0fd0c8ecfe98cf1b19cb8027152130155d4930247fb31d5da60"
+      },
+      {
+        "step": "deploy feed A",
+        "hash": "954f30670490d858cf573dbe15258e7a683eccf6f944128dc14a7076fe1e8d59"
+      },
+      {
+        "step": "deploy feed B",
+        "hash": "9fe7e5a0b4ea03efc73ecbaac4ebadb9979dc44ea05338e8382baf9d7e6797b4"
+      },
+      {
+        "step": "deploy guard without NAV",
+        "hash": "4bd97f328369327ec9acf0b4beb6139dd3c902989a1c43d272488275be9f5d19"
+      },
+      {
+        "step": "configure guard without NAV",
+        "hash": "62ee45a9c09f86aca73654b332b340939d1b2733e6a6003b92c4695955004c3b"
+      },
+      {
+        "step": "nominate playground for guard without NAV",
+        "hash": "66a8775a1b1a125ee4bd7f68767db424e62747d087b921e1017e109920d52757"
+      },
+      {
+        "step": "deploy guard with NAV",
+        "hash": "c1443a2d536f9eb5477d5e8907518522173a90f8ebad2ae6f0ed720a42bfddac"
+      },
+      {
+        "step": "configure guard with NAV",
+        "hash": "c3aef547fbb70df56007ac26659562bc043ccc69a23d64a35de1a51e1dbb978f"
+      },
+      {
+        "step": "nominate playground for guard with NAV",
+        "hash": "6af3b0a2c5cd022752c0067d759bfa7c8ac565af91f2bd3ba505b0b4cb96a7f5"
+      },
+      {
+        "step": "upload playground",
+        "hash": "f8f1f90f4bfb56dbab93c0124fee16b67fc846ac7d9d0f046879ba1fa5fddd8a"
+      },
+      {
+        "step": "deploy playground",
+        "hash": "91a161ad40fd7a78a1b01ba2b62b846b402737e917c63f20b5b229ceb4eee885"
+      }
+    ]
   }
 }

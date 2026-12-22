@@ -7,7 +7,7 @@ limit=131072
 target=${CARGO_TARGET_DIR:-target}
 cargo build --release --target wasm32v1-none --workspace --target-dir "$target"
 status=0
-for name in challenge guard mocks prediction_market perp_lite option_lite; do
+for name in challenge guard mocks prediction_market perp_lite option_lite playground; do
   wasm="$target/wasm32v1-none/release/$name.wasm"
   if [ ! -f "$wasm" ] || ! size=$(wc -c < "$wasm"); then
     echo "FAIL $wasm: missing or unreadable" >&2

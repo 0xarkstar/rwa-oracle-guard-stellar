@@ -30,8 +30,7 @@ stellar contract info interface --wasm contracts/target/stellar/guard.wasm --out
 
 The network rejects contract code above 131,072 bytes. The release profile
 strips symbols, and `sh contracts/check-wasm-size.sh` builds every workspace
-contract and checks the Cargo Wasm sizes of `guard`, `challenge`, `mocks` and
-`prediction_market` against that limit.
+contract and checks each Cargo Wasm size against that limit.
 
 ## Interface
 
@@ -500,3 +499,82 @@ querying the oracle. Sep40Only uses only
 Strike is in oracle units. Each unit pays the positive difference between
 settlement price and strike, rounded down to collateral base units and
 limited to `cap`. Premium and cap are in collateral base units.
+
+## Price playground
+
+`playground` lets anyone put a false tUSTRY price into two mock feeds and see, in one
+transaction, what three oracles would tell a lending pool. **No pool, token or balance is
+involved.** The feeds, the guards and the NAV of 1.00 are ours, and the amounts are what a
+pool with a collateral factor of 0.90 *would* lend against 1 tUSTRY.
+
+| Call | Authority | Result or effect |
+| --- | --- | --- |
+| `__constructor(parts)` | deployment | Accept the admin role of both guards, end their setup and publish the first NAV |
+| `attack(price)` | public, no signature needed beyond the fee payer's | Return an `Outcome` and emit it as the event `attacked`. The price is USD with 14 decimals, from 1 unit to 1,000 USD, otherwise `InvalidPrice` |
+
+`Outcome` holds the price, the NAV, the collateral factor in basis points, the ledger time and
+three answers with `would_lend` (rounded down):
+
+| Answer | Oracle | At USD 10 |
+| --- | --- | --- |
+| `single_feed` | `lastprice` of one mock feed | 10, would lend 9 |
+| `guard_without_nav` | The guard on both feeds, `nav: None` | 10 in NORMAL, would lend 9 |
+| `guard_with_nav` | The same guard with a NAV of 1.00 | No price in HALT (`NAV_DEVIATION`), would lend 0 |
+
+From 0.5% off the NAV the third answer is CAUTION with the price clamped to 0.995 or 1.005,
+and from 3% it is HALT. Exactly 0.5% is still NORMAL and exactly 3% still CAUTION.
+
+- **Same config.** Both guards take the limits of the live tUSTRY entry and differ only in the
+  NAV. Three checks are off in both: market hours (`always_open`), market snapshots and the
+  token freeze. With market hours the answer would depend on the time of the visit.
+- **`evaluate`, not `refresh`.** `evaluate` stores nothing. A `refresh` during the attack would
+  store the false price as the last NORMAL price of the guard without the NAV. The answer follows
+  the guard's SEP-40 rule, so HALT serves no price.
+- **After each call** both feeds hold 1.00 again, because the call sets them back before it ends.
+  Anyone can also write to the mock feeds directly. The next call overwrites that first.
+- **NAV.** The first call after 24 hours sets the feeds to 1.00, publishes the NAV and refreshes both
+  guards before the attack. The age limit is 4 days. Publishing in every call would write a new
+  guard entry each time, and visitors who simulated together would make each other fail. If the 24
+  hours end between a visitor's simulation and execution, that transaction fails without effect
+  and has to be simulated again. The function in `web/src/data/playground.ts` does this once.
+- **No keys.** The playground is admin of both guards and the only NAV publisher, and it has no
+  function that uses the admin role. Guardian and issuer are the address of a mock feed,
+  which cannot sign. So nobody can halt, change or repair the guards. A new deployment replaces them.
+
+### After a long pause
+
+Nothing has to run between calls. Entries that expire are archived, and the next call restores
+them: the simulation lists them and the network restores them inside the same transaction.
+
+| Entry | Expires on testnet |
+| --- | --- |
+| The price in each mock feed | 7 days after it was created or restored. Calls do not extend it |
+| Playground and feed instances and code | 7 to 14 days after the last call |
+| Guard instances, code and stored state | 30 to 60 days after the last call. A refresh of any guard with the same Wasm extends the code |
+
+The visitor's account pays the rent. A normal call costs about 0.002 XLM. The largest payment comes
+from the guard's code, for which 60 days cost about 340 XLM at testnet's rate on 2026-12-22. A
+call after a year would pay about 370 XLM in all. This is calculated from local
+measurements and that rate, not observed. Friendbot gives 10,000 XLM. One transaction can pay at most 429 XLM,
+so if rent rises by more than about 15%, the code has to be extended first in a transaction
+of its own (`ExtendFootprintTTL`, or `RestoreFootprint` once archived), which anyone can send.
+
+### Resources of one transaction
+
+| | Limit | Normal call, on testnet | Call that publishes the NAV, local | Call after a year, local |
+| --- | ---: | ---: | ---: | ---: |
+| Instructions | 400,000,000 | 10.1 million | 20.8 million | 21.8 million |
+| Disk read bytes | 200,000 | 0 | 408 | 71,364 |
+| Write bytes | 132,096 | 696 | 5,548 | 71,884 |
+| Written entries | 200 | 4 | 23 | 32 |
+
+The local columns come from the release Wasm in the SDK's test host.
+
+```sh
+cargo test --manifest-path contracts/Cargo.toml -p playground
+npm --prefix scripts run playground -- attack 10
+npm --prefix scripts run playground -- deploy --replace
+```
+
+`attack` needs no key: it funds a new account with Friendbot. `deploy` does the same, keeps its key in memory
+only and records the new IDs in `deployments/testnet.json`.
