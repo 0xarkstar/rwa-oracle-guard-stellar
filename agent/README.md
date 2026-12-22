@@ -100,6 +100,18 @@ The watcher checks the same SDEX price the reporter computed. It compares that p
 
 The watcher submits these findings, `FalseSnapshot` and `NavMisreport` as optimistic evidence. The contract judges `LiveStateMismatch` directly. Public mock feeds make the demo unsuitable for real economic incentives.
 
+## USTRY mirror
+
+When `deployments/testnet.json` has `mirror.market` and `mirror.publishedValue`, each loop pass also copies two mainnet prices of USTRY to these testnet feeds. `src/mirror.ts` reads them from [Reflector DEX and the published-value contract](../shared/ustry.ts) by simulation only. It asks two public servers at once and gives up after 5 seconds. The feeds answer SEP-40 `lastprice(Other("USTRY"))` with 14 decimals and the timestamp of the source.
+
+The feeds are two instances of this project's own [mirror contract](../contracts/README.md#ustry-mirror). Its only writer is the account given at deployment, which must be the market maker. The mirror writes when the price differs by at least 1 bp or the source's timestamp has advanced by at least 300 seconds. It refuses a price that is not positive (`not_positive`), later than the testnet ledger (`future`), older than one hour (`stale`) or older than the stored one (`older`) and logs that word as the result. The feed then keeps its last timestamp and ages.
+
+## Desk prices and collateral price clock
+
+When `deployments/testnet.json` has `desk` (a contract ID), the loop calls `sync()` on it whenever the prices in the two mirror contracts differ from those of the last confirmed `sync()`. The desk then copies them into its own feeds.
+
+When `deployments/testnet.json` has `collateralPrice.contract` and `collateralPrice.asset` (a token contract), the loop also calls `observe(Stellar(asset))` on that contract, after the mirror and the desk. It does so on the first pass at least 300 seconds after the last confirmed call and signs with the agent account, as for `sync`. Neither call asks for authorisation. A failed call is logged and tried again on the next pass.
+
 ## Settings
 
 The process reads optional environment variables directly. Tune the 250 bps move threshold to the maker spread and keep quotes centered on NAV as it changes. Tune the volume and account cutoffs for the market. At the defaults, a cycle involving three accounts and at least $1,000 of volume can escape both trade rules if there is no self-cross.

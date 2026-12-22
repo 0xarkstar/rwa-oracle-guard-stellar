@@ -218,11 +218,3 @@ export function contractCounts(command: string, output: string): Count {
   if (!crates.length) throw new Error("No contract tests found");
   return { command, text: `${crates.reduce((sum, [, count]) => sum + count, 0)} (${crates.map(c => c.join(" ")).join(", ")})` };
 }
-
-export function fillCounts(text: string, counts: Count[]) {
-  return counts.reduce((all, { command, text: count }) => {
-    const row = all.split("\n").find(line => line.startsWith(`| \`${command}\` |`));
-    if (!row) throw new Error("Missing row for " + command);
-    return all.replace(row, () => `| \`${command}\` | ${count} |`);
-  }, text);
-}

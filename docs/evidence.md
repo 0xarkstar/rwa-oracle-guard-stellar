@@ -92,7 +92,7 @@ Read on 2026-12-22 between 04:45 and 05:50 UTC with simulated calls, which send 
 
 | Pool on Stellar mainnet | Real-world assets | Oracle of the pool | The one source |
 | --- | --- | --- | --- |
-| Etherfuse, `CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI` | USTRY, CETES, TESOURO | `CAVRP26CWW6IUEXBRA3Q2T2SHBUVBC2DF43M4E23LEZGW5ZEIB62HALS` | Issuer's value, price contract `CBWUSO5XZICR4FPKAQ4YDIYNZ2T26QMKUHWOSMPMWTXHFP3SJTAXGNCK` |
+| Etherfuse, `CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI` | USTRY, CETES, TESOURO | `CAVRP26CWW6IUEXBRA3Q2T2SHBUVBC2DF43M4E23LEZGW5ZEIB62HALS` | Published value, price contract `CBWUSO5XZICR4FPKAQ4YDIYNZ2T26QMKUHWOSMPMWTXHFP3SJTAXGNCK` |
 | Orbit, `CAE7QVOMBLZ53CDRGK3UNRRHG5EZ5NQA7HHTFASEMYBWHG6MDFZTYHXC` | USTRY, CETES | `CAD2MCFUXSNE4NU3G3YQUIWRZYPAUIPN45NHQCEBGJXRGFXU62JQOTUU` | Reflector DEX |
 | YieldBlox, `CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS` | USTRY, CETES, no longer collateral | `CD74A3C54EKUVEGUC6WNTUPOTHB624WFKXN3IYTFJGX3EHXDXHCYMXXR` | Reflector DEX |
 | Blent Covered, `CCH3BNZWTTBB2AKX6NT5OGKQSWP4UNBIKRTRMRDKKJLPMFKULHQZC3XD` | USTRY | `CDN7JD6SP32RZHB3DHK4S4AWCCQF6GYIUO455UCR4RGRZILZDRD24N36` | Reflector DEX |
@@ -110,7 +110,7 @@ Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, the
 | deJAAA | none | Precept deJAAA/USDC | none |
 | USPC | none | Precept USPC/USDC | none |
 
-- **Etherfuse's price contract follows the issuer's published cost, not the market.** At 15:23 UTC it gave USTRY at 1.084422, the issuer's public cost was 1.084423 and Reflector DEX had 1.083012. The contract rose in each of the twelve five-minute prices we read. For CETES and TESOURO it stores an exchange rate oracle. Its prices were within 0.03% of the issuer's cost in pesos and reais, converted with that oracle.
+- **The price contract that the Etherfuse pool reads follows the issuer's published cost, not the market.** The pool's admin account also publishes its values. The `stellar.toml` of the issuer, Etherfuse, lists neither that account nor the contract, so we do not know that the issuer runs it. At 15:23 UTC it gave USTRY at 1.084422, the issuer's public cost was 1.084423 and Reflector DEX had 1.083012. The contract rose in each of the twelve five-minute prices we read. For CETES and TESOURO it stores an exchange rate oracle. Its prices were within 0.03% of the issuer's cost in pesos and reais, converted with that oracle.
 - **deJAAA** is read from the RedStone feed `deJAAA_FUNDAMENTAL/USD`. That this is not a market price follows from the name. We did not see the method.
 - **USPC** is read from its net asset value, as [Precept's configuration](https://raw.githubusercontent.com/Templar-Protocol/precept/HEAD/registry/configs/uspc-usdc.json) says.
 
@@ -196,11 +196,11 @@ Five of the seven pools read an oracle that refuses a large step between two pri
 | --- | ---: | --- | --- |
 | YieldBlox | 10% | Market price, Stellar DEX | Setting read, deployed code run |
 | Blent Covered, YieldBlent | 2% | Market price, Stellar DEX | Setting read, deployed code run |
-| Etherfuse | 5% | Published value, from the issuer | Setting read, deployed code run |
+| Etherfuse | 5% | Published value | Setting read, deployed code run |
 | Precept deJAAA/USDC | 2% | Published value | Decoded only, not run |
 | Orbit, Precept USPC/USDC | none found | | Storage and settings read |
 
-Etherfuse's price contract has a limit of its own. In a run of its deployed code with the mainnet setting, 5%, it refused updates of +6% and -6% and kept the old value. The deJAAA limit is a circuit breaker in the pool's source list. Its stored entry ends with rule 0, the number 0.02 and "enforced". In the [published code](https://github.com/Templar-Protocol/contracts/blob/eea0060d4eda3459599031722d88201fb1139d6a/contract/proxy-oracle/kernel/src/proxy/circuit_breaker/rule.rs) rule 0 is `StepwiseChange`, which trips when two neighbouring prices differ by more than that share. We did not compare that code with the deployed one.
+The price contract that the Etherfuse pool reads has a limit of its own. In a run of its deployed code with the mainnet setting, 5%, it refused updates of +6% and -6% and kept the old value. The deJAAA limit is a circuit breaker in the pool's source list. Its stored entry ends with rule 0, the number 0.02 and "enforced". In the [published code](https://github.com/Templar-Protocol/contracts/blob/eea0060d4eda3459599031722d88201fb1139d6a/contract/proxy-oracle/kernel/src/proxy/circuit_breaker/rule.rs) rule 0 is `StepwiseChange`, which trips when two neighbouring prices differ by more than that share. We did not compare that code with the deployed one.
 
 For the `max_dev` limits, the [published code](https://github.com/blend-capital/oracle-aggregator/blob/v2.0.0/src/price_data.rs) compares the newest price with the one before it, usually five minutes older. If the difference is above the limit it returns no price. This script applies that rule:
 
@@ -305,15 +305,15 @@ Our agent account paid our distributor account through our own server on 2026-12
 
 ## Tests
 
-`npm --prefix scripts run test-counts` runs all suites and rewrites this table. The skipped web test sends a real transaction to testnet and runs only on request.
+`npm --prefix scripts run test-counts` runs all suites below and prints how many tests passed in each. This page states no counts, because they change with the code.
 
-| Command | Passing tests |
-| --- | ---: |
-| `cargo test --manifest-path contracts/Cargo.toml` | 167 (guard 65, prediction_market 33, challenge 32, perp_lite 14, option_lite 13, playground 10) |
-| `npm --prefix agent test` | 126 |
-| `npm --prefix scripts test` | 143 |
-| `npm --prefix web test` | 136, 1 skipped |
-| `npm --prefix x402 test` | 32 |
+- `cargo test --manifest-path contracts/Cargo.toml`
+- `npm --prefix agent test`
+- `npm --prefix scripts test`
+- `npm --prefix web test`
+- `npm --prefix x402 test`
+
+A few tests are skipped because they need the network. They run only on request: `PLAYGROUND_LIVE=1` sends a real transaction to testnet, `MAINNET_LIVE=1` only reads prices on mainnet.
 
 ## What is mocked
 

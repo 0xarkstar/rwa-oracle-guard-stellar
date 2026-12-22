@@ -99,7 +99,7 @@ async function insist<T>(secs: number, ask: () => Promise<T>): Promise<T | undef
 
 // Ledger time, because the visitor's clock can be wrong. RPC tells it with every answer about a transaction,
 // also one that cannot exist. getLatestLedger would add the whole ledger, a megabyte or more.
-const ledgerTime = async (server: Server) => Number((await server.getTransaction("0".repeat(64))).latestLedgerCloseTime);
+export const ledgerTime = async (server: Pick<Server, "getTransaction">) => Number((await server.getTransaction("0".repeat(64))).latestLedgerCloseTime);
 
 // Funds the account and returns it as RPC first shows it.
 async function fund(server: Server, address: string) {

@@ -386,6 +386,22 @@ evidence. Challenge tests register both contracts and use the SDK host's
 Stellar Asset Contract for transfers. The freeze test exercises SAC
 authorization. No live market data or off-chain attestation service is included.
 
+## USTRY mirror
+
+`mirror` holds a copy of one mainnet USTRY price on testnet, written by our keeper
+([agent/README.md](../agent/README.md#ustry-mirror)). One instance per price. The price is real, the feed is ours.
+
+| Call | Authority | Result or effect |
+| --- | --- | --- |
+| `__constructor(writer)` | deployment | Fix the only account that may write. It cannot be changed |
+| `set(data)` | writer | Store `price` (14 decimals) and the source's `timestamp`. The contract then stays live for at least 30 days, 60 at most |
+| `lastprice(asset)` | anyone | The stored `PriceData` for `Other("USTRY")`. None for other assets and before the first write |
+| `decimals()`, `writer()` | anyone | 14, and the writer's address |
+
+`set` fails with `InvalidPrice` (1) for a price of zero or less, `FutureTime` (2) for a time later than the
+ledger and `OlderTime` (3) for a time before the stored one. The contract does not know mainnet: whoever holds
+the writer's key can store a false price.
+
 ## Binary prediction markets
 
 One `prediction_market` instance holds multiple markets. From the repository

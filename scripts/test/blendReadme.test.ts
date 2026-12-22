@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { checked, contractCounts, evidenceBlock, fill, fillCounts, fillEvidence, linked, readmeBlock, type ChainFacts, type NavRecord } from "../src/blend/readme.js";
+import { checked, contractCounts, evidenceBlock, fill, fillEvidence, linked, readmeBlock, type ChainFacts, type NavRecord } from "../src/blend/readme.js";
 
 const root = new URL("../../", import.meta.url);
 const hash = (digit: string) => digit.repeat(64);
@@ -149,6 +149,4 @@ test result: ok. 12 passed; 0 failed; 0 ignored
 test result: ok. 0 passed; 0 failed; 0 ignored`;
   const count = contractCounts("cargo test", output);
   expect(count.text).toBe("15 (guard 12, market 3)");
-  expect(fillCounts("top\n| `cargo test` | 1 |\nend", [count])).toBe("top\n| `cargo test` | 15 (guard 12, market 3) |\nend");
-  expect(() => fillCounts("no table", [count])).toThrow("Missing row");
 });

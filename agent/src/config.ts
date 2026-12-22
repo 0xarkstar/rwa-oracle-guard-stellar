@@ -12,11 +12,18 @@ type Network = {
 export type Deployment = Network & Contracts & {
   cetes: string;
   markets: (number | string | { id: number | string })[];
+  // Two instances of contracts/mirror that repeat the mainnet prices of USTRY. Without them nothing is mirrored.
+  mirror?: { market: string; publishedValue: string };
+  // The collateral_price contract and the token whose clock the keeper runs.
+  collateralPrice?: { contract: string; asset: string };
+  // The desk contract, which copies the mirrored prices into its own feeds. Needs `mirror`.
+  desk?: string;
 };
 export class SetupError extends Error {}
 
 export function deployment(file = new URL("../../deployments/testnet.json", import.meta.url)): Deployment {
   let data: Network & { contracts: Contracts; markets: { guard: string; naive: string };
+    mirror?: Deployment["mirror"]; collateralPrice?: Deployment["collateralPrice"]; desk?: string;
     etherfuseSandbox: { assets: { CETES: { sacId: string } } } };
   try {
     data = JSON.parse(readFileSync(file, "utf8"));
@@ -26,7 +33,7 @@ export function deployment(file = new URL("../../deployments/testnet.json", impo
   function missing(name: string): never {
     throw new SetupError(`Missing deployments/testnet.json entry ${name}. Run the testnet contract deployment step.`);
   }
-  const { networkPassphrase, rpcUrl, horizonUrl, contracts, markets, assets, etherfuseSandbox } = data;
+  const { networkPassphrase, rpcUrl, horizonUrl, contracts, markets, assets, etherfuseSandbox, mirror, collateralPrice, desk } = data;
   if (networkPassphrase !== Networks.TESTNET) throw new SetupError("Expected Stellar testnet");
   for (const name of contractNames) {
     if (!contracts?.[name]) missing(`contracts.${name}`);
@@ -40,7 +47,14 @@ export function deployment(file = new URL("../../deployments/testnet.json", impo
   }
   const cetes = etherfuseSandbox?.assets?.CETES?.sacId;
   if (!cetes) missing("etherfuseSandbox.assets.CETES.sacId");
-  return { networkPassphrase, rpcUrl, horizonUrl, assets, cetes, ...contracts, markets: [markets.guard, markets.naive] };
+  for (const name of ["market", "publishedValue"] as const) {
+    if (mirror && !mirror[name]) missing(`mirror.${name}`);
+  }
+  for (const name of ["contract", "asset"] as const) {
+    if (collateralPrice && !collateralPrice[name]) missing(`collateralPrice.${name}`);
+  }
+  return { networkPassphrase, rpcUrl, horizonUrl, assets, cetes, ...contracts, markets: [markets.guard, markets.naive],
+    mirror, collateralPrice, desk };
 }
 
 export const assetNames = ["tUSTRY", "CETES", "XLM"] as const;

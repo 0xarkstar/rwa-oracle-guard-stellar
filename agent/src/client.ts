@@ -133,6 +133,10 @@ export class Client {
     return this.write(this.ids.guard, "publish_nav",
       [asset(a), address(publisher.publicKey()), i128(p.price), u64(p.timestamp)], publisher);
   }
+  feed_price(feed: string, a: Asset) { return this.read<Price | null>(feed, "lastprice", asset(a)); }
+  sync(desk: string) { return this.write(desk, "sync", []); }
+  observe(contract: string, a: Asset) { return this.write(contract, "observe", [asset(a)]); }
+  set_mirror(feed: string, p: Price) { return this.write(feed, "set", [price(p)], this.signers.marketMaker); }
   set_sep(feed: string, a: Asset, p: Price) {
     return this.write(feed, "set_sep", [asset(a), price(p), sc(14, { type: "u32" })], this.signers.marketMaker);
   }
