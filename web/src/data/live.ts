@@ -127,7 +127,7 @@ async function evaluate(server: Server, asset: Asset): Promise<Check> {
   return summary(native(answer.result.retval));
 }
 
-export async function readBoard(server: Server, readAt: number): Promise<Board> {
+async function readBoard(server: Server, readAt: number): Promise<Board> {
   const names = ["Latest", "History", "Config", "Snapshot", "Nav"];
   const [values, checks] = await Promise.all([
     readAll(server, assets.flatMap(({ asset }) =>
@@ -298,7 +298,7 @@ function reaction([status, detail, price]: [string, (bigint | [string, number?])
   return { status, reason: detail[0], ...(detail[1] !== undefined && { reasons: reasons(detail[1]) }) };
 }
 
-export async function readConsumers(server: Server): Promise<Consumers> {
+async function readConsumers(server: Server): Promise<Consumers> {
   const { contracts, consumers: ids, markets } = deployment;
   const list = [
     { name: "prediction_market", contract: contracts.predictionMarket, key: "Market", ids: markets },

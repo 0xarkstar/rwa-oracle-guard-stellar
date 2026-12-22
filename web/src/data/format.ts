@@ -1,5 +1,5 @@
 export const priceDecimals = 14;
-export const tokenDecimals = 7;
+const tokenDecimals = 7;
 
 // Exact decimal text. Trailing zeros are dropped down to `min` places.
 export function decimal(value: bigint | string, decimals: number, min = 0) {

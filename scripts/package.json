@@ -17,6 +17,9 @@
     "snapshot": "tsx src/snapshot.ts"
   },
   "dependencies": { "@stellar/stellar-sdk": "17.5.0" },
+  "overrides": {
+    "axios": "1.23.0"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "tsx": "^4.23.16",

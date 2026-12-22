@@ -72,7 +72,7 @@ In [the run of 2026-12-22](../runs/live-mismatch-1797900500938.json) the stored 
 
 `.github/workflows/keeper.yml` runs `demo:loop` for 320 minutes. A new run is scheduled every hour, only one runs at a time and the next waits for the current one. GitHub can delay or drop scheduled runs, so short gaps are possible.
 
-It reads the keys from the repository secret `STELLAR_TESTNET_ROLE_KEYS`. Without the secret it prints a notice and exits 0. The secret holds only the six roles the operator loads, not the issuer, admin or guardian. Set it only once the repository is public. The keeper runs almost all day, and in a private repository that uses up the account's GitHub Actions minutes. The owner can set it without printing it.
+It reads the keys from the repository secret `STELLAR_TESTNET_ROLE_KEYS`. Without the secret it prints a notice and exits 0. The secret holds only the six roles the operator loads, not the issuer, admin or guardian. Leave it unset in a private copy: the keeper runs almost all day and would use up the account's GitHub Actions minutes. It can be set without printing it.
 
 ```sh
 jq -c '{agent, attester, marketMaker, trader, navPublisher, navPublisher2}' .keys/testnet.json |
@@ -116,7 +116,7 @@ The process reads optional environment variables directly. Tune the 250 bps move
 | ANTHROPIC_API_KEY | unset | Enable an optional Claude Messages explanation of the finding |
 | AGENT_LLM_MODEL | claude-haiku-5-5 | Messages model |
 
-The demo starts at a 10 tUSDC bond. Each pending or open claim on the same asset doubles the next bond. Closed claims also count until 3,600 seconds after their commit. The current contract counts refunded claims during that window. Once guard hardening is deployed, refunded claims will no longer count. The default cap covers two doublings (20 and 40 tUSDC). Above the cap the watcher logs `over_max` and skips the claim.
+The demo starts at a 10 tUSDC bond. Each pending or open claim on the same asset doubles the next bond. Accepted, rejected and expired claims also count until 3,600 seconds after their commit. Refunded claims do not. The default cap covers two doublings (20 and 40 tUSDC). Above the cap the watcher logs `over_max` and skips the claim.
 
 Rules alone decide whether to file. When enabled, Claude receives the finding including its public trade data. The explanation is capped at 80 words. Missing credentials and service failures use a template.
 
