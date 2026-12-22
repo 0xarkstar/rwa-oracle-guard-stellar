@@ -1,3 +1,4 @@
+import { blendReplay } from "./blendReplay";
 import { assetCode } from "./deployment";
 import { token, usd } from "./format";
 import type { GuardState, Reaction } from "./live";
@@ -6,7 +7,7 @@ import times from "./tx-times.json";
 
 export type Lane = "attacker" | "naive" | "guard" | "watcher";
 export type GuardView = {
-  state: GuardState; reasons: string[]; price: string; nav: string | null; median: string | null; roundTs: number;
+  state: GuardState; reasons: string[]; price: string | null; nav: string | null; median: string | null; roundTs: number;
 };
 export type Step = {
   // Ledger close time. A read-only step has no transaction and carries the time of the read.
@@ -269,6 +270,7 @@ function summarize(asset: string, during: GuardView, naive: Answers | null, guar
 const scenarios = ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch"];
 
 function replay(path: string, run: Run): Replay {
+  if (run.scenario === "blend-pool") return blendReplay(path, run);
   if (!scenarios.includes(run.scenario)) throw new Error("Unknown scenario: " + run.scenario);
   if (run.status !== "complete") throw new Error("The run is " + run.status);
   const { after, expiry, restored } = run.guard;

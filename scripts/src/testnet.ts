@@ -21,6 +21,27 @@ export const deployRoles = ["admin", ...newRoles] as const;
 export const keyRoles = [...roles, ...deployRoles] as const;
 export type KeyRole = typeof keyRoles[number];
 
+// Accounts used only by the Blend pools. The deployment check in loadKeys does not know them.
+export const blendRoles = ["blendAdmin", "blendLender", "blendAttacker", "blendBorrower"] as const;
+export type BlendRole = typeof blendRoles[number];
+
+function addRoles<T extends Record<string, string>>(secrets: T, missing: readonly string[]): T {
+  const added = Object.fromEntries(missing.map(role => [role, Keypair.random().secret()]));
+  const upgraded = { ...secrets, ...added };
+  const temp = new URL(`testnet-${process.pid}.tmp`, keyFile);
+  writeFileSync(temp, JSON.stringify(upgraded), { mode: 0o600, flag: "wx" });
+  renameSync(temp, keyFile);
+  return upgraded;
+}
+
+export function loadBlendKeys(create = false): Record<BlendRole, Keypair> {
+  let secrets: Record<string, string> = JSON.parse(readFileSync(keyFile, "utf8"));
+  const missing = blendRoles.filter(role => !Object.hasOwn(secrets, role));
+  if (missing.length && !create) throw new Error("Run blend -- setup first");
+  if (missing.length) secrets = addRoles(secrets, missing);
+  return Object.fromEntries(blendRoles.map(role => [role, Keypair.fromSecret(secrets[role])])) as Record<BlendRole, Keypair>;
+}
+
 export function loadKeys(create = true, upgrade = create): Record<KeyRole, Keypair> {
   let secrets: Record<KeyRole, string>;
   try {
@@ -32,14 +53,7 @@ export function loadKeys(create = true, upgrade = create): Record<KeyRole, Keypa
     writeFileSync(keyFile, JSON.stringify(secrets), { mode: 0o600, flag: "wx" });
   }
   const missing = (create ? deployRoles : newRoles).filter(role => !Object.hasOwn(secrets, role));
-  if (upgrade && missing.length) {
-    const upgraded = { ...secrets };
-    for (const role of missing) upgraded[role] = Keypair.random().secret();
-    const temp = new URL(`testnet-${process.pid}.tmp`, keyFile);
-    writeFileSync(temp, JSON.stringify(upgraded), { mode: 0o600, flag: "wx" });
-    renameSync(temp, keyFile);
-    secrets = upgraded;
-  }
+  if (upgrade && missing.length) secrets = addRoles(secrets, missing);
   return Object.fromEntries(keyRoles.map(role => [role, Keypair.fromSecret(secrets[role])])) as Record<KeyRole, Keypair>;
 }
 

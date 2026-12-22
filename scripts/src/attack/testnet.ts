@@ -128,18 +128,18 @@ export function connect(record: Run, d: Deployment, readOnly = false) {
   async function waitHorizon(closeTime: number) {
     while (await horizonNow() < closeTime) await wait(1500);
   }
-  async function pump(label = "thin-pump") {
+  async function pump(label = "thin-pump", buyer = signers().trader, price = pumpPrice) {
     const key = signers();
     step(label);
     const { tUSTRY: selling, tUSDC: buying } = pair;
     const offers = await horizon.offers().forAccount(pub.marketMaker).limit(200).call();
     const asks = offers.records.filter(o => o.selling.asset_code === selling.code && o.buying.asset_code === buying.code &&
       o.selling.asset_issuer === pub.issuer && o.buying.asset_issuer === pub.issuer);
-    const operations = pumpOperations(asks, pub.trader, pub.issuer);
+    const operations = pumpOperations(asks, buyer.publicKey(), pub.issuer, price);
     const builder = new TransactionBuilder(await server.getAccount(pub.marketMaker), txOptions);
     for (const op of operations) builder.addOperation(op);
     const tx = builder.setTimeout(180).build();
-    tx.sign(key.marketMaker, key.trader);
+    tx.sign(key.marketMaker, buyer);
     const hash = Buffer.from(tx.hash()).toString("hex");
     record.transactions.push({ step: label, hash });
     await submit(server, tx, label);
@@ -180,16 +180,17 @@ export type Chain = ReturnType<typeof connect>;
 
 // Keep both maker levels alive and restore their exact quotes in the same transaction.
 type Ask = Pick<Horizon.ServerApi.OfferRecord, "amount" | "id" | "price_r">;
-export function pumpOperations(asks: Ask[], trader: string, issuer: string) {
+const pumpPrice = { n: 6, d: 5 };
+export function pumpOperations(asks: Ask[], trader: string, issuer: string, pumped = pumpPrice) {
   if (!asks.length || asks.some(a => Number(a.amount) <= 0.1)) throw new Error("Need funded demo asks");
   const { tUSTRY: selling, tUSDC: buying } = demoAssets(issuer);
   const quote = (a: Ask, price: { n: number; d: number }) => Operation.manageSellOffer({
     selling, buying, offerId: String(a.id), amount: a.amount, price,
   });
   return [
-    ...asks.map(a => quote(a, { n: 6, d: 5 })),
+    ...asks.map(a => quote(a, pumped)),
     Operation.pathPaymentStrictReceive({
-      source: trader, destination: trader, sendAsset: buying, sendMax: "0.12", destAsset: selling, destAmount: "0.1",
+      source: trader, destination: trader, sendAsset: buying, sendMax: String(pumped.n / pumped.d / 10), destAsset: selling, destAmount: "0.1",
     }),
     ...asks.map(a => quote(a, a.price_r)),
   ];

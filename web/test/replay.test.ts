@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { deployment } from "../src/data/deployment";
 import { activity, replays, unusable } from "../src/data/replay";
 import { runs } from "../src/data/runs";
 import times from "../src/data/tx-times.json";
@@ -8,8 +9,10 @@ const find = (scenario: string) => replays.find(r => r.scenario === scenario)!;
 it("turns every committed run record into steps in ledger order", () => {
   expect(unusable).toEqual([]);
   expect(replays.map(r => r.scenario)).toEqual(
-    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch"]);
-  expect(Object.keys(times).sort()).toEqual(runs.flatMap(({ run }) => run.transactions.map(t => t.hash)).sort());
+    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch", "blend-pool"]);
+  // The agent logs a challenge's outcome again in a later run, so records can share a hash.
+  const hashes = new Set([...runs.flatMap(({ run }) => run.transactions), ...deployment.blend.setup].map(t => t.hash));
+  expect(Object.keys(times).sort()).toEqual([...hashes].sort());
   for (const { steps } of replays.slice(0, 5)) {
     const ledgers = steps.map(s => s.ledger!);
     expect(ledgers).toEqual([...ledgers].sort((a, b) => a - b));

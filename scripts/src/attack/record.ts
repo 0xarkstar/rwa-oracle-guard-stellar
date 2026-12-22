@@ -13,7 +13,7 @@ export type ChallengeSummary = {
   transactions: { commit?: string; reveal?: string; finalize?: string; outcome?: string };
 };
 export type Run = {
-  scenario: Scenario; network: "testnet"; startedAt: string; finishedAt?: string;
+  scenario: Scenario | "blend-pool"; network: "testnet"; startedAt: string; finishedAt?: string;
   asset: string; contracts: object; markets?: object; consumers?: object;
   transactions: Transaction[]; watcher: WatcherEvent[]; challenges?: ChallengeSummary[];
   guard: { before?: Guard; after?: Guard; restored?: Guard; [stage: string]: Guard | undefined };
@@ -29,7 +29,7 @@ export function recordPath(record: Pick<Run, "scenario" | "startedAt">) {
   return `runs/${record.scenario}-${Date.parse(record.startedAt)}.json`;
 }
 
-export function linkRun(text: string, name: Scenario, path: string, transactions: Transaction[]) {
+export function linkRun(text: string, name: Run["scenario"], path: string, transactions: Transaction[]) {
   const links = transactions.map(({ step, hash }) => {
     if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid transaction hash");
     return `[${step} ${hash.slice(0, 8)}](https://stellar.expert/explorer/testnet/tx/${hash})`;

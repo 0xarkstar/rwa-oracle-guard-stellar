@@ -97,5 +97,125 @@
     "closeTs": 1797725760,
     "guard": "11",
     "naive": "12"
+  },
+  "blend": {
+    "note": "Blend v2 contracts deployed by us from the Wasm hashes Blend published on testnet, with a mock backstop token (tBLND, tBUSD). blendAdmin owns both pools.",
+    "publicKeys": {
+      "blendAdmin": "GCSCA63MON236G2PUJNQ25KCN5K3DVP2B7AYLJVPFSXLL6UIFDWJMP2X",
+      "blendLender": "GALJ2N3SHZOGREIOZDFWDKTHUXJZIGG2MLBXCAAQA72RWXNGLLEYJKDW",
+      "blendAttacker": "GBNKZ3IVGJ5YB3ZKLBXLJYTOEHFD56JANZLUFQG3FDANNHSUCZ65HSGD",
+      "blendBorrower": "GDOHAXBLG3K6524OL4F3DA7IK2VJQQLEBJS2V67RMQQIFM64FCLYS2US"
+    },
+    "tokens": {
+      "tBLND": "CBEPA7EBD4MNFEA6DYYKH4LPBSL4X6ANI6ANLLL5SEMY5NBIPM24PZNT",
+      "tBUSD": "CA4QO5TVLD5KKJY4J4M5AJ47ABTIF3NZ2RFT2MPM736G5HY66E7ERU3M"
+    },
+    "collateral": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+    "borrowable": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC",
+    "comet": "CCNXF7MOKEP22Y2K7ZOLMA6ZSN26HYXBA77Q6MZXATVZ2PXTBG467B67",
+    "poolFactory": "CC2PVF76UJXKLN7QUWTH5KNDF2ULJ76XRDF6ZUGFGB56RLSH4GDZ3UIC",
+    "backstop": "CDUOE6M7JI3HVDHGS6RLFHB7W6KGZ5ZCXU755S6GTHKMPAD5XPEMLZWO",
+    "setup": [
+      {
+        "step": "deploy SAC tBLND",
+        "hash": "671132262b7693d721683261fa7599c970023605dd8763d3fdd4ea56e2d9b49c"
+      },
+      {
+        "step": "deploy SAC tBUSD",
+        "hash": "9e8ec7fd3cd12d286cc63fe4e0ddbbbdb768faebeaeba06b3f7184e022c9d233"
+      },
+      {
+        "step": "Comet factory new_c_pool",
+        "hash": "b036700a9fa2f89d84604b0c6ebd1b5ecee14d14d85de6b3ed7daecece544945"
+      },
+      {
+        "step": "deploy Blend pool factory",
+        "hash": "fe15947773bd6faa6c99c52b37ad4d47c9ee639f665ca84e4367bf20dbb17d12"
+      },
+      {
+        "step": "deploy Blend backstop",
+        "hash": "c4f00b4bf7983735845e50a71ca1fa6e7c2478066996d69afac6a8f1fc0c74df"
+      },
+      {
+        "step": "pool factory deploy guard",
+        "hash": "2e25ee41aef830f3cdaa95bacdb2aeee83251f3e60c7ce30f66f52e30c9730f5"
+      },
+      {
+        "step": "queue collateral reserve guard",
+        "hash": "bf78209bc9f1e90f7773356629f31925f97d4383a2e21adca85a435a1ea407c1"
+      },
+      {
+        "step": "set collateral reserve guard",
+        "hash": "803a34166cfcabb5819b3d2824d281956aa77ce6cd1dddf2e6f00213a1e2c45d"
+      },
+      {
+        "step": "queue borrowable reserve guard",
+        "hash": "49ab93ee468d37222d43e5cf19448a391f022f7187e89e6b6e1fccc2dce9906e"
+      },
+      {
+        "step": "set borrowable reserve guard",
+        "hash": "6d751d3ccafa1e0596b31f24f951a99df8ec5cd8bef7bbd4d7dcef94a35512c0"
+      },
+      {
+        "step": "backstop deposit guard",
+        "hash": "555d1165ca1031e35ccae565c60be2b771ef79d51e6db1689b91854242fa1465"
+      },
+      {
+        "step": "set_status Active guard",
+        "hash": "acfd1a6f23d01ebfdae1b71ccc13af33800e707acc799199783bd0c798b320d0"
+      },
+      {
+        "step": "pool factory deploy naive",
+        "hash": "4a3486b0b8041c54ebc30da10c2238e77cf4ea1951afee71126c623eb4826092"
+      },
+      {
+        "step": "queue collateral reserve naive",
+        "hash": "dd8ed3fc8bfff98b01cde82f8741331b0ad256e74b7f05d1a817d0c23fe64657"
+      },
+      {
+        "step": "set collateral reserve naive",
+        "hash": "d693b1e65ecc7e9835222ff190b580565c154a8da9d0e43d2512576c9acc341f"
+      },
+      {
+        "step": "queue borrowable reserve naive",
+        "hash": "6403f276fca18f8c72e60afb4f5132cd4b682e1fff636fdb6ae4a14efcad4a02"
+      },
+      {
+        "step": "set borrowable reserve naive",
+        "hash": "f20981d9ddecc87cabbe07a66553c80527bd4ebbfd6c91130b4558f62ba08116"
+      },
+      {
+        "step": "backstop deposit naive",
+        "hash": "66ae691624be567c1995bcc7603cc30b56150c686f7f391e1dbb1047b856d2e5"
+      },
+      {
+        "step": "set_status Active naive",
+        "hash": "0d7fb15977eb2a80b5a5e09d98b1b5b009c42a80956bb0f11639a16a7883ae7d"
+      },
+      {
+        "step": "trust demo assets",
+        "hash": "f9d1c21f05e174c829bb8e54475bf3be41e14b841445af436cc14c8826043b26"
+      },
+      {
+        "step": "issue mock tUSTRY and tUSDC",
+        "hash": "06e9f40e1a86be90afbfe46fa086232bd6ec5373f89f92f4230978a4877b0c49"
+      },
+      {
+        "step": "lender buys CETES with XLM",
+        "hash": "bac44bbae598e40b468177e6cc15b9023161ef4f4fdfa4be454138c3386dfa4f"
+      },
+      {
+        "step": "lender supplies CETES guard",
+        "hash": "2ba66f020fdbc1923b06990c07b3ceedda1d4375c8d4182eb6f54c6b29453ea5"
+      },
+      {
+        "step": "lender supplies CETES naive",
+        "hash": "e97b39928ab4e952fb99cce3fcfb91fe99a2cbf078c27cb2f89070a349eacb7a"
+      }
+    ],
+    "pools": {
+      "guard": "CBPDNSFGLWCQFFXN5LNCKIPAIVG3TF66ZPCB4UI26CBAZTIEHOSU34SA",
+      "naive": "CCKLRBOYZIN2KYFJPAJ5PJMFUGQ644SVA5MK436AYWYP5E5O3B2VJODT"
+    }
   }
 }

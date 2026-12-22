@@ -22,7 +22,7 @@ const repoRoot = new URL("../../../", import.meta.url);
 const repoPath = fileURLToPath(repoRoot);
 const journalFile = new URL("agent/state/events.jsonl", repoRoot);
 
-const PRICE_ONE = scale;
+export const PRICE_ONE = scale;
 const PERP_COLLATERAL = 10n * token;
 const PERP_SIZE = 100n * token;
 const CALL_UNITS = 10n;
@@ -44,7 +44,7 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function readJournal(): WatcherEvent[] {
+export function readJournal(): WatcherEvent[] {
   if (!existsSync(journalFile)) return [];
   return readFileSync(journalFile, "utf8").split("\n").filter(Boolean)
     .map(line => JSON.parse(line) as WatcherEvent);
@@ -68,7 +68,7 @@ function tail(text: string | null | undefined) {
   return (text ?? "").trim().split("\n").filter(Boolean).slice(-6).join(" | ").slice(0, 600);
 }
 
-function runAgentPass(ctx: Ctx, label: string) {
+export function runAgentPass(ctx: Ctx, label: string) {
   const result = spawnSync("npm", ["--prefix", "agent", "run", "once"], {
     cwd: repoPath, encoding: "utf8", maxBuffer: 10 * 1024 * 1024,
     env: { ...process.env, ANTHROPIC_API_KEY: "" },
@@ -81,19 +81,19 @@ function runAgentPass(ctx: Ctx, label: string) {
   return { events: fresh, exit: result.status };
 }
 
-function expectWatcher(ctx: Ctx, action: string, kind?: string) {
+export function expectWatcher(ctx: Ctx, action: string, kind?: string) {
   const event = ctx.record.watcher.find(e => e.action === action && e.result === "ok" &&
     (!kind || e.kind === kind));
   if (!event) throw new Error(`Watcher agent did not record ${action}${kind ? " " + kind : ""}`);
   return event;
 }
 
-async function readStatus(ctx: Ctx) {
+export async function readStatus(ctx: Ctx) {
   const raw = await ctx.c.query(ctx.c.ids.guard, "status", ctx.c.asset) as GuardReportValue;
   return guardReport(raw);
 }
 
-async function refreshAndRecord(ctx: Ctx, label: string, stage?: string) {
+export async function refreshAndRecord(ctx: Ctx, label: string, stage?: string) {
   const raw = await ctx.c.call(label, "agent", ctx.c.ids.guard, "refresh", ctx.c.asset) as GuardReportValue;
   const report = guardReport(raw);
   if (stage) ctx.record.guard[stage] = report;
@@ -127,13 +127,13 @@ async function postSnapshot(ctx: Ctx, label: string, snapshot: Awaited<ReturnTyp
     c.asset, address(c.pub.attester), snapshotArg(snapshot));
 }
 
-async function postHonestSnapshot(ctx: Ctx, label: string) {
+export async function postHonestSnapshot(ctx: Ctx, label: string) {
   const snapshot = await horizonSnapshot(ctx);
   await postSnapshot(ctx, label, snapshot);
   return snapshot;
 }
 
-async function publishNav(ctx: Ctx, role: "navPublisher" | "navPublisher2", nav: bigint, label: string) {
+export async function publishNav(ctx: Ctx, role: "navPublisher" | "navPublisher2", nav: bigint, label: string) {
   const c = ctx.c;
   let ts = await c.now();
   const last = c.lastNavTs.get(role) ?? 0n;
@@ -146,7 +146,7 @@ async function publishNav(ctx: Ctx, role: "navPublisher" | "navPublisher2", nav:
     c.asset, address(c.pub[role]), i128(nav), u64(ts));
 }
 
-async function ensureDemoTrades(ctx: Ctx) {
+export async function ensureDemoTrades(ctx: Ctx) {
   const c = ctx.c;
   for (let attempt = 0; attempt < 20; attempt++) {
     const snapshot = await horizonSnapshot(ctx);
@@ -165,7 +165,7 @@ async function ensureDemoTrades(ctx: Ctx) {
   throw new Error("Demo tUSTRY trades are still below the guard minimums");
 }
 
-async function waitQuietMarket(ctx: Ctx, seconds: number) {
+export async function waitQuietMarket(ctx: Ctx, seconds: number) {
   const { tUSTRY, tUSDC } = demoAssets(ctx.c.pub.issuer);
   const page = await ctx.c.horizon.trades().forAssetPair(tUSTRY, tUSDC).order("desc").limit(1).call();
   const latest = page.records[0];
@@ -177,7 +177,7 @@ async function waitQuietMarket(ctx: Ctx, seconds: number) {
   }
 }
 
-async function setPriceFeeds(ctx: Ctx, price: bigint, prefix: string) {
+export async function setPriceFeeds(ctx: Ctx, price: bigint, prefix: string) {
   const c = ctx.c;
   const sdexTs = await c.now();
   await c.call(`${prefix} sdexFeed set_sep`, "marketMaker", c.ids.sdexFeed, "set_sep",
