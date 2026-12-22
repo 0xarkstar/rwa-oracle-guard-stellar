@@ -176,6 +176,13 @@ it("keeps each challenge's commit when a later run logged its outcome again", as
   expect(new Set(committed).size).toBe(committed.length);
 });
 
+it("keeps the transactions of challenge 4, which RPC will drop", () => {
+  expect(recordedChallenges().find(c => c.id === "4")).toMatchObject({
+    kind: "ThinMarket", status: "Accepted", bond: "20", reward: "5", openedTs: 1797901227, revealedTs: 1797901237, closedTs: 1797901552,
+    txs: { commit: expect.stringMatching(/^780e135a/), reveal: expect.stringMatching(/^6ad37386/), finalize: expect.stringMatching(/^1eca7182/) },
+  });
+});
+
 it("backs challenge 3 with its run record, closed inside the reveal", () => {
   const three = recordedChallenges().find(c => c.id === "3")!;
   expect(three).toMatchObject({ kind: "LiveStateMismatch", openedTs: 1797900507, revealedTs: 1797900522, closedTs: 1797900522, reward: "5" });

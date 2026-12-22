@@ -4,10 +4,9 @@ import "./css/board.css";
 import { loadLive, recordedChallenges } from "./data/live";
 import { unusable } from "./data/replay";
 import { mountBoard } from "./ui/board";
-import { dayYear, esc } from "./ui/html";
+import { day, dayYear, esc } from "./ui/html";
 import { renderChallenges, renderFoot, renderProtocols } from "./ui/lists";
 import { answered, emptyPage, headline, later, refreshSecs } from "./ui/page";
-import { pumpHero } from "./ui/pump";
 import { mountReplay } from "./ui/replay";
 import { renderAgents, renderRun, shownRuns as shown } from "./ui/runs";
 
@@ -26,15 +25,15 @@ const stage = hero.lastElementChild as HTMLElement, select = hero.querySelector(
 let leave: (() => void) | undefined;
 
 function openRun(id: string | null, options: { step?: string | null; autoplay?: boolean } = {}) {
-  const { copy, replay } = shown.find(r => r.copy.id === id) ?? shown[0];
+  const { copy, replay, hero: full } = shown.find(r => r.copy.id === id) ?? shown[0];
   leave?.();
   leave = undefined;
   hero.querySelector(".rp-title")!.textContent = copy.title;
-  hero.querySelector(".rp-date")!.textContent = `${dayYear(replay.startedAt)}, recorded run`;
+  hero.querySelector(".rp-date")!.innerHTML = `<span>${dayYear(replay.startedAt)}, recorded run</span><span>Recorded ${day(replay.startedAt)}</span>`;
   hero.querySelector(".rp-sub")!.textContent = copy.sub;
   hero.querySelectorAll<HTMLElement>("[data-run]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.run === copy.id)));
   select.value = copy.id;
-  if (copy.id === "thin-pump") leave = mountReplay(stage, pumpHero(replay), options);
+  if (full) leave = mountReplay(stage, full, replay.steps, options);
   else renderRun(stage, copy, replay);
 }
 hero.addEventListener("click", e => {

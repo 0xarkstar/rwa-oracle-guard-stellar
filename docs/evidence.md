@@ -101,7 +101,7 @@ Counted from test runs on 2026-12-22 at this revision.
 | `cargo test --manifest-path contracts/Cargo.toml` | 157 (guard 65, prediction_market 33, challenge 32, perp_lite 14, option_lite 13) |
 | `npm --prefix agent test` | 126 |
 | `npm --prefix scripts test` | 96 |
-| `npm --prefix web test` | 30 |
+| `npm --prefix web test` | 69 |
 | `npm --prefix x402 test` | 32 |
 
 ## What is mocked

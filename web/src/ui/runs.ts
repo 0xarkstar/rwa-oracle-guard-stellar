@@ -2,9 +2,11 @@ import { isBlendReplay } from "../data/blendReplay";
 import { chainEvents } from "../data/chainEvents";
 import { token, usd } from "../data/format";
 import type { GuardState } from "../data/live";
-import { replays, type Replay } from "../data/replay";
+import { replays, unusable, type Replay } from "../data/replay";
 import type { GuardReport, WatcherEvent } from "../data/runs";
+import { blendHero } from "./blend";
 import { badge, day, dayHm, dayYear, esc, hm, hms, money, proof, raw, txLink } from "./html";
+import { pumpHero } from "./pump";
 import { say } from "./reasons";
 
 type Key = [step: string, title: string];
@@ -26,23 +28,21 @@ const collateral: Key[] = [
 ];
 const loans: Key[] = [
   ["agent set_sdex", "The market feed copies it"], ["agent post_snapshot", "Guard halts and gives no price"],
-  ["agent commit", "Committed: watcher bonds its claim"], ["attacker borrows CETES naive", "Unguarded pool pays out the loan"],
-  ["attacker borrow refused guard", "Guarded pool refuses it: failed"], ["agent finalize", "Claim accepted"],
+  ["agent commit", "Watcher files a challenge with a bond"], ["attacker borrows CETES naive", "Unguarded pool pays out the loan"],
+  ["attacker borrow refused guard", "Guarded pool refuses the same loan"], ["agent finalize", "Watcher's challenge upheld"],
   ["honest borrow guard", "Guarded pool makes an honest loan"],
 ];
 
 export const runCopy: RunCopy[] = [
   {
-    id: "thin-pump", name: "Thin-market pump", title: "Two accounts moved the price 20% with a 0.12 tUSDC trade.",
-    sub: "Twin markets ask if tUSTRY is above 1.01 USD in the 23:00 UTC round. One reads the market feed. The other reads the guard, which checks it against NAV, the issuer's value per token.",
+    id: "blend-pool", makerAssisted: false, name: "Blend pool", title: "One pool paid out 95 of 100 CETES on a false price. The guarded pool, none.",
+    sub: "Both pools run on our own instance of Blend's published, unmodified code, collateral factor 0.90. Only the oracle differs. Our accounts play attacker, lender and market maker.",
     keys: [],
   },
   {
-    id: "blend-pool", makerAssisted: false, name: "Blend pool", title: "A Blend pool lent against a false price. Its twin refused.",
-    sub: "Two Blend lending pools with the same balances and settings. One reads the market feed, the other reads the guard.",
-    keys: [["attacker buys out the asks", "Attacker buys all tUSTRY on offer"], ...collateral,
-      ["attacker offers tUSTRY", "Attacker offers a little at a false price"], ["second attacker account buys", "Its second account buys that"],
-      ...loans],
+    id: "thin-pump", name: "Thin-market pump", title: "Two accounts moved the price 20% with a 0.12 tUSDC trade.",
+    sub: "Twin markets ask if tUSTRY is above 1.01 USD in the 23:00 UTC round. One reads the market feed. The other reads the guard, which checks it against NAV, the issuer's value per token.",
+    keys: [],
   },
   {
     id: "blend-pool-maker-assisted", scenario: "blend-pool", makerAssisted: true, name: "Blend pool, maker-assisted",
@@ -70,8 +70,8 @@ export const runCopy: RunCopy[] = [
     id: "stolen-attester-key", name: "Stolen attester key", title: "A stolen key faked a deep market. The watcher caught it.",
     sub: "An attester is the account that reports how much tUSTRY trades. With its key stolen, the guard believed a fake report at first.",
     keys: [["setup refresh", "Guard checks tUSTRY"], ["stolen-attester fake deep snapshot", "Stolen key reports a deep market"],
-      ["stolen-attester refresh", "Guard accepts it: still normal"], ["agent commit", "Committed: watcher bonds 20 tUSDC"],
-      ["agent reveal", "Revealed: false report. Caution"], ...reactions, ["agent finalize", "Accepted: bond back, plus 5 tUSDC"]],
+      ["stolen-attester refresh", "Guard accepts the report: still normal"], ["agent commit", "Watcher's challenge: 20 tUSDC bond"],
+      ["agent reveal", "Claim revealed: false report. Caution"], ...reactions, ["agent finalize", "Challenge upheld: 5 tUSDC reward"]],
   },
   {
     id: "issuer-freeze", name: "Issuer freeze", title: "The issuer froze an account, and the guard halted.",
@@ -84,7 +84,7 @@ export const runCopy: RunCopy[] = [
   {
     id: "live-mismatch", name: "Live mismatch", title: "The stored state was out of date. The contract judged it itself.",
     sub: "The last round still said normal, but our demo feeds had gone stale since. The watcher bonded 10 tUSDC on the mismatch.",
-    keys: [["agent commit", "Committed: watcher bonds 10 tUSDC"], ["agent reveal", "Revealed and accepted in one transaction"]],
+    keys: [["agent commit", "Watcher's challenge: 10 tUSDC bond"], ["agent reveal", "Claim revealed, challenge upheld at once"]],
   },
   {
     id: "weekend-fx", name: "Weekend FX", title: "Market closed, price steady: the guard stayed normal.",
@@ -96,10 +96,19 @@ export const runCopy: RunCopy[] = [
 export const tells = (copy: RunCopy, replay: Replay) => replay.scenario === (copy.scenario ?? copy.id) &&
   (!isBlendReplay(replay) || replay.outcome.blend.makerAssisted === copy.makerAssisted);
 
-// The entries of the picker, each with its newest record.
+const fullReplay = (copy: RunCopy, replay: Replay) => copy.id === "thin-pump" ? pumpHero(replay)
+  : copy.id === "blend-pool" && isBlendReplay(replay) ? blendHero(replay) : null;
+
+// The entries of the picker, each with its newest record that can be used.
 export const shownRuns = runCopy.flatMap(copy => {
-  const replay = replays.findLast(r => tells(copy, r));
-  return replay ? [{ copy, replay }] : [];
+  for (const replay of replays.filter(r => tells(copy, r)).reverse()) {
+    try {
+      return [{ copy, replay, hero: fullReplay(copy, replay) }];
+    } catch (error) {
+      unusable.push({ path: replay.path, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return [];
 });
 
 export const claims: Record<string, string> = {
@@ -153,7 +162,7 @@ export function renderRun(root: HTMLElement, copy: RunCopy, replay: Replay) {
       pane(guard.after!, `Read ${hms(now)} UTC`, "Checked live, home market closed. All checks pass.")];
     said = `<b>What would trip it:</b> we repeated the check offline with the peso 1% weaker. The price came out at <span class="num">${raw(simulated.median)}</span>, past the ${simulated.limitBps / 100}% limit for a closed market, and the guard would have flagged it. No protocol in this demo uses CETES.`;
   } else if (isBlendReplay(replay)) {
-    const { attacker, lenderLoss, guardedLoss, makerAssisted } = replay.outcome.blend;
+    const { attacker, lenderLoss, guardedLoss } = replay.outcome.blend;
     const fact = (name: string, key: string) => esc(steps.find(s => s.name === name)?.facts[key]);
     const cetes = (n: string) => `${Number(n).toFixed(2).replace(/\.00$/, "")} CETES`;
     // The runner read `after` once the challenge was revealed. The first halted step has the reasons of the halt itself.
@@ -163,10 +172,7 @@ export function renderRun(root: HTMLElement, copy: RunCopy, replay: Replay) {
       list([["Loan", proof("paid out", at("attacker borrows CETES naive").tx)], ["Lender's shortfall", cetes(lenderLoss.amount)]])}</article>`,
     `<article class="box out kept"><h3>With the guard <small>reads the guard: <b class="num">no price</b></small></h3><p class="flow num">refused</p><p class="says">Without a price the pool makes no loan.</p>${
       list([["Loan", proof("failed", at("attacker borrow refused guard").tx)], ["Lender's shortfall", cetes(guardedLoss.amount)]])}</article>`);
-    const made = makerAssisted
-      ? `in one transaction our market maker raised its offers to <span class="num">${fact("thin-pump", "Trade price (tUSDC)")}</span> and another account of ours bought 0.1 tUSTRY.`
-      : `only the attacker's two accounts moved it. One bought all ${fact("attacker buys out the asks", "Bought (tUSTRY)")} tUSTRY on offer for ${fact("attacker buys out the asks", "Paid (tUSDC)")} tUSDC, then offered a little at <span class="num">${fact("attacker offers tUSTRY", "Asked price (tUSDC)")}</span>. The other bought that for ${fact("second attacker account buys", "Paid (tUSDC)")} tUSDC.`;
-    said = `<b>How the price was made:</b> ${made} We deployed both pools, and ${makerAssisted ? "the lender and the borrower" : "the attacker, the lender and the market maker"} are ours too. Once the guard was normal again, the guarded pool made an honest loan of ${fact("honest borrow guard", "Loan (CETES)")} CETES.`;
+    said = `<b>How the price was made:</b> in one transaction our market maker raised its offers to <span class="num">${fact("thin-pump", "Trade price (tUSDC)")}</span> and another account of ours bought 0.1 tUSTRY. We deployed both pools, and the lender and the borrower are ours too. Once the guard was normal again, the guarded pool made an honest loan of ${fact("honest borrow guard", "Loan (CETES)")} CETES.`;
   } else if (copy.id === "live-mismatch") {
     panes = [pane(guard.before!, `Stored round, ${dayHm(Number(guard.before!.timestamp))} UTC`, "All checks passed then."),
       pane(guard.live!, `Live check, ${dayHm(startedAt)} UTC`, reasonsOf(guard.live!))];

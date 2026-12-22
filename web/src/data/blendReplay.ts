@@ -1,6 +1,6 @@
 import { chainEvents } from "./chainEvents";
 import { assetCode, deployment } from "./deployment";
-import { bucketSecs, decimal, token, usd } from "./format";
+import { bucketSecs, decimal, lasting, token, usd } from "./format";
 import type { GuardState } from "./live";
 import type { GuardView, Lane, Outcome, Replay, Step } from "./replay";
 import type { GuardReport, Run } from "./runs";
@@ -238,6 +238,7 @@ export function blendReplay(path: string, record: Run): BlendReplay {
   const steps = [funding(run, "guard", startedAt), funding(run, "naive", startedAt)];
   let phase: Step["phase"] = "setup";
   let halted = false;
+  const when = (name: string) => timed(run.transactions.find(t => t.step === name)!.hash).ts;
   const makerAssisted = run.transactions.some(t => t.step === "thin-pump");
   for (const { step, hash } of run.transactions) {
     const time = timed(hash);
@@ -275,7 +276,8 @@ export function blendReplay(path: string, record: Run): BlendReplay {
     outcome: {
       summary: (makerAssisted
         ? "Our market maker lifted its own asks in the transaction of the attacker's purchase. "
-        : "Only the attacker's accounts moved the market price. ") +
+        : "Only the attacker's accounts moved the market price. They bought the maker's standing offers, and the maker " +
+          `posted no new ones for ${lasting(when("cleanup maker posts its asks again") - when("attacker buys out the asks"))}. `) +
         `The naive Blend pool lent ${amounts.attacker.gained.amount} CETES against a price of ` +
         `${usd(run.observations.oraclesDuringAttack.naive.tUSTRY!.price)} and was left with a shortfall of ` +
         `${amounts.lenderLoss.amount} CETES. The guard was in ${during.state} (${during.reasons.join(", ")}) and gave no price, ` +

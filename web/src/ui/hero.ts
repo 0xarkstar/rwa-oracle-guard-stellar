@@ -7,12 +7,16 @@ export type HeroStep = {
   also?: { tx: string; label: string };
 };
 export type Tone = "naive" | "guard" | "watch" | "plain";
+// A mark without a label is a point only.
 export type Mark = { ts: number; on: number; label: string; tone: Tone; shape?: "diamond" };
 export type Chart = {
   // Shown stretches of real time. What lies between two of them is cut out and labelled with its length.
   segments: [from: number, to: number][];
   levels: number[]; range: [low: number, high: number]; band: [low: number, high: number]; bandLabel: string;
-  start: number; feed: { ts: number; price: number }; haltTs: number; marks: Mark[];
+  // Prices left out between two levels that lie far apart.
+  cut?: [low: number, high: number];
+  // The feed may return to `start` and the guard to normal.
+  start: number; feed: { ts: number; price: number; backTs?: number }; haltTs: number; normalTs?: number; marks: Mark[];
 };
 export type Cell = { text: string; tx?: string; done?: boolean };
 export type CardFace = {

@@ -80,3 +80,4 @@
   .dplot { min-height: 220px; flex-basis: 220px; }
   .log li { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 2px 8px; } .log .role { grid-column: 2; } .log .what { grid-column: 2; } .log .tx { grid-column: 3; grid-row: 1; }
 }
+@media (max-width: 350px) { .tape p { gap: 4px; font-size: 11px; } .tape .counts { gap: 5px; } }

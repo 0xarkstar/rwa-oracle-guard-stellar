@@ -52,9 +52,9 @@ export function pumpHero({ steps, record, outcome }: Replay): Hero {
       why: `Its two sources disagree. Their median, the middle value, is ${off} above NAV. The halt limit is 3%.` },
     { ...defer, title: "Guarded market defers",
       why: "The guard gives no price for this round, so there is nothing to settle on." },
-    { ...commit, title: `Committed: ${bond} tUSDC bonded`,
+    { ...commit, title: `Watcher's challenge: ${bond} tUSDC bond`,
       why: "The watcher seals its claim first, so nobody can copy it." },
-    { ...reveal, title: "Revealed: the market was thin",
+    { ...reveal, title: "Claim revealed: a thin market",
       why: "The claim: a thin market set this price. Anyone has 5 minutes to dispute it." },
     { ...settled, title: `Unguarded market settles YES at ${high}`, why: "It reads the feed and nothing else." },
     { ...perp, title: "Unguarded perp liquidates a short",
@@ -64,8 +64,8 @@ export function pumpHero({ steps, record, outcome }: Replay): Hero {
     { ...call, title: `Unguarded calls pay out ${called} tUSDC`,
       why: `Calls pay above the strike, ${strike}, at expiry, 23:00. 10 calls, each capped at 0.1. Guarded:`,
       also: { tx: callDefer, label: "Guarded call defers" } },
-    { ...accept, title: `Accepted: bond back, plus ${reward} tUSDC`,
-      why: "Nobody disputed the claim, so the contract credited the watcher." },
+    { ...accept, title: `Challenge upheld: ${reward} tUSDC reward`,
+      why: "Nobody disputed the claim. The contract credits the watcher's bond and reward." },
   ];
 
   const at = (ts: number) => `<span class="num">${hms(ts)}</span>`;
@@ -77,13 +77,13 @@ export function pumpHero({ steps, record, outcome }: Replay): Hero {
       start: Number(held), feed: { ts: feed.ts, price: Number(high) }, haltTs: halt.ts,
       marks: [
         { ts: trade.ts, on: Number(high), label: "0.12 tUSDC trade", tone: "plain", shape: "diamond" },
-        { ts: commit.ts, on: Number(held), label: "commit", tone: "watch" },
-        { ts: reveal.ts, on: Number(held), label: "reveal", tone: "watch" },
+        { ts: commit.ts, on: Number(held), label: "challenge filed", tone: "watch" },
+        { ts: reveal.ts, on: Number(held), label: "claim revealed", tone: "watch" },
         { ts: settled.ts, on: Number(high), label: "settles YES", tone: "naive" },
         { ts: perp.ts, on: Number(high), label: "liquidated", tone: "naive" },
         { ts: claim.ts, on: Number(high), label: `${claimed} tUSDC paid out`, tone: "naive" },
         { ts: call.ts, on: Number(high), label: `calls pay ${called} tUSDC`, tone: "naive" },
-        { ts: accept.ts, on: Number(held), label: "watcher credited", tone: "watch" },
+        { ts: accept.ts, on: Number(held), label: "challenge upheld", tone: "watch" },
       ],
     },
     cards: [
@@ -120,14 +120,14 @@ export function pumpHero({ steps, record, outcome }: Replay): Hero {
         title: "The watcher", note: "an agent that challenges bad prices", tone: "watch",
         start: {
           className: "", flow: "0", unit: "tUSDC at stake", says: "No challenge filed yet.",
-          rows: { Committed: { text: "not yet" }, Revealed: { text: "not yet" }, Accepted: { text: "not yet" } },
+          rows: { Committed: { text: "not yet" }, Revealed: { text: "not yet" }, Upheld: { text: "not yet" } },
         },
         changes: [
           { ts: commit.ts, flow: `${bond} → ?`, unit: "tUSDC", says: `${bond} tUSDC bonded on its claim.`,
             rows: { Committed: { text: at(commit.ts), done: true } } },
           { ts: reveal.ts, rows: { Revealed: { text: at(reveal.ts), done: true } } },
           { ts: accept.ts, className: "won", flow: `${bond} → ${back}`, says: `Bond returned, plus a ${reward} tUSDC reward.`,
-            rows: { Accepted: { text: at(accept.ts), done: true } } },
+            rows: { Upheld: { text: at(accept.ts), done: true } } },
         ],
       },
     ],

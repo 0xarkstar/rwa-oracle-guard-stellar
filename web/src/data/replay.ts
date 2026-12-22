@@ -295,6 +295,9 @@ function summarize(asset: string, during: GuardView, naive: Answers | null, guar
 const scenarios = ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch"];
 
 function replay(path: string, run: Run): Replay {
+  for (const [name, report] of Object.entries(run.guard)) {
+    if (!Array.isArray(report.reasonNames)) throw new Error(`The guard report ${name} has no reasonNames`);
+  }
   if (run.scenario === "blend-pool") return blendReplay(path, run);
   if (!scenarios.includes(run.scenario)) throw new Error("Unknown scenario: " + run.scenario);
   if (run.status !== "complete") throw new Error("The run is " + run.status);

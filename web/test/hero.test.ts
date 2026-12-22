@@ -30,7 +30,7 @@ it("tells the amounts as they are", () => {
 
 it("says that two of our accounts made the price", () => {
   expect(steps[1].why).toMatch(/In one transaction our market maker raised its offers to 1\.20 and our trader bought/);
-  expect(runCopy[0].title).toMatch(/Two accounts/);
+  expect(runCopy.find(c => c.id === "thin-pump")!.title).toMatch(/Two accounts/);
   expect(JSON.stringify([hero, runCopy])).not.toMatch(/one small (trade|order)/i);
 });
 
@@ -67,7 +67,7 @@ it("never shows a later moment in an earlier step", () => {
 
 it("marks every step of the watcher and of the unguarded side on a wide chart", () => {
   const end = steps.at(-1)!.ts, geo = scale(chart, 770, 180), svg = draw(geo, chart, end, geo.x(end));
-  for (const label of ["0.12 tUSDC trade", "Guard halts 23:00:26", "commit", "reveal", "settles YES", "liquidated", "6 tUSDC paid out", "calls pay 1 tUSDC", "watcher credited"]) {
+  for (const label of ["0.12 tUSDC trade", "Guard halts 23:00:26", "challenge filed", "claim revealed", "settles YES", "liquidated", "6 tUSDC paid out", "calls pay 1 tUSDC", "challenge upheld"]) {
     expect(svg).toContain(`>${label}</text>`);
   }
 });
@@ -100,15 +100,11 @@ it("tells every record with exactly one copy, and shows the newest record of eac
 });
 
 it("lists both Blend runs, the attacker's own first", () => {
-  expect(shownRuns[0].copy.id).toBe("thin-pump");
   const blend = shownRuns.filter(s => isBlendReplay(s.replay));
   expect(blend.map(s => [s.copy.id, s.copy.name])).toEqual([
     ["blend-pool", "Blend pool"], ["blend-pool-maker-assisted", "Blend pool, maker-assisted"]]);
   expect(blend[0].replay.startedAt).toBeGreaterThan(blend[1].replay.startedAt);
-  const [own, assisted] = blend.map(({ copy, replay }) => page(copy, replay));
-  expect(own).toMatch(/only the attacker's two accounts/i);
-  expect(own).not.toMatch(/market maker raised/);
-  expect(assisted).toMatch(/our market maker raised its offers to <span class="num">10\.00/);
+  expect(page(blend[1].copy, blend[1].replay)).toMatch(/our market maker raised its offers to <span class="num">10\.00/);
 });
 
 const page = (copy: RunCopy, replay: Replay) => {

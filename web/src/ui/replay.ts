@@ -1,3 +1,4 @@
+import type { Step } from "../data/replay";
 import { draw, scale, type Scale } from "./chart";
 import { face, stepIndex, type Card, type Hero } from "./hero";
 import { badge, esc, hms, proof, put, txLink } from "./html";
@@ -26,7 +27,8 @@ function measure(label: string) {
 }
 
 // Mounts the stepped replay once. Steps only change text, classes and the chart, so the focus never moves.
-export function mountReplay(root: HTMLElement, { steps, chart, cards }: Hero, { step, autoplay }: { step?: string | null; autoplay?: boolean }) {
+export function mountReplay(root: HTMLElement, { steps, chart, cards }: Hero, all: Step[], { step, autoplay }: { step?: string | null; autoplay?: boolean }) {
+  const told = new Set(steps.flatMap(s => [s.tx, s.also?.tx])), rest = all.filter(s => s.tx === null || !told.has(s.tx));
   root.className = "rp";
   root.innerHTML = `
     <div class="box chartbox"><div class="cap" aria-live="polite"><time class="num"></time><p></p></div><div class="plot"></div></div>
@@ -35,7 +37,9 @@ export function mountReplay(root: HTMLElement, { steps, chart, cards }: Hero, { 
       <div class="ctl"><button class="prev">Back</button><button class="play"></button><button class="next">Next</button><span></span></div>
       <div class="list"><div class="bar"><i></i></div>
         <ol class="steps">${steps.map((s, i) => `<li><button class="go" data-i="${i}"><time class="num">${hms(s.ts)}</time><span><span class="vh">Step ${i + 1}</span></span></button></li>`).join("")}</ol></div>
-    </div>`;
+    </div>
+    <details class="rest"><summary>The other ${rest.length} steps of this run</summary><ol>${rest.map(s =>
+      `<li><time class="num">${hms(s.ts)}</time><span>${esc(s.title)}</span>${txLink(s.tx ?? "", s.title)}</li>`).join("")}</ol></details>`;
   const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const plot = $(".plot"), play = $(".play"), outs = [...root.querySelectorAll<HTMLElement>(".out")];
   const items = [...root.querySelectorAll<HTMLElement>(".steps li")];

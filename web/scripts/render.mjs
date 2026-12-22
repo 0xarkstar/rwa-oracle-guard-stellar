@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { availableParallelism } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -44,8 +45,16 @@ const drawn = page => page.waitForFunction(() => [...document.querySelectorAll("
 }), null, { timeout: 10_000 });
 
 // `live` is one of the states, "down" or "silent". It can be changed while the page is open.
-async function open({ query = "", live = "now", width = 1280, height = 720, motion = "reduce" }) {
+// Pages are measured side by side in one browser, a few at a time.
+let free = Number(process.env.RENDER_PAGES) || Math.min(8, 2 * availableParallelism());
+const waiting = [];
+const take = () => free > 0 ? void free-- : new Promise(go => waiting.push(go));
+const give = () => { const next = waiting.shift(); if (next) next(); else free++; };
+
+async function open({ query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false }) {
+  await take();
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
+  page.once("close", give);
   const name = `${live} ?${query}`;
   const control = { live };
   await page.clock.setFixedTime((states[live] ?? states.now).now * 1000);
@@ -71,9 +80,10 @@ async function open({ query = "", live = "now", width = 1280, height = 720, moti
   await page.goto(`${base}?${query}`);
   await page.waitForSelector("html[data-ready]", { timeout: 10_000 });
   if (live !== "silent") await page.waitForFunction(() => document.querySelector("#feed").textContent !== "Reading testnet", null, { timeout: 10_000 });
+  if (rest) await page.evaluate(() => document.querySelectorAll("details").forEach(e => { e.open = true; }));
   await page.evaluate(() => document.fonts.ready);
   await drawn(page);
-  return Object.assign(page, { control });
+  return Object.assign(page, { control, label: name });
 }
 
 // Every entry of the picker after the first, which the other views open.
@@ -83,14 +93,15 @@ await first.close();
 const views = [
   ...["now", "live", "caution", "halt", "open", "silent", "down"].map(live => ({ live })),
   ...runs.map(run => ({ query: `run=${run}` })),
-  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(step => ({ query: `step=${step}` })),
+  ...["", "run=thin-pump&"].flatMap(run => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(step => ({ query: `${run}step=${step}` }))),
+  { rest: true },
   { query: "asset=XLM" }, { query: "asset=CETES" },
 ];
-const label = ({ live = "now", query = "" }) => `${live} ?${query}`;
+const label = ({ live = "now", query = "", rest }) => `${live} ?${query}${rest ? " with all details open" : ""}`;
 
 async function layout() {
-  const widths = [360, 390, 430, 600, 760, 761, 820, 861, 981, 1024, 1280, 1440, 1536, 1620, 1680, 1728, 1920], found = [];
-  for (const view of views) {
+  const widths = [320, 360, 390, 430, 600, 760, 761, 820, 861, 981, 1024, 1064, 1280, 1440, 1536, 1620, 1680, 1728, 1920], found = [];
+  await Promise.all(views.map(async view => {
     const page = await open({ ...view, width: 1440, height: 900 });
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
@@ -108,6 +119,15 @@ async function layout() {
             out.push(`${name(e)} clips ${e.scrollWidth} in ${e.clientWidth}`);
           }
         }
+        // The date stands beside the title and must not lie on its text.
+        const words = document.createRange(), date = document.querySelector(".rp-date").getBoundingClientRect();
+        words.selectNodeContents(document.querySelector(".rp-title"));
+        if ([...words.getClientRects()].some(r => r.right > date.left && r.left < date.right && r.bottom > date.top && r.top < date.bottom)) out.push("the date covers the title");
+        for (const badge of document.querySelectorAll(".out > .state")) {
+          const b = badge.getBoundingClientRect();
+          words.selectNodeContents(badge.parentElement.querySelector("h3").firstChild);
+          if (b.width && [...words.getClientRects()].some(r => r.right > b.left && r.bottom > b.top && r.top < b.bottom)) out.push("the state covers the card's title");
+        }
         const labels = [...document.querySelectorAll(".plot text")].map(e => [e.textContent, e.getBoundingClientRect(), e.classList.contains("lab")]);
         const plot = document.querySelector(".plot")?.getBoundingClientRect();
         labels.forEach(([a, x, bold], i) => {
@@ -122,15 +142,14 @@ async function layout() {
       if (problems.length) found.push(`${label(view)} at ${width}: ${problems.join("; ")}`);
     }
     await page.close();
-  }
+  }));
   check(!found.length, `no overflow, clipping or covered chart label in ${views.length * widths.length} renders`, found.slice(0, 25).map(f => "\n     " + f).join(""));
 }
 
 async function contrast() {
   const low = new Set();
   let lowest = 99, count = 0;
-  for (const view of views) {
-    for (const width of [1280, 390]) {
+  await Promise.all(views.flatMap(view => [1280, 390].map(async width => {
       const page = await open({ ...view, width });
       const nodes = await page.evaluate(() => {
         const numbers = color => color.match(/[\d.]+/g).map(Number);
@@ -162,28 +181,45 @@ async function contrast() {
         if (ratio < 4.5) low.add(`${ratio.toFixed(2)} ${text}`);
       }
       await page.close();
-    }
-  }
+  })));
   check(count > 1000 && lowest >= 4.5, `text contrast, ${count} texts, lowest ${lowest.toFixed(2)}:1`, [...low].slice(0, 15).join(" | "));
 }
 
 const bottoms = page => page.evaluate(() => [...document.querySelectorAll(".outs > *")].map(e => Math.round(e.getBoundingClientRect().bottom)));
 
+// The two full replays: what their cards say at the end, and what the chart marks.
+const heroes = [
+  { query: "", says: [/100 → 5 CETES/, /100 → 100 CETES/, /5 CETES lent/, /failed on chain/, /worth 10\.00.USD, not 1\.00/],
+    marks: ["buys all offers", "attacker's trade", "challenge filed", "95 CETES lent", "loan refused", "challenge upheld", "normal again", "5 CETES lent"] },
+  { query: "run=thin-pump", says: [/5 → 6 tUSDC/, /5 → held/, /10 → 15 tUSDC/, /reads the guard: no price/],
+    marks: ["0.12 tUSDC trade", "challenge filed", "claim revealed", "settles YES", "liquidated", "6 tUSDC paid out", "calls pay 1 tUSDC", "challenge upheld"] },
+];
+
 async function firstScreen() {
-  const page = await open({});
-  const text = await page.locator(".outs").innerText();
-  check(/5 → 6/.test(text) && /5 → held/.test(text) && /10 → 15/.test(text), "the page opens on both outcomes and the reward");
-  check(/reads the guard: no price/.test(text), "the guarded card shows no price during HALT");
-  const marks = await page.locator(".plot .lab").allTextContents();
-  check(["0.12 tUSDC trade", "commit", "reveal", "settles YES", "liquidated", "6 tUSDC paid out", "calls pay 1 tUSDC", "watcher credited"]
-    .every(m => marks.includes(m)), "every mark of the chart has its label at 1280 wide", marks.join(", "));
-  const cards = await bottoms(page);
-  check(cards.length === 3 && Math.max(...cards) <= 720, "they end inside the first 720 px at 1280 wide", `${cards.join(" ")}, spare ${720 - Math.max(...cards)} px`);
-  await page.close();
-  const phone = await open({ width: 390, height: 844 });
-  const bottom = await phone.locator(".outs .flow").nth(2).evaluate(e => Math.round(e.getBoundingClientRect().bottom));
-  check(bottom <= 844, "the watcher's amount is on the first screen of a 390x844 phone", String(bottom));
-  await phone.close();
+  await Promise.all(heroes.map(async ({ query, says, marks }) => {
+    const page = await open({ query }), name = `?${query}`;
+    const text = (await page.locator(".outs").innerText()).replace(/\s+/g, " ");
+    check(says.every(s => s.test(text)), `${name} opens on both outcomes and the third card`);
+    const labels = await page.locator(".plot .lab").allTextContents();
+    check(marks.every(m => labels.includes(m)), `${name} labels every mark of the chart at 1280 wide`, labels.join(", "));
+    const terms = await page.locator(".thesis").innerText();
+    check(["tUSTRY: ", "CETES: ", "NAV: "].every(t => terms.includes(t)), `${name} explains tUSTRY, CETES and NAV at the top`);
+    const cards = await bottoms(page);
+    check(cards.length === 3 && Math.max(...cards) <= 680, `${name} ends its cards 40 px above 720 at 1280 wide`, `${cards.join(" ")}, spare ${720 - Math.max(...cards)} px`);
+    await page.close();
+    const phone = await open({ query, width: 390, height: 844 });
+    const bottom = await phone.locator(".outs .flow").nth(2).evaluate(e => Math.round(e.getBoundingClientRect().bottom));
+    check(bottom <= 844, `${name} shows the third card's number on the first screen of a 390x844 phone`, String(bottom));
+    const lines = await phone.locator(".rp-title").evaluate(e => Math.round(e.offsetHeight / parseFloat(getComputedStyle(e).lineHeight)));
+    check(lines <= 2, `${name} has a headline of at most two lines on the phone`, String(lines));
+    const picker = await phone.locator(".runs select").evaluate(e => {
+      const pen = document.createElement("canvas").getContext("2d"), style = getComputedStyle(e);
+      pen.font = `${style.fontWeight} ${style.fontSize} Archivo`;
+      return [Math.max(...[...e.options].map(o => pen.measureText(o.text).width)), e.clientWidth - 8 - 24].map(Math.round);
+    });
+    check(picker[0] <= picker[1], `${name} shows every run name in full in the phone's picker`, picker.join(" of "));
+    await phone.close();
+  }));
 }
 
 async function fonts() {
@@ -223,7 +259,9 @@ async function replay() {
   await odd.close();
   const page = await open({ query: "step=1" });
   const early = await page.locator("#replay").innerText(), plot = await page.locator(".plot").innerHTML();
-  check(!/held|collects|Accepted: |halts/.test(early) && !plot.includes("Guard halts"), "step 1 does not tell the ending");
+  check(!/→ 5|lent |refuse|collects|upheld|halts/.test(early) && !plot.includes("Guard halts"), "step 1 does not tell the ending");
+  const all = await page.locator("#replay").evaluate(e => [...e.querySelectorAll(".rest li")].length);
+  check(all > 20 && !await page.locator(".rest ol").isVisible(), "the other steps of the run are behind one disclosure", String(all));
   await page.locator(".next").focus();
   const heights = new Set();
   for (let i = 0; i < 12; i++) {
@@ -232,6 +270,13 @@ async function replay() {
   }
   check(await page.locator(".ctl span").innerText() === "Step 12 of 12" && await page.evaluate(() => document.activeElement.className) === "next", "Next by keyboard keeps the focus through 12 steps");
   check(heights.size === 1, "the replay keeps its height between steps", [...heights].join(" "));
+  const phone = await open({ query: "step=1", width: 390, height: 844 }), tops = new Set();
+  for (let i = 0; i < 12; i++) {
+    tops.add(await phone.locator(".outs").evaluate(e => e.offsetTop));
+    if (i < 11) await phone.locator(".next").click();
+  }
+  check(tops.size === 1, "the cards stay in place between steps on the phone", [...tops].join(" "));
+  await phone.close();
   await page.close();
   const started = Date.now(), playing = await open({ query: "play=1", motion: "no-preference" });
   await playing.waitForFunction(() => document.querySelector(".ctl span").textContent === "Step 12 of 12", null, { timeout: 45_000 });
@@ -284,19 +329,19 @@ async function liveBoard() {
 }
 
 async function resizing() {
-  const before = errors.length, page = await open({ query: "play=1", live: "live", motion: "no-preference" });
+  const page = await open({ query: "play=1", live: "live", motion: "no-preference" });
   for (let i = 0; i < 40; i++) {
     await page.setViewportSize({ width: [1440, 320, 980, 240, 761, 390][i % 6], height: 500 + (i % 5) * 90 });
     await page.waitForTimeout(40);
   }
-  check(errors.length === before, "resizing during play draws no invalid shape");
+  check(!errors.some(e => e.startsWith(page.label)), "resizing during play draws no invalid shape");
   await page.close();
 }
 
 try {
   const parts = { firstScreen, fonts, replay, liveBoard, resizing, contrast, layout };
   // Named parts only, for example: node scripts/render.mjs layout
-  for (const name of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)) await parts[name]();
+  await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => parts[name]()));
   check(!errors.length, "no console or page errors", errors.slice(0, 5).join(" | "));
   check(!outside.length, "no request leaves the page except to the testnet RPC", outside.slice(0, 5).join(" "));
 } finally {

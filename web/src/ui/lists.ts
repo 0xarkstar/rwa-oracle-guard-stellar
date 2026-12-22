@@ -1,10 +1,11 @@
+import { isBlendReplay } from "../data/blendReplay";
 import { chainEvents } from "../data/chainEvents";
 import { deployment } from "../data/deployment";
 import type { Challenge, Consumer, ConsumerSide } from "../data/live";
 import { runs } from "../data/runs";
 import { badge, contractUrl, day, dayHm, esc, hms, put, txLink } from "./html";
 import type { Held, Page } from "./page";
-import { claims, runCopy } from "./runs";
+import { claims, runCopy, shownRuns } from "./runs";
 
 // When the values on screen were read, and whether they still count.
 function reading<T>({ value, readAt, failed, current }: Held<T>) {
@@ -59,6 +60,21 @@ export function renderChallenges(root: HTMLElement, { now, challenges: held }: P
       : `${open.length || fallback ? "" : `<div class="none"><b>No open challenges</b>${count}</div>`}${list.map(c => challenge(c, now)).join("")}`}</div>`);
 }
 
+// The two pools of the Blend run on the first screen. Their answers come from its record, not from a live read.
+function lendingPools() {
+  const { replay } = shownRuns.find(s => s.copy.id === "blend-pool") ?? {};
+  if (!replay || !isBlendReplay(replay)) return { guard: "No usable run record", naive: "has no usable run record" };
+  const { pools } = replay.record as unknown as { pools: Record<"guard" | "naive", string> };
+  const link = (side: "guard" | "naive") =>
+    `<a href="${contractUrl(pools[side])}" target="_blank" rel="noopener">${side === "guard" ? "Our pool" : "twin"}</a> (recorded run, ${day(replay.startedAt)})`;
+  const loan = (name: string) => replay.steps.find(s => s.name === name)!.facts["Loan (CETES)"];
+  const asked = loan("attacker borrows CETES naive");
+  return {
+    guard: `${link("guard")}: refused ${asked} CETES during the halt, lent ${loan("honest borrow guard")} after it`,
+    naive: `${link("naive")}: lent ${asked} CETES`,
+  };
+}
+
 // The run that used a market or a call series, so an id is not taken for the market of another replay.
 function runOf(kind: Consumer["name"], id: string) {
   const found = runs.find(({ run }) => {
@@ -87,10 +103,15 @@ export function renderProtocols(root: HTMLElement, { consumers: held }: Page) {
   ];
   const cell = (kind: Consumer["name"], side: "guard" | "naive") => value ? status(kind, value.consumers.find(c => c.name === kind)?.[side] ?? null)
     : failed ? "Not available" : '<span class="sk" style="height:20px"></span>';
+  const pools = lendingPools();
+  const lending = `<tr><th scope="row">Lending pool<small>Blend's published code, with tUSTRY as collateral</small></th><td data-s="NORMAL">lends, repays, liquidates</td>
+      <td data-s="CAUTION">as in normal, at the price returned: held near NAV, or the last normal one</td>
+      <td data-s="HALT">supplying, lender withdrawals, repaying, adding collateral<small>Stopped: loans and withdrawals against tUSTRY, and liquidations. An underwater loan stays open until the halt ends.</small></td><td class="now">${pools.guard}</td></tr>`;
   put(root, `<header><h2 id="h-pr" tabindex="-1">What protocols do with it</h2><p>${reading(held)}</p></header>
     <table class="pt"><thead><tr><th scope="col">Protocol</th><th scope="col">${badge("Normal")}</th><th scope="col">${badge("Caution")}</th><th scope="col">${badge("Halt")}</th><th scope="col">Our latest market on chain</th></tr></thead><tbody>
     ${rows.map(([kind, name, what, a, b, h]) => `<tr><th scope="row">${name}<small>${what}</small></th><td data-s="NORMAL">${a}</td><td data-s="CAUTION">${b}</td><td data-s="HALT">${h}</td><td class="now">${cell(kind, "guard")}</td></tr>`).join("")}
-    <tr class="naive"><th scope="row">Twins without the guard<small>same contracts, reading the market feed</small></th><td data-s="NORMAL">act on the feed</td><td data-s="CAUTION">act on the feed</td><td data-s="HALT">act on the feed</td><td class="now">${
+    ${lending}
+    <tr class="naive"><th scope="row">Twins without the guard<small>same contracts, reading the market feed</small></th><td data-s="NORMAL">act on the feed</td><td data-s="CAUTION">act on the feed</td><td data-s="HALT">act on the feed</td><td class="now"><small>Lending pool ${pools.naive}</small>${
       value ? rows.map(([kind, name]) => `<small>${name} ${cell(kind, "naive")}</small>`).join("") : cell("perp_lite", "naive")}</td></tr></tbody></table>`);
 }
 

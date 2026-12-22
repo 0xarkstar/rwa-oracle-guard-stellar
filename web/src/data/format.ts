@@ -23,6 +23,9 @@ export function span(secs: number) {
   return hours && days < 3 ? `${days} d ${hours} h` : `${days} d`;
 }
 
+// "6 min 40 s".
+export const lasting = (secs: number) => `${Math.floor(secs / 60)} min ${secs % 60} s`;
+
 export const bucketSecs = 300;
 // A refreshed guard stores a round every bucket. Older than two buckets means nobody refreshes it.
 export const isOld = (roundTs: number, now: number) => now - roundTs > 2 * bucketSecs;

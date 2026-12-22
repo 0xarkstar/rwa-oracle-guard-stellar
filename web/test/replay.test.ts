@@ -13,7 +13,9 @@ it("turns every committed run record into steps in ledger order", () => {
   expect(replays.map(r => r.startedAt)).toEqual(replays.map(r => r.startedAt).toSorted((a, b) => a - b));
   // The agent logs a challenge's outcome again in a later run, so records can share a hash.
   const hashes = new Set([...runs.flatMap(({ run }) => run.transactions), ...deployment.blend.setup].map(t => t.hash));
-  expect(Object.keys(times).sort()).toEqual([...hashes].sort());
+  expect(Object.keys(times).filter(hash => !hashes.has(hash))).toEqual([]);
+  // A setup hash is saved before its transaction is sent, so it may never have reached the network.
+  expect(runs.flatMap(({ run }) => run.transactions).filter(t => !(t.hash in times))).toEqual([]);
   for (const { steps } of replays.slice(0, 5)) {
     const ledgers = steps.map(s => s.ledger!);
     expect(ledgers).toEqual([...ledgers].sort((a, b) => a - b));

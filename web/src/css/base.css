@@ -46,6 +46,7 @@ button { cursor: pointer; }
 .thesis { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 28px; flex-wrap: wrap; padding: 10px var(--pad); }
 .thesis h1 { font-size: 18px; font-weight: 400; line-height: 1.3; } .thesis b { font-weight: 750; }
 .thesis p { font-size: 13px; color: var(--ink-2); }
+@media (min-width: 1240px) { .thesis { flex-wrap: nowrap; align-items: center; padding-top: 5px; padding-bottom: 5px; } .thesis h1 { font-size: 17px; white-space: nowrap; } .thesis p { font-size: 12px; line-height: 1.3; } }
 
 .block { padding: 0 var(--pad); margin-top: 34px; }
 .block > header { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 20px; flex-wrap: wrap; border-top: 2px solid var(--ink); padding-top: 10px; margin-bottom: 14px; }
@@ -77,6 +78,7 @@ footer { margin-top: 40px; padding: 14px var(--pad) 30px; border-top: 2px solid 
   .topbar nav { order: 3; width: 100%; justify-content: space-between; margin: 0 -6px; }
   .topbar nav a { padding: 9px 6px; font-size: 13.5px; font-stretch: 92%; }
   .feed { font-size: 12px; }
-  .thesis { padding-top: 7px; padding-bottom: 7px; } .thesis h1 { font-size: 15.5px; line-height: 1.25; } .thesis p { font-size: 12.5px; }
+  .thesis { padding-top: 6px; padding-bottom: 6px; } .thesis h1 { font-size: 15.5px; line-height: 1.25; } .thesis p { font-size: 12.5px; line-height: 1.3; }
 }
+@media (max-width: 350px) { .topbar nav a { padding: 9px 3px; font-size: 12.5px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

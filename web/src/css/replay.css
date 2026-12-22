@@ -1,7 +1,7 @@
 .hero { position: relative; background: var(--night); color: var(--chalk); padding: 12px var(--pad) 14px; }
 .hero a { color: var(--blue); }
-.rp-title { font-size: clamp(23px, 2.35vw, 34px); font-weight: 800; font-stretch: 108%; line-height: 1.12; letter-spacing: -.015em; }
-.rp-date { position: absolute; top: 24px; right: var(--pad); font-size: 13.5px; font-weight: 600; color: var(--amber); white-space: nowrap; }
+.rp-title { font-size: clamp(23px, 2vw, 34px); font-weight: 800; font-stretch: 108%; line-height: 1.12; letter-spacing: -.015em; padding-right: 180px; }
+.rp-date { position: absolute; top: 24px; right: var(--pad); font-size: 13.5px; font-weight: 600; color: var(--amber); white-space: nowrap; } .rp-date span + span { display: none; }
 .rp-sub { font-size: 14px; color: var(--chalk-2); margin-top: 3px; }
 .runs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 9px 0 10px; }
 .runs > span { font-size: 13px; color: var(--chalk-3); margin-right: 4px; }
@@ -10,7 +10,7 @@
 .runs button[aria-pressed="true"] { background: var(--chalk); border-color: var(--chalk); color: var(--night); }
 .runs select { display: none; }
 
-.rp { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 31vw, 460px); gap: 12px 20px; grid-template-areas: "chart side" "outs side"; }
+.rp { display: grid; grid-template-columns: minmax(0, 1fr) clamp(350px, 31vw, 460px); gap: 12px 20px; grid-template-areas: "chart side" "outs side" "rest rest"; }
 .box { border: 1.5px solid var(--night-rule); border-radius: 6px; background: var(--night-2); }
 .chartbox { grid-area: chart; padding: 8px 12px 6px; min-width: 0; }
 .cap { display: flex; gap: 14px; align-items: baseline; min-height: 46px; }
@@ -56,7 +56,10 @@
 .steps .now .go { background: var(--blue); color: var(--night); font-weight: 700; font-stretch: 92%; }
 .steps .tx { flex: none; align-self: center; font-size: 12px; padding: 6px 2px 6px 9px; }
 .steps .gap { font-size: 12px; color: var(--chalk-3); padding: 1px 6px; }
-.rec { font-size: 12.5px; color: var(--chalk-2); margin-top: 8px; }
+.rest { grid-area: rest; font-size: 13.5px; color: var(--chalk-2); } .rest summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
+.rest ol { columns: 2 380px; column-gap: 28px; }
+.rest li { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid #262a33; break-inside: avoid; line-height: 1.3; }
+.rest time, .rest .tx { font-size: 12.5px; }
 
 /* The five short runs: before, after, what each reader did. */
 .ba { grid-area: chart; display: grid; grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); align-items: stretch; gap: 8px; }
@@ -76,27 +79,29 @@
 .outs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 980px) {
-  .rp { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ctl" "chart" "outs" "list"; }
+  .rp { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ctl" "chart" "outs" "list" "rest"; }
   .rp.short { grid-template-areas: "chart" "outs" "said" "list"; }
   .side { display: contents; }
   .ctl { grid-area: ctl; } .bar { display: none; }
   .list { grid-area: list; }
   .plot { height: clamp(176px, 26vh, 270px); }
 }
+@media (min-width: 981px) and (max-width: 1180px) { .out > .state { display: none; } }
+@media (min-width: 981px) and (max-width: 1090px) { .out .flow { font-size: 22px; } .out .flow small { margin-left: 0; font-size: 12.5px; } }
 @media (min-width: 981px) { .list { flex: 1; display: flex; flex-direction: column; } }
 @media (max-width: 760px) {
-  .hero { padding-top: 8px; }
+  .hero { padding-top: 5px; }
   /* The date takes the place of the label beside the run picker. */
-  .rp-date { position: static; float: left; line-height: 32px; margin: 6px 10px 0 0; font-size: 12.5px; }
+  .rp-date { position: static; float: left; line-height: 32px; margin: 4px 10px 0 0; font-size: 12.5px; } .rp-date span { display: none; } .rp-date span + span { display: inline; }
   .runs > span { display: none; }
-  .rp-title { font-size: 21px; } .rp-sub { font-size: 12.5px; line-height: 1.35; }
-  .rp { gap: 7px; }
-  .runs { margin: 6px 0; } .runs button { display: none; }
+  .rp-title { font-size: min(21px, 4.9vw); font-stretch: 100%; padding-right: 0; } .rp-sub { font-size: 12.5px; line-height: 1.35; }
+  .rp { gap: 5px; }
+  .runs { margin: 4px 0; } .runs button { display: none; }
   .runs select { display: block; flex: 1; min-width: 0; text-overflow: ellipsis; min-height: 32px; background: var(--night-2); border: 1.5px solid var(--night-rule); border-radius: 4px; padding: 0 8px; font-weight: 600; }
-  .chartbox { padding: 6px 9px 2px; } .cap { min-height: 72px; gap: 10px; } .cap time { font-size: 13.5px; } .cap p { font-size: 13.5px; line-height: 1.25; } .cap p span { font-size: 12.5px; }
+  .chartbox { padding: 6px 9px 2px; } .cap { min-height: 68px; gap: 10px; } .cap time { font-size: 13.5px; } .cap p { font-size: 13.5px; line-height: 1.25; } .cap p span { font-size: 12.5px; }
   .plot { height: 144px; }
   .outs, .outs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .outs > :nth-child(3) { grid-column: 1 / -1; }
-  .out { padding: 7px 10px; } .out .flow { margin-top: 4px; } .out .says { min-height: 3.9em; font-size: 13px; } .out .flow { font-size: 27px; }
+  .out { padding: 7px 10px; } .out .flow { margin-top: 4px; } .out .says { min-height: 3.9em; font-size: 13px; } .out .flow { font-size: 23px; } .out .flow small { margin-left: 0; font-size: 12.5px; }
   .out > .state { display: none; }
   .outs > :nth-child(3) .says { min-height: 0; }
   /* The watcher's amount sits beside its name, so it is on the first screen of a phone. */
@@ -104,3 +109,5 @@
   .ba, .ba.three { grid-template-columns: minmax(0, 1fr); } .ba > i { transform: rotate(135deg); margin: -6px 0 2px; width: 13px; height: 13px; }
   .steps .go { min-height: 40px; }
 }
+@media (max-width: 380px) { .out .flow { font-size: 20px; } }
+@media (max-width: 350px) { .out .flow { font-size: 16.5px; } }

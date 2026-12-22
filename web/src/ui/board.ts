@@ -96,7 +96,7 @@ const skeleton = Object.keys(info).map(code => `<article class="card"><div class
 // The parts stay in place between reads, so a new round never moves the focus or the scroll position.
 export function mountBoard(root: HTMLElement) {
   root.innerHTML = `<header><h2 id="h-assets" tabindex="-1">Assets</h2><p></p></header>
-    <p class="small intro">The guard takes the median, the middle price of its sources, and compares it with the NAV, the issuer's own value per token.</p>
+    <p class="small intro">The chain records whatever price it is fed. The weak points are the oracle input and the keys. The guard takes the median, the middle price of its sources, and compares it with the NAV, the issuer's own value per token.</p>
     <div class="notes"></div><div class="cards"></div><div class="detail" id="detail" role="region" aria-label="Asset detail"></div>`;
   const $ = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const detail = $("#detail");
