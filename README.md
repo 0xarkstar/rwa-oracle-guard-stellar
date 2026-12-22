@@ -30,9 +30,9 @@ We played every part. Both feeds are mocks, and our script wrote the price of th
 
 A second feed helps only if it does not repeat the first one's market. In the run above both feeds carried the same trade, so comparing them showed nothing. The issuer's value does not come from that market.
 
-On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/evidence.md#mainnet-price-sources). Four take the prices of their real-world assets from the Stellar DEX alone, as the pool in the February incident did. Three take them from a published value alone, such as the issuer's. The February trade could not have moved those three, but none of them checks the published value against a market price. None of the seven compares the two, which is what this guard does.
+On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/evidence.md#mainnet-price-sources). Four take the prices of their real-world assets from the Stellar DEX alone, as the pool in the February incident did. Three take them from a published value alone, such as the issuer's. The February trade could not have moved those three, but none of the seven compares a published value with a market price. That is what this guard does.
 
-**Little depends on DEX prices of these assets today.** The four pools hold about $2,100 of them [in total](docs/evidence.md#state-of-the-seven-pools). The guard is meant for pools that open or reopen.
+**Little depends on DEX prices of these assets today.** The four pools hold about $2,100 of them [in total](docs/evidence.md#state-of-the-seven-pools). The guard is for new pools: a Blend pool's oracle address [is fixed when the pool is created](docs/evidence.md#a-pools-oracle-address-is-fixed).
 
 **Would a limit on price jumps be enough?** It can stop a sudden tenfold price, and our run did not include one. But it only compares with past prices, so [small steps](docs/evidence.md#price-jump-limits) can move it. The pool in February had a 10% limit. Its rule refuses a false price once and accepts it five minutes later if the feed repeats it. The feed reported $106.74 twice, then the loans went out. Our guard has no jump limit while the market is open.
 
@@ -135,7 +135,7 @@ Options and prediction markets stop waiting at a deadline and refund. The three 
 
 ## Integrating it
 
-The guard answers the calls of SEP-40, Stellar's common interface for price oracles, so a protocol that already reads one can point at the guard's address. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
+The guard answers the calls of SEP-40, Stellar's common interface for price oracles, so a protocol that reads one can use the guard's address instead. An existing Blend pool cannot, because its [oracle address is fixed](docs/evidence.md#a-pools-oracle-address-is-fixed). A new pool names the guard when it is created. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
 
 SEP-40 has no field for the state. To tell `CAUTION` from `NORMAL`, call the guard's own `refresh`, which checks the inputs again and returns the full report. This is how [perp_lite](contracts/perp_lite/src/oracle.rs) reads it:
 

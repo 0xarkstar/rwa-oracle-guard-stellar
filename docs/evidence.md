@@ -182,6 +182,12 @@ const server = new S.rpc.Server(net === "mainnet" ? "https://mainnet.sorobanrpc.
 for (const id of ids) console.log(createHash("sha256").update(await server.getContractWasmByContractId(id)).digest("hex"), id);
 ```
 
+### A pool's oracle address is fixed
+
+In Blend v2 the oracle address is [set when the pool is created](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/config.rs#L27-L33). The admin's later [update](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/config.rs#L44-L64) changes only the backstop rate, the number of positions and the minimum collateral, and the pool contract has no upgrade function. So an existing pool, frozen or not, cannot switch to the guard. This is what the published source says. The Blent and Precept pools run other code, which we did not check for this.
+
+One way around it lies outside the pool: the oracle contract that a pool already reads may be able to change its own source. The source lists of the two Precept pools have a `set_proxy` call for their owner. We have not tried this with the guard.
+
 ### Price jump limits
 
 Five of the seven pools read an oracle that refuses a large step between two prices. For USTRY, YieldBlox, Etherfuse and the Blent pools store it as `max_dev`, in percent, which `asset_configs` shows.
