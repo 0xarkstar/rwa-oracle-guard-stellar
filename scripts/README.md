@@ -203,6 +203,11 @@ Latest completed runs are linked from the repository README under "Attack
 replays". `npm --prefix scripts test` covers scenario planning, record shape
 and consumer-reaction decoding offline.
 
+In the recorded `thin-pump` run our market maker lifted its own asks to 1.20, the
+trader bought, and the maker restored the asks, all in one transaction. It shows
+how the oracles and consumers react to such a price. It does not show that an outsider
+can move the market. The Blend run below does that without the maker.
+
 ## Blend pools
 
 Two Blend v2 lending pools with the same settings, one reading `sdexFeed` (naive)
@@ -217,7 +222,8 @@ npm --prefix scripts run blend -- attack
 `setup` resumes after an interruption and stores its IDs and transactions under
 `blend` in `deployments/testnet.json`. An attack leaves loans in both pools, so
 run `setup --fresh` for a new pair before repeating it. Each pair needs 200 CETES,
-bought with testnet XLM from the small Etherfuse sandbox pool. `--dry-run` prints
+bought with testnet XLM from the small Etherfuse sandbox pool. The purchase for the
+current pair left about 92 CETES there, too few for another one. `--dry-run` prints
 the steps. `attack` writes `runs/blend-pool-<ts>.json` and restores the shared feeds
 and the guard.
 
@@ -226,7 +232,7 @@ and the guard.
 It writes the same feeds with the same accounts and would spoil the run.
 
 **`setup --fresh` replaces the published pools** under `blend.pools` in
-`deployments/testnet.json`. The old pair stays on chain and in its run record. These
+`deployments/testnet.json` and moves the old pair to `blend.earlierPools`. These
 tests are pinned to the committed record and need the new one afterwards:
 
 - `scripts/test/blend.test.ts` (record, pool IDs and `fixtures/blend.json`),
@@ -237,23 +243,37 @@ tests are pinned to the committed record and need the new one afterwards:
 
 ### What our accounts did
 
-Run [`blend-pool-1797901026603`](../runs/blend-pool-1797901026603.json), 2026-12-22.
-Every account and pool in it is ours, including the market maker whose asks are
-lifted for the one transaction that contains the pump.
+Run [`blend-pool-1797904887227`](../runs/blend-pool-1797904887227.json), 2026-12-22.
+Every account and pool in it is ours: two attacker accounts, the lender, the
+borrower, the reporter agent and the market maker with the only asks. What the run
+shows is that the price moved without any help from the maker.
 
 | | naive pool | guarded pool |
 |---|---|---|
-| Oracle answer for tUSTRY after the pump | USD 10.00 | none (`Halt`) |
+| Oracle answer for tUSTRY after the attacker's trade | USD 10.00 | none (`Halt`) |
 | Attacker's collateral | 1 tUSTRY | 1 tUSTRY |
-| Loan of 95 CETES | [paid out](https://stellar.expert/explorer/testnet/tx/e8b3428765becfd115d6986525649d944dc59817ebe143bc6c240fac5f59c156) | [failed on chain](https://stellar.expert/explorer/testnet/tx/825164e442ac652fb3579c16873056518cf4374b1905d9cdd4a87fbda890250a) |
+| Loan of 95 CETES | [paid out](https://stellar.expert/explorer/testnet/tx/d7052f28ddad85f0cfd009ef5a29e9fb935d7af43c3cefa6942547e3b2fc7466) | [failed on chain](https://stellar.expert/explorer/testnet/tx/0fde1656c26639f59ee0d02412c06feeab1da7edc8c9829e0d6067206ffbe754) |
 | CETES left of the lender's 100 | 5 | 100 |
 | Debt above honest collateral | USD 4.70 (78.33 CETES) | 0 |
 
-- **Attack.** The attacker [bought 0.1 tUSTRY for 1 tUSDC](https://stellar.expert/explorer/testnet/tx/ebff119f03cbad9ce0354bc6d211fb91b4733bed6f7e1cec5ef1b16e07aeb9c3),
-  a price of 10 against a NAV of 1.00. The reporter agent wrote that trade price
-  to `sdexFeed`. Counting the purchase and the abandoned collateral, the attacker
-  ended with 95 CETES more, 0.9 tUSTRY less and 1 tUSDC less, a gain of USD 3.80
-  before XLM fees.
+- **Moving the price.** The first attacker account [bought all resting asks](https://stellar.expert/explorer/testnet/tx/4d0a6d1c3a3bbe1a12d9f4fc52678bc78842411761e07c6f804e77c42da23c40)
+  at their posted prices: 4 tUSTRY at 1.01 and 5 at 1.02, for 9.14 tUSDC. It put 1 tUSTRY
+  into each pool and waited until that purchase had left the reporter's 300-second
+  window, because the reporter writes the volume-weighted average of that window. Then it
+  [offered 0.1 tUSTRY at 10](https://stellar.expert/explorer/testnet/tx/b6fb81d3dd91d3324cc696e505f4733d4a5db06145c398f6dc658a323ed4c945) and the second attacker account
+  [bought it for 1 tUSDC](https://stellar.expert/explorer/testnet/tx/4e7856626b24db8ebeb2eb9ee04d57476f8558a98322a3d0fb479f7c93e25db4). The unmodified reporter agent
+  [wrote 10.00 to `sdexFeed`](https://stellar.expert/explorer/testnet/tx/88c532347bf0ba8687a7211fb34c5b1eb8a2dba89f30bcdfb54424e302487fe2).
+- **What the maker did.** Between the first purchase and the refused loan its account
+  placed, changed or removed no offer. The ask side was empty right after the purchase and
+  still empty five minutes later. A maker that requotes in that time would make this harder. The reporter signs the two mock feeds with
+  the maker's key, so its two feed updates in that time come from that account. The maker
+  [posted its asks again](https://stellar.expert/explorer/testnet/tx/1bbded13f5bb2f00e665cd9add6396e65325ef01064e55ed907de5bf52722cd3) in recovery, after the refused loan.
+- **Attacker's cost.** The two accounts together needed 10.14 tUSDC: 9.14 for the asks and
+  1 for their own trade, which went from one to the other. The collateral came out of the
+  bought tUSTRY. They ended with 95 CETES more, 8 tUSTRY more and 9.14 tUSDC less, and left
+  1 tUSTRY in the naive pool. With tUSTRY valued at its NAV of 1.00 that is a gain of
+  USD 4.56 before XLM fees. Selling the 8 tUSTRY into the maker's bids at 0.99 and 0.98
+  instead would leave about USD 4.44. That sale was not made.
 - **Lender.** Withdrawing everything from the naive pool is refused with
   `Error(Contract, #1207)` (`InvalidUtilRate`). At that point the guarded pool would have paid in full.
   Both answers are simulations. The loss is counted before any backstop auction. In Blend
@@ -263,7 +283,7 @@ lifted for the one transaction that contains the pump.
   returns `None`. The failed transaction's diagnostic events show `lastprice`
   returning nothing and then the trap. Simulation would not prepare that call,
   so the runner reused the footprint of a 1 CETES loan that it had only simulated
-  while the guard was `Normal`. The one loan the guarded pool has made on chain is
+  while the guard was `Normal`. The one loan this guarded pool has made on chain is
   the 5 CETES below, after recovery.
 - **Cost of a halt.** An underwater tUSTRY borrower cannot be liquidated until the
   halt ends, so bad positions can get worse in the meantime. A borrower with debt also
@@ -273,8 +293,17 @@ lifted for the one transaction that contains the pump.
   published pool Wasm in a local Soroban host whose oracle returned no tUSTRY price.
 - **Control.** At the honest price both pools refuse the same loan with
   `Error(Contract, #1205)` (`InvalidHf`, simulated). Once the guard was `Normal`
-  again, another account [borrowed 5 CETES against 1 tUSTRY](https://stellar.expert/explorer/testnet/tx/0e5efd02099d3a42f9976e5640002641512fdf71ee1857756772e2952c62dcb2)
+  again, another account [borrowed 5 CETES against 1 tUSTRY](https://stellar.expert/explorer/testnet/tx/874b86ac1c6ce292ac29f91d28734ef26bcd7e6ff9cf984d6a54436190f501aa)
   from the guarded pool.
+
+### The earlier, maker-assisted run
+
+[`blend-pool-1797901026603`](../runs/blend-pool-1797901026603.json) used the pair now under
+`blend.earlierPools`. There [one transaction](https://stellar.expert/explorer/testnet/tx/ebff119f03cbad9ce0354bc6d211fb91b4733bed6f7e1cec5ef1b16e07aeb9c3)
+contains three steps: our market maker raised its own asks to 10, the attacker bought
+0.1 tUSTRY, and the maker restored the asks. The maker signed it, so that run shows what the
+two pools do with such a price, not that an outsider can cause it. The pools
+reacted the same way, and the attacker's gain was USD 3.80.
 
 ### Settings we chose
 
@@ -316,4 +345,4 @@ are **not** registered with Blend's published factory. Setup stops if a publishe
 
 `scripts/test/blend.test.ts` checks the arithmetic against a boundary captured
 by simulation from the guarded pool: on top of the 5 CETES debt it would have accepted
-8.5015319 CETES and refused one stroop more. That loan was never made.
+8.5015318 CETES and refused one stroop more. That loan was never made.

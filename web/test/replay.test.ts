@@ -9,7 +9,7 @@ const find = (scenario: string) => replays.find(r => r.scenario === scenario)!;
 it("turns every committed run record into steps in ledger order", () => {
   expect(unusable).toEqual([]);
   expect(replays.map(r => r.scenario)).toEqual(
-    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch", "blend-pool"]);
+    ["thin-pump", "stolen-nav-key", "stolen-attester-key", "issuer-freeze", "stale-nav", "weekend-fx", "live-mismatch", "blend-pool", "blend-pool"]);
   // The agent logs a challenge's outcome again in a later run, so records can share a hash.
   const hashes = new Set([...runs.flatMap(({ run }) => run.transactions), ...deployment.blend.setup].map(t => t.hash));
   expect(Object.keys(times).sort()).toEqual([...hashes].sort());

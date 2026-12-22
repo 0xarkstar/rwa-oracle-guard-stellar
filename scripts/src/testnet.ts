@@ -22,7 +22,7 @@ export const keyRoles = [...roles, ...deployRoles] as const;
 export type KeyRole = typeof keyRoles[number];
 
 // Accounts used only by the Blend pools. The deployment check in loadKeys does not know them.
-export const blendRoles = ["blendAdmin", "blendLender", "blendAttacker", "blendBorrower"] as const;
+export const blendRoles = ["blendAdmin", "blendLender", "blendAttacker", "blendAttacker2", "blendBorrower"] as const;
 export type BlendRole = typeof blendRoles[number];
 
 function addRoles<T extends Record<string, string>>(secrets: T, missing: readonly string[]): T {

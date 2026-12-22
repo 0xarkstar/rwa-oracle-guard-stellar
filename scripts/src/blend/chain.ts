@@ -42,6 +42,8 @@ export type BlendDeployment = {
   comet?: string; backstop?: string; poolFactory?: string;
   collateral: string; borrowable: string;
   pools?: Record<Side, string>;
+  // Pairs that earlier runs used. Their records name the same IDs.
+  earlierPools?: Record<Side, string>[];
   setup: Transaction[];
   // A pool pair that setup has not finished.
   pending?: { salt: string; pools: Partial<Record<Side, string>> };

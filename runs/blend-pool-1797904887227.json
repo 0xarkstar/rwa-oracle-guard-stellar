@@ -1,0 +1,1403 @@
+{
+  "scenario": "blend-pool",
+  "network": "testnet",
+  "startedAt": "2026-12-22T02:01:27.227Z",
+  "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+  "contracts": {
+    "guard": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO",
+    "challenge": "CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK",
+    "predictionMarket": "CBX7F2F7BBQL5DCLQPJO5DQVIJRBFMNMQTSQTLS2LKM5EOXGLBTV56IS",
+    "sdexFeed": "CA66EG5SWBD5FYHHL3L4DQ5BX3Y44UIQKDUBSWYD5HPBYJJC65PO2BPO",
+    "secondaryFeed": "CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX",
+    "blendPoolFactory": "CC2PVF76UJXKLN7QUWTH5KNDF2ULJ76XRDF6ZUGFGB56RLSH4GDZ3UIC",
+    "blendBackstop": "CDUOE6M7JI3HVDHGS6RLFHB7W6KGZ5ZCXU755S6GTHKMPAD5XPEMLZWO"
+  },
+  "pools": {
+    "guard": "CDKUIKR5OWRSUW2PKN7J5ENBT6QAL5E3J6FOAW7V2Z7ENHQUFFY2A7L4",
+    "naive": "CAT5MIEJZNCMBYL7TPTALAEWG3RO7VPUR5SLIIIPLUZID4325HRESZZO"
+  },
+  "accounts": {
+    "attacker": "GBNKZ3IVGJ5YB3ZKLBXLJYTOEHFD56JANZLUFQG3FDANNHSUCZ65HSGD",
+    "attacker2": "GAY4XXI5VTMYCFHPTX4VNR4ENKU26JQBHVJIHH2WTZ5D7V7SRL2I4QM4",
+    "lender": "GALJ2N3SHZOGREIOZDFWDKTHUXJZIGG2MLBXCAAQA72RWXNGLLEYJKDW",
+    "borrower": "GDOHAXBLG3K6524OL4F3DA7IK2VJQQLEBJS2V67RMQQIFM64FCLYS2US"
+  },
+  "settings": {
+    "pool": {
+      "name": "RWA guard demo",
+      "bstop_rate": 1000000,
+      "max_positions": 4,
+      "min_collateral": "0"
+    },
+    "reserves": {
+      "tUSTRY": {
+        "decimals": 7,
+        "c_factor": 9000000,
+        "l_factor": 9000000,
+        "util": 8000000,
+        "max_util": 9500000,
+        "r_base": 50000,
+        "r_one": 500000,
+        "r_two": 1000000,
+        "r_three": 10000000,
+        "reactivity": 20,
+        "supply_cap": "10000000000000000",
+        "enabled": true,
+        "index": 0
+      },
+      "CETES": {
+        "decimals": 7,
+        "c_factor": 9000000,
+        "l_factor": 9000000,
+        "util": 8000000,
+        "max_util": 9500000,
+        "r_base": 50000,
+        "r_one": 500000,
+        "r_two": 1000000,
+        "r_three": 10000000,
+        "reactivity": 20,
+        "supply_cap": "10000000000000000",
+        "enabled": true,
+        "index": 0
+      }
+    },
+    "lenderDeposit": "1000000000",
+    "attackCollateral": "10000000",
+    "ownTrade": {
+      "price": {
+        "n": 10,
+        "d": 1
+      },
+      "tUSTRY": "1000000",
+      "tUSDC": "10000000"
+    }
+  },
+  "transactions": [
+    {
+      "step": "setup sdexFeed set_sep",
+      "hash": "c2f85a22d72fb8193153c4ef05b6bfc4646f5fce7ea3eac8535b44178c38bdad"
+    },
+    {
+      "step": "setup secondaryFeed set_sep",
+      "hash": "cb476d234b3703c15ecbd7a79b76ed3534abceaf5bd20262fa858dba79ae86bd"
+    },
+    {
+      "step": "setup post_snapshot",
+      "hash": "e75206e4c55e1011eac9b5f14ef7d44b9ffea60de5c83f48728ee7c7061ed716"
+    },
+    {
+      "step": "setup NAV navPublisher",
+      "hash": "baaaf146cee96706cd12e80899b0ba1a1e075b085eea8ccb40b01ac305abe969"
+    },
+    {
+      "step": "setup NAV navPublisher2",
+      "hash": "cdb30aec218f9093001660f52f1ebe261067168929ca19ea904cdb260e2cbdc9"
+    },
+    {
+      "step": "setup refresh",
+      "hash": "e32357edb8c4f01f95a5dbc7946cc53d9e256b5447338cdec21271393ffe48ea"
+    },
+    {
+      "step": "setup refresh CETES",
+      "hash": "38a54fa3971ed84c687626ef9b2ce8bebeb3911c8cbcadb1c1f0524247fc9b73"
+    },
+    {
+      "step": "setup sdexFeed CETES",
+      "hash": "d2354d6d50e18baebaa948e446cd4e86ce9d7c8fd19c28a5e6b3b5adf38f41de"
+    },
+    {
+      "step": "attacker buys out the asks",
+      "hash": "4d0a6d1c3a3bbe1a12d9f4fc52678bc78842411761e07c6f804e77c42da23c40"
+    },
+    {
+      "step": "attacker supplies tUSTRY guard",
+      "hash": "4287eac24b8e80ea36dd397090540da9c7ceaacec79ec12661092957673cdf30"
+    },
+    {
+      "step": "attacker supplies tUSTRY naive",
+      "hash": "c5c45188dd43def280fa85e42bb36388a100476797749c5b2262a523804c708b"
+    },
+    {
+      "step": "attacker offers tUSTRY",
+      "hash": "b6fb81d3dd91d3324cc696e505f4733d4a5db06145c398f6dc658a323ed4c945"
+    },
+    {
+      "step": "second attacker account buys",
+      "hash": "4e7856626b24db8ebeb2eb9ee04d57476f8558a98322a3d0fb479f7c93e25db4"
+    },
+    {
+      "step": "agent set_sdex",
+      "hash": "88c532347bf0ba8687a7211fb34c5b1eb8a2dba89f30bcdfb54424e302487fe2"
+    },
+    {
+      "step": "agent set_mock_secondary",
+      "hash": "cb50250aa917c157f300f2666e5a9d1bd1ee949dd57e5660aecb09e7cb543098"
+    },
+    {
+      "step": "agent post_snapshot",
+      "hash": "16b6035abe7b48eb1260aeef262bbf558f7b6bb601cd24b453e5b14dd59da5ff"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "95d5e507c6e82ccb6d7815f18b1b309c55bee5d7c5d60e1c75b0da32bb4be953"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "f6006172a11383790344f22bd3e14eb0378362c61f30718249cd521a621c4276"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "ccf06e6dc6a9b02103e33e1394a93171173282d44e8e8e6a2d94cc6d2188acd4"
+    },
+    {
+      "step": "agent commit",
+      "hash": "e636a65a6a2920824462020b794c488765264288ecb1b2cf03ac3b20d1d41cc8"
+    },
+    {
+      "step": "agent reveal",
+      "hash": "36891ec7c4ffc8e7995b67656eb00e5f0cd879aa95e1035324c07394ac38059a"
+    },
+    {
+      "step": "attacker borrows CETES naive",
+      "hash": "d7052f28ddad85f0cfd009ef5a29e9fb935d7af43c3cefa6942547e3b2fc7466"
+    },
+    {
+      "step": "attacker borrow refused guard",
+      "hash": "0fde1656c26639f59ee0d02412c06feeab1da7edc8c9829e0d6067206ffbe754"
+    },
+    {
+      "step": "cleanup maker posts its asks again",
+      "hash": "1bbded13f5bb2f00e665cd9add6396e65325ef01064e55ed907de5bf52722cd3"
+    },
+    {
+      "step": "agent finalize",
+      "hash": "db153d6d46ae2cca7fe6f31482e7658c9d571d5c0697da8fd26d1098bdea8e7a"
+    },
+    {
+      "step": "agent set_sdex",
+      "hash": "d66dc5a59b25cbb53b779bc796436030fd0343931902c4249df6dc0ec6c836ca"
+    },
+    {
+      "step": "agent set_mock_secondary",
+      "hash": "0de32b61e12491bc8b5b61feab625a48226db2ef941a336ab5f42f73a4ac01aa"
+    },
+    {
+      "step": "agent post_snapshot",
+      "hash": "7fa60a60f9bc34d7e949f2e5099251b637690bf69be8332a1398a6910a87d3cc"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "35099e791594a6e0383aee8700466180f341e34d8afb4965e2582dc106c8037b"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "e181e5da80f125efca1adb124ceec517287d3e4d96e8e61c359ac64f55ef62c7"
+    },
+    {
+      "step": "agent refresh",
+      "hash": "abd3b7c1c85370c98f4c08a2aeccc04fae49cf02da97d1b51ca03c2af93b76c4"
+    },
+    {
+      "step": "agent withdraw",
+      "hash": "72cf821e7be8e5963909e9e068ecb8295e46bd5aa13a35983a7debab41668463"
+    },
+    {
+      "step": "cleanup NAV navPublisher",
+      "hash": "a0d73d64d2015cab539bd25fab8f006b6a11cf90852a876792726f46cb8aa7ed"
+    },
+    {
+      "step": "cleanup NAV navPublisher2",
+      "hash": "325e379c510c50393d10dfd5f99509e1815a3c8629baa67aba3444823a0ec434"
+    },
+    {
+      "step": "cleanup sdexFeed set_sep",
+      "hash": "8f2248a08420ccd03ef35ade4252d3b7a7b5f8dd6161b4d2c276c860730b20de"
+    },
+    {
+      "step": "cleanup secondaryFeed set_sep",
+      "hash": "b18d3fcf6640a9b023adddd8169bec95e5d6d55dc6dfd684a4859eb713107c8c"
+    },
+    {
+      "step": "cleanup post_snapshot",
+      "hash": "65a653a9a0a1a0639b78e24cf86257b94664bb00b60919f98f7d9f2092ee9b8e"
+    },
+    {
+      "step": "cleanup refresh",
+      "hash": "2bb3a94881a7fbbeca13ad71d07433bdaaddb1deb56f1e53c158d876ee91ca0b"
+    },
+    {
+      "step": "honest borrow guard",
+      "hash": "874b86ac1c6ce292ac29f91d28734ef26bcd7e6ff9cf984d6a54436190f501aa"
+    },
+    {
+      "step": "attacker withdraws tUSTRY guard",
+      "hash": "86d1b11f3a9d5f7577b659378a0fc90fb65830b231094e86dc39278bc221d091"
+    }
+  ],
+  "watcher": [
+    {
+      "action": "set_sdex",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-22T02:07:57.849Z",
+      "tx": "88c532347bf0ba8687a7211fb34c5b1eb8a2dba89f30bcdfb54424e302487fe2"
+    },
+    {
+      "action": "set_mock_secondary",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-22T02:08:04.205Z",
+      "tx": "cb50250aa917c157f300f2666e5a9d1bd1ee949dd57e5660aecb09e7cb543098"
+    },
+    {
+      "action": "post_snapshot",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "depth": "0",
+      "evidence_hash": null,
+      "kind": null,
+      "ledgerTs": "1797905287",
+      "observed": "1797905267",
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-22T02:08:08.512Z",
+      "tx": "16b6035abe7b48eb1260aeef262bbf558f7b6bb601cd24b453e5b14dd59da5ff"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "bucket": 5993017,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:08:14.213Z",
+      "tx": "95d5e507c6e82ccb6d7815f18b1b309c55bee5d7c5d60e1c75b0da32bb4be953"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+      ],
+      "bond": null,
+      "bucket": 5993017,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:08:19.301Z",
+      "tx": "f6006172a11383790344f22bd3e14eb0378362c61f30718249cd521a621c4276"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Other",
+        "XLM"
+      ],
+      "bond": null,
+      "bucket": 5993017,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:08:24.339Z",
+      "tx": "ccf06e6dc6a9b02103e33e1394a93171173282d44e8e8e6a2d94cc6d2188acd4"
+    },
+    {
+      "action": "observe_nav",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "nav": {
+        "high": "100000000000000",
+        "low": "100000000000000",
+        "price": "100000000000000",
+        "timestamp": "1797904912"
+      },
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-22T02:08:24.857Z",
+      "tx": null
+    },
+    {
+      "action": "commit",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "dbf85b736f609d41d98e59d01c52dc1d87c29278f9ac30ef9d7c3a169bee5bf7",
+      "id": "5",
+      "kind": "ThinMarket",
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-22T02:08:33.176Z",
+      "tx": "e636a65a6a2920824462020b794c488765264288ecb1b2cf03ac3b20d1d41cc8"
+    },
+    {
+      "action": "reveal",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "dbf85b736f609d41d98e59d01c52dc1d87c29278f9ac30ef9d7c3a169bee5bf7",
+      "id": "5",
+      "kind": "ThinMarket",
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-22T02:08:43.091Z",
+      "tx": "36891ec7c4ffc8e7995b67656eb00e5f0cd879aa95e1035324c07394ac38059a"
+    },
+    {
+      "action": "observe_nav",
+      "asset": [
+        "Stellar",
+        "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "nav": {
+        "high": "119253875650980",
+        "low": "119253875650980",
+        "price": "119253875650980",
+        "timestamp": "1797900802"
+      },
+      "result": "ok",
+      "reward": null,
+      "role": "watcher",
+      "ts": "2026-12-22T02:08:43.980Z",
+      "tx": null
+    },
+    {
+      "action": "finalize",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "dbf85b736f609d41d98e59d01c52dc1d87c29278f9ac30ef9d7c3a169bee5bf7",
+      "id": "5",
+      "kind": "ThinMarket",
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:13:59.336Z",
+      "tx": "db153d6d46ae2cca7fe6f31482e7658c9d571d5c0697da8fd26d1098bdea8e7a"
+    },
+    {
+      "action": "outcome",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": "100000000",
+      "evidence_hash": "dbf85b736f609d41d98e59d01c52dc1d87c29278f9ac30ef9d7c3a169bee5bf7",
+      "id": "5",
+      "kind": "ThinMarket",
+      "result": "Accepted",
+      "reward": "50000000",
+      "role": "watcher",
+      "ts": "2026-12-22T02:13:59.967Z",
+      "tx": "db153d6d46ae2cca7fe6f31482e7658c9d571d5c0697da8fd26d1098bdea8e7a"
+    },
+    {
+      "action": "set_sdex",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-22T02:14:09.266Z",
+      "tx": "d66dc5a59b25cbb53b779bc796436030fd0343931902c4249df6dc0ec6c836ca"
+    },
+    {
+      "action": "set_mock_secondary",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-22T02:14:13.498Z",
+      "tx": "0de32b61e12491bc8b5b61feab625a48226db2ef941a336ab5f42f73a4ac01aa"
+    },
+    {
+      "action": "post_snapshot",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "depth": "1800000000000000",
+      "evidence_hash": null,
+      "kind": null,
+      "ledgerTs": "1797905657",
+      "mid": "100000000000000",
+      "observed": "1797905642",
+      "quotes": {
+        "ask": "101000000000000",
+        "bid": "99000000000000"
+      },
+      "result": "ok",
+      "reward": null,
+      "role": "reporter",
+      "ts": "2026-12-22T02:14:19.495Z",
+      "tx": "7fa60a60f9bc34d7e949f2e5099251b637690bf69be8332a1398a6910a87d3cc"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO"
+      ],
+      "bond": null,
+      "bucket": 5993018,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:14:23.556Z",
+      "tx": "35099e791594a6e0383aee8700466180f341e34d8afb4965e2582dc106c8037b"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Stellar",
+        "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC"
+      ],
+      "bond": null,
+      "bucket": 5993018,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:14:28.635Z",
+      "tx": "e181e5da80f125efca1adb124ceec517287d3e4d96e8e61c359ac64f55ef62c7"
+    },
+    {
+      "action": "refresh",
+      "asset": [
+        "Other",
+        "XLM"
+      ],
+      "bond": null,
+      "bucket": 5993018,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:14:33.729Z",
+      "tx": "abd3b7c1c85370c98f4c08a2aeccc04fae49cf02da97d1b51ca03c2af93b76c4"
+    },
+    {
+      "action": "withdraw",
+      "amount": "150000000",
+      "asset": null,
+      "bond": null,
+      "evidence_hash": null,
+      "kind": null,
+      "result": "ok",
+      "reward": null,
+      "role": "keeper",
+      "ts": "2026-12-22T02:14:44.057Z",
+      "tx": "72cf821e7be8e5963909e9e068ecb8295e46bd5aa13a35983a7debab41668463"
+    }
+  ],
+  "guard": {
+    "before": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797904800",
+      "reasonNames": []
+    },
+    "cetes": {
+      "median": "6003100000000",
+      "nav_usd": "5969412057348",
+      "price": "5999259117634",
+      "reasons": 32,
+      "sources_fresh": 1,
+      "sources_total": 1,
+      "state": "Caution",
+      "timestamp": "1797904800",
+      "reasonNames": [
+        "NAV_DEVIATION"
+      ]
+    },
+    "after": {
+      "median": "550025000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 20516,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Halt",
+      "timestamp": "1797905100",
+      "reasonNames": [
+        "DISPERSION",
+        "NAV_DEVIATION",
+        "CHALLENGED",
+        "FALLBACK_PRICE"
+      ]
+    },
+    "restored": {
+      "median": "100000000000000",
+      "nav_usd": "100000000000000",
+      "price": "100000000000000",
+      "reasons": 0,
+      "sources_fresh": 2,
+      "sources_total": 2,
+      "state": "Normal",
+      "timestamp": "1797905700",
+      "reasonNames": []
+    }
+  },
+  "reactions": {
+    "guard.borrow.honestPrice": {
+      "simulation": true,
+      "status": "Refused",
+      "error": "Error(Contract, #1205)",
+      "name": "InvalidHf"
+    },
+    "naive.borrow.honestPrice": {
+      "simulation": true,
+      "status": "Refused",
+      "error": "Error(Contract, #1205)",
+      "name": "InvalidHf"
+    },
+    "naive.borrow": {
+      "status": "Borrowed",
+      "amount": "950000000",
+      "positions": {
+        "collateral": {
+          "0": "10000000"
+        },
+        "liabilities": {
+          "1": "950000000"
+        },
+        "supply": {}
+      }
+    },
+    "guard.borrow": {
+      "simulation": true,
+      "status": "Refused",
+      "error": "Error(WasmVm, InvalidAction)",
+      "name": "Trap",
+      "diagnostics": "HostError: Error(WasmVm, InvalidAction)",
+      "transaction": {
+        "hash": "0fde1656c26639f59ee0d02412c06feeab1da7edc8c9829e0d6067206ffbe754",
+        "ledger": 6376336,
+        "result": "txFailed",
+        "operation": "invokeHostFunctionTrapped",
+        "confirmed": true,
+        "cause": "Error(WasmVm, InvalidAction)",
+        "trace": [
+          {
+            "call": "submit",
+            "contract": "CDKUIKR5OWRSUW2PKN7J5ENBT6QAL5E3J6FOAW7V2Z7ENHQUFFY2A7L4"
+          },
+          {
+            "call": "decimals",
+            "contract": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO"
+          },
+          {
+            "call": "decimals",
+            "returned": 14
+          },
+          {
+            "call": "lastprice",
+            "contract": "CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO"
+          },
+          {
+            "call": "lastprice",
+            "returned": null
+          },
+          {
+            "error": "Error(WasmVm, InvalidAction)",
+            "message": [
+              "VM call trapped: UnreachableCodeReached",
+              "submit"
+            ]
+          }
+        ]
+      }
+    },
+    "guard.lenderWithdrawAll": {
+      "simulation": true,
+      "status": "Accepted"
+    },
+    "naive.lenderWithdrawAll": {
+      "simulation": true,
+      "status": "Refused",
+      "error": "Error(Contract, #1207)",
+      "name": "InvalidUtilRate"
+    },
+    "guard.honestBorrow": {
+      "status": "Borrowed",
+      "amount": "50000000",
+      "positions": {
+        "collateral": {
+          "0": "10000000"
+        },
+        "liabilities": {
+          "1": "50000000"
+        },
+        "supply": {}
+      }
+    }
+  },
+  "positions": {
+    "before": {
+      "guard": {
+        "attacker": {
+          "collateral": {
+            "0": "10000000"
+          },
+          "liabilities": {},
+          "supply": {}
+        },
+        "lender": {
+          "collateral": {},
+          "liabilities": {},
+          "supply": {
+            "1": "1000000000"
+          }
+        },
+        "reserves": {
+          "tUSTRY": {
+            "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 0,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "10000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905247"
+            },
+            "scalar": "10000000"
+          },
+          "CETES": {
+            "asset": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 1,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "1000000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905247"
+            },
+            "scalar": "10000000"
+          }
+        },
+        "held": {
+          "tUSTRY": "10000000",
+          "CETES": "1000000000"
+        }
+      },
+      "naive": {
+        "attacker": {
+          "collateral": {
+            "0": "10000000"
+          },
+          "liabilities": {},
+          "supply": {}
+        },
+        "lender": {
+          "collateral": {},
+          "liabilities": {},
+          "supply": {
+            "1": "1000000000"
+          }
+        },
+        "reserves": {
+          "tUSTRY": {
+            "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 0,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "10000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905247"
+            },
+            "scalar": "10000000"
+          },
+          "CETES": {
+            "asset": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 1,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "1000000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905247"
+            },
+            "scalar": "10000000"
+          }
+        },
+        "held": {
+          "tUSTRY": "10000000",
+          "CETES": "1000000000"
+        }
+      }
+    },
+    "after": {
+      "guard": {
+        "attacker": {
+          "collateral": {
+            "0": "10000000"
+          },
+          "liabilities": {},
+          "supply": {}
+        },
+        "lender": {
+          "collateral": {},
+          "liabilities": {},
+          "supply": {
+            "1": "1000000000"
+          }
+        },
+        "reserves": {
+          "tUSTRY": {
+            "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 0,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "10000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905717"
+            },
+            "scalar": "10000000"
+          },
+          "CETES": {
+            "asset": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 1,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "1000000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905717"
+            },
+            "scalar": "10000000"
+          }
+        },
+        "held": {
+          "tUSTRY": "10000000",
+          "CETES": "1000000000"
+        }
+      },
+      "naive": {
+        "attacker": {
+          "collateral": {
+            "0": "10000000"
+          },
+          "liabilities": {
+            "1": "950000000"
+          },
+          "supply": {}
+        },
+        "lender": {
+          "collateral": {},
+          "liabilities": {},
+          "supply": {
+            "1": "1000000000"
+          }
+        },
+        "reserves": {
+          "tUSTRY": {
+            "asset": "CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 0,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000000000000",
+              "b_supply": "10000000",
+              "backstop_credit": "0",
+              "d_rate": "1000000000000",
+              "d_supply": "0",
+              "ir_mod": "10000000",
+              "last_time": "1797905717"
+            },
+            "scalar": "10000000"
+          },
+          "CETES": {
+            "asset": "CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC",
+            "config": {
+              "c_factor": 9000000,
+              "decimals": 7,
+              "enabled": true,
+              "index": 1,
+              "l_factor": 9000000,
+              "max_util": 9500000,
+              "r_base": 50000,
+              "r_one": 500000,
+              "r_three": 10000000,
+              "r_two": 1000000,
+              "reactivity": 20,
+              "supply_cap": "10000000000000000",
+              "util": 8000000
+            },
+            "data": {
+              "b_rate": "1000001619000",
+              "b_supply": "1000000000",
+              "backstop_credit": "179",
+              "d_rate": "1000001892282",
+              "d_supply": "950000000",
+              "ir_mod": "10001155",
+              "last_time": "1797905717"
+            },
+            "scalar": "10000000"
+          }
+        },
+        "held": {
+          "tUSTRY": "10000000",
+          "CETES": "50000000"
+        }
+      }
+    }
+  },
+  "observations": {
+    "wallets": {
+      "start": [
+        {
+          "tUSTRY": "91000000",
+          "tUSDC": "190000000",
+          "CETES": "950000000"
+        },
+        {
+          "tUSTRY": "100000000",
+          "tUSDC": "100000000",
+          "CETES": "0"
+        }
+      ],
+      "swept": [
+        {
+          "tUSTRY": "181000000",
+          "tUSDC": "98600000",
+          "CETES": "950000000"
+        },
+        {
+          "tUSTRY": "100000000",
+          "tUSDC": "100000000",
+          "CETES": "0"
+        }
+      ],
+      "bought": [
+        {
+          "tUSTRY": "160000000",
+          "tUSDC": "108600000",
+          "CETES": "950000000"
+        },
+        {
+          "tUSTRY": "101000000",
+          "tUSDC": "90000000",
+          "CETES": "0"
+        }
+      ],
+      "end": [
+        {
+          "tUSTRY": "170000000",
+          "tUSDC": "108600000",
+          "CETES": "1900000000"
+        },
+        {
+          "tUSTRY": "101000000",
+          "tUSDC": "90000000",
+          "CETES": "0"
+        }
+      ]
+    },
+    "books": {
+      "before": {
+        "bids": [
+          {
+            "price_r": {
+              "n": 99,
+              "d": 100
+            },
+            "price": "0.9900000",
+            "amount": "3.9600000"
+          },
+          {
+            "price_r": {
+              "n": 49,
+              "d": 50
+            },
+            "price": "0.9800000",
+            "amount": "4.9000000"
+          }
+        ],
+        "asks": [
+          {
+            "price_r": {
+              "n": 101,
+              "d": 100
+            },
+            "price": "1.0100000",
+            "amount": "4.0000000"
+          },
+          {
+            "price_r": {
+              "n": 51,
+              "d": 50
+            },
+            "price": "1.0200000",
+            "amount": "5.0000000"
+          }
+        ]
+      },
+      "swept": {
+        "bids": [
+          {
+            "price_r": {
+              "n": 99,
+              "d": 100
+            },
+            "price": "0.9900000",
+            "amount": "3.9600000"
+          },
+          {
+            "price_r": {
+              "n": 49,
+              "d": 50
+            },
+            "price": "0.9800000",
+            "amount": "4.9000000"
+          }
+        ],
+        "asks": []
+      },
+      "waited": {
+        "bids": [
+          {
+            "price_r": {
+              "n": 99,
+              "d": 100
+            },
+            "price": "0.9900000",
+            "amount": "3.9600000"
+          },
+          {
+            "price_r": {
+              "n": 49,
+              "d": 50
+            },
+            "price": "0.9800000",
+            "amount": "4.9000000"
+          }
+        ],
+        "asks": []
+      },
+      "offered": {
+        "bids": [
+          {
+            "price_r": {
+              "n": 99,
+              "d": 100
+            },
+            "price": "0.9900000",
+            "amount": "3.9600000"
+          },
+          {
+            "price_r": {
+              "n": 49,
+              "d": 50
+            },
+            "price": "0.9800000",
+            "amount": "4.9000000"
+          }
+        ],
+        "asks": [
+          {
+            "price_r": {
+              "n": 10,
+              "d": 1
+            },
+            "price": "10.0000000",
+            "amount": "0.1000000"
+          }
+        ]
+      },
+      "bought": {
+        "bids": [
+          {
+            "price_r": {
+              "n": 99,
+              "d": 100
+            },
+            "price": "0.9900000",
+            "amount": "3.9600000"
+          },
+          {
+            "price_r": {
+              "n": 49,
+              "d": 50
+            },
+            "price": "0.9800000",
+            "amount": "4.9000000"
+          }
+        ],
+        "asks": []
+      },
+      "restored": {
+        "bids": [
+          {
+            "price_r": {
+              "n": 99,
+              "d": 100
+            },
+            "price": "0.9900000",
+            "amount": "3.9600000"
+          },
+          {
+            "price_r": {
+              "n": 49,
+              "d": 50
+            },
+            "price": "0.9800000",
+            "amount": "4.9000000"
+          }
+        ],
+        "asks": [
+          {
+            "price_r": {
+              "n": 101,
+              "d": 100
+            },
+            "price": "1.0100000",
+            "amount": "4.0000000"
+          },
+          {
+            "price_r": {
+              "n": 51,
+              "d": 50
+            },
+            "price": "1.0200000",
+            "amount": "5.0000000"
+          }
+        ]
+      }
+    },
+    "oraclesBefore": {
+      "guard": {
+        "tUSTRY": {
+          "price": "100000000000000",
+          "timestamp": "1797904800"
+        },
+        "CETES": {
+          "price": "5999259117634",
+          "timestamp": "1797904800"
+        }
+      },
+      "naive": {
+        "tUSTRY": {
+          "price": "100000000000000",
+          "timestamp": "1797904887"
+        },
+        "CETES": {
+          "price": "5999259117634",
+          "timestamp": "1797904800"
+        }
+      }
+    },
+    "attack": {
+      "borrowCETES": "950000000",
+      "breakEvenPrice": "123456790123456",
+      "note": "At or below breakEvenPrice a maximum loan is still covered by tUSTRY at USD 1.00."
+    },
+    "agentPasses": [
+      {
+        "label": "blend-pool agent pass",
+        "exit": 0,
+        "error": null
+      },
+      {
+        "label": "cleanup finalize pass",
+        "exit": 0,
+        "error": null
+      }
+    ],
+    "oraclesDuringAttack": {
+      "guard": {
+        "tUSTRY": null,
+        "CETES": {
+          "price": "5999259117634",
+          "timestamp": "1797905100"
+        }
+      },
+      "naive": {
+        "tUSTRY": {
+          "price": "1000000000000000",
+          "timestamp": "1797905267"
+        },
+        "CETES": {
+          "price": "5999259117634",
+          "timestamp": "1797904800"
+        }
+      }
+    },
+    "oraclesAfter": {
+      "guard": {
+        "tUSTRY": {
+          "price": "100000000000000",
+          "timestamp": "1797905700"
+        },
+        "CETES": {
+          "price": "5999259117634",
+          "timestamp": "1797905400"
+        }
+      },
+      "naive": {
+        "tUSTRY": {
+          "price": "100000000000000",
+          "timestamp": "1797905692"
+        },
+        "CETES": {
+          "price": "5999259117634",
+          "timestamp": "1797904800"
+        }
+      }
+    },
+    "horizon": {
+      "found": 40,
+      "failed": [
+        "attacker borrow refused guard"
+      ]
+    },
+    "maker": {
+      "from": 6376257,
+      "to": 6376336,
+      "operations": [
+        {
+          "type": "invoke_host_function",
+          "ledger": 6376325,
+          "hash": "cb50250aa917c157f300f2666e5a9d1bd1ee949dd57e5660aecb09e7cb543098"
+        },
+        {
+          "type": "invoke_host_function",
+          "ledger": 6376324,
+          "hash": "88c532347bf0ba8687a7211fb34c5b1eb8a2dba89f30bcdfb54424e302487fe2"
+        }
+      ],
+      "note": "The reporter signs the two mock feeds with the marketMaker key. The account placed, changed or removed no offer."
+    }
+  },
+  "status": "complete",
+  "step": "done",
+  "cleanupErrors": [],
+  "result": {
+    "prices": {
+      "tUSTRY": "1.00000000000000",
+      "CETES": "0.05999259117634"
+    },
+    "attacker": {
+      "tUSTRY": "8.0000000",
+      "tUSDC": "-9.1400000",
+      "CETES": "95.0000000",
+      "netUsd": "4.55929616175230"
+    },
+    "naive": {
+      "attackerDebtUsd": "5.69930694842020",
+      "attackerCollateralUsd": "1.00000000000000",
+      "attackerHealthFactor": "0.1421225",
+      "lenderClaimCETES": "100.0001619",
+      "cetesLeftInPool": "5.0000000",
+      "lenderLossUsd": "4.69930694842020",
+      "lenderLossCETES": "78.3314548"
+    },
+    "guard": {
+      "attackerDebtUsd": "0.00000000000000",
+      "attackerCollateralUsd": "1.00000000000000",
+      "attackerHealthFactor": null,
+      "lenderClaimCETES": "100.0000000",
+      "cetesLeftInPool": "100.0000000",
+      "lenderLossUsd": "0.00000000000000",
+      "lenderLossCETES": "0.0000000"
+    },
+    "note": "lenderLoss is the attacker's debt above the honest value of the collateral, before any backstop auction. The attacker's change includes the pump purchase but not XLM fees.",
+    "capital": {
+      "asks": "9.1400000",
+      "ownTrade": "1.0000000",
+      "total": "10.1400000"
+    }
+  },
+  "finishedAt": "2026-12-22T02:15:40.366Z",
+  "challenges": [
+    {
+      "id": "5",
+      "transactions": {
+        "commit": "e636a65a6a2920824462020b794c488765264288ecb1b2cf03ac3b20d1d41cc8",
+        "reveal": "36891ec7c4ffc8e7995b67656eb00e5f0cd879aa95e1035324c07394ac38059a",
+        "finalize": "db153d6d46ae2cca7fe6f31482e7658c9d571d5c0697da8fd26d1098bdea8e7a",
+        "outcome": "db153d6d46ae2cca7fe6f31482e7658c9d571d5c0697da8fd26d1098bdea8e7a"
+      },
+      "kind": "ThinMarket",
+      "bond": "100000000",
+      "outcome": "Accepted",
+      "reward": "50000000"
+    }
+  ]
+}

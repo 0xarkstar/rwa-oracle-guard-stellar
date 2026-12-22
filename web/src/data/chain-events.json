@@ -1,4 +1,6 @@
 [
  {"tx":"d317c06b1066413155600e153077c21b0f192ed643bbf50f2e72aee706fb49ab","ledger":6375509,"ts":1797901202,"contract":"guard","event":"state_changed","state":"Halt","reasons":["DISPERSION","NAV_DEVIATION","FALLBACK_PRICE"],"roundTs":1797901200},
- {"tx":"41f70918f9a617d4de79cfc2858dd0a16c90b703cc2eca068879b3b139eb8de3","ledger":6375583,"ts":1797901572,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797901500}
+ {"tx":"41f70918f9a617d4de79cfc2858dd0a16c90b703cc2eca068879b3b139eb8de3","ledger":6375583,"ts":1797901572,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797901500},
+ {"tx":"16b6035abe7b48eb1260aeef262bbf558f7b6bb601cd24b453e5b14dd59da5ff","ledger":6376326,"ts":1797905287,"contract":"guard","event":"state_changed","state":"Halt","reasons":["DISPERSION","NAV_DEVIATION","FALLBACK_PRICE"],"roundTs":1797905100},
+ {"tx":"7fa60a60f9bc34d7e949f2e5099251b637690bf69be8332a1398a6910a87d3cc","ledger":6376400,"ts":1797905657,"contract":"guard","event":"state_changed","state":"Normal","reasons":[],"roundTs":1797905400}
 ]

@@ -9,8 +9,12 @@ import times from "./tx-times.json";
 export type Amount = { amount: string; token: string };
 export type BlendOutcome = Outcome & {
   blend: {
-    // What the attacker's wallet gained and gave up, and the difference at the restored guard's prices.
-    attacker: { gained: Amount; spent: Amount[]; net: Amount };
+    // In the earlier run the maker lifted its own asks in the transaction of the attacker's purchase.
+    makerAssisted: boolean;
+    // What the attacker's accounts gained and gave up, and the difference at the restored guard's prices.
+    // `held` is tUSTRY bought and kept, `abandoned` the collateral left in the naive pool.
+    // `capital` is the tUSDC the accounts had to bring.
+    attacker: { gained: Amount; spent: Amount[]; held: Amount | null; abandoned: Amount; capital: Amount | null; net: Amount };
     // Debt above the honest value of the collateral, before any backstop auction.
     lenderLoss: Amount & { usd: string };
     guardedLoss: Amount & { usd: string };
@@ -35,8 +39,11 @@ type BlendRun = Omit<Run, "reactions" | "observations"> & {
     "guard.borrow": { error: string; transaction: { hash: string; trace: { call?: string; returned?: unknown; error?: string }[] } };
     "guard.honestBorrow": { amount: string };
   };
-  observations: { oraclesDuringAttack: Oracles };
+  observations: {
+    oraclesDuringAttack: Oracles; wallets?: Record<"start" | "swept", { tUSTRY: string; tUSDC: string }[]>;
+  };
   result: {
+    capital?: { asks: string; ownTrade: string; total: string };
     attacker: { tUSTRY: string; tUSDC: string; CETES: string; netUsd: string };
     naive: Loss; guard: Loss;
   };
@@ -65,7 +72,8 @@ function timed(hash: string) {
 // The lender paid in during setup, before the run. A later pair repeats the same step names.
 function funding(run: BlendRun, side: Side, startedAt: number): Step {
   const paid = deployment.blend.setup.filter(s => s.step === `lender supplies CETES ${side}`)
-    .map(s => timed(s.hash)).filter(s => s.ts < startedAt).at(-1);
+    // A saved hash may never have reached the network.
+    .filter(s => s.hash in times).map(s => timed(s.hash)).filter(s => s.ts < startedAt).at(-1);
   if (!paid) throw new Error(`No lender deposit for the ${side} pool`);
   return {
     ...paid, title: `Lender funds the ${names[side]} Blend pool`, lane: side, phase: "setup", guard: null,
@@ -123,9 +131,28 @@ function describe(step: string, { tx: hash, ts }: ReturnType<typeof timed>, run:
       return { title: "Attacker puts collateral in the naive pool", lane: "attacker", facts: collateral("naive") };
     case "thin-pump":
       return {
-        title: "Attacker buys at a premium on the thin market", lane: "attacker",
+        title: "Our maker lifts its asks and the attacker buys at a premium, in one transaction", lane: "attacker",
         facts: { "Trade price (tUSDC)": price(seen.naive.tUSTRY) },
       };
+    case "attacker buys out the asks": {
+      const { start: [before], swept: [after] } = run.observations.wallets!;
+      return {
+        title: "Attacker buys every resting ask at its posted price", lane: "attacker", facts: {
+          "Bought (tUSTRY)": token(BigInt(after.tUSTRY) - BigInt(before.tUSTRY)), "Paid (tUSDC)": plain(run.result.capital!.asks),
+        },
+      };
+    }
+    case "attacker offers tUSTRY":
+      return {
+        title: "Attacker offers a little tUSTRY on the empty side of the book", lane: "attacker",
+        facts: { "Asked price (tUSDC)": price(seen.naive.tUSTRY) },
+      };
+    case "second attacker account buys":
+      return {
+        title: "A second attacker account buys it", lane: "attacker",
+        facts: { "Trade price (tUSDC)": price(seen.naive.tUSTRY), "Paid (tUSDC)": plain(run.result.capital!.ownTrade) },
+      };
+    case "maker posts its asks again": return { title: "Our market maker posts its asks again", lane: "guard" };
     case "attacker borrows CETES naive":
       return {
         title: "Naive pool pays out the loan", lane: "naive", facts: {
@@ -175,7 +202,7 @@ function describe(step: string, { tx: hash, ts }: ReturnType<typeof timed>, run:
       if (!changed) return { title: "Agent posts the measured 24-hour market report", lane: "watcher", facts: asset };
       const halts = changed.state === "Halt";
       return {
-        title: `Agent's market report ${halts ? "makes the guard halt" : `returns the guard to ${changed.state}`}`,
+        title: `Guard re-evaluates on the agent's market report and ${halts ? "halts" : `returns to ${changed.state}`}`,
         lane: "guard", facts: { ...asset, ...(halts && { "Oracle price": price(seen.guard.tUSTRY) }) }, guard: changed,
       };
     }
@@ -211,12 +238,13 @@ export function blendReplay(path: string, record: Run): BlendReplay {
   const steps = [funding(run, "guard", startedAt), funding(run, "naive", startedAt)];
   let phase: Step["phase"] = "setup";
   let halted = false;
+  const makerAssisted = run.transactions.some(t => t.step === "thin-pump");
   for (const { step, hash } of run.transactions) {
     const time = timed(hash);
     // The agent's fresh journal also listed outcomes of challenges from earlier runs.
     if (time.ts < startedAt) continue;
-    if (step === "thin-pump") steps.push(comparison(run));
-    if (step.startsWith("attacker supplies")) phase = "run";
+    if (step === (makerAssisted ? "thin-pump" : "attacker offers tUSTRY")) steps.push(comparison(run));
+    if (/^attacker (buys|supplies)/.test(step)) phase = "run";
     const { title, lane, facts = {}, guard = null } = describe(step, time, run, halted);
     halted ||= guard?.state === "Halt";
     steps.push({
@@ -227,10 +255,16 @@ export function blendReplay(path: string, record: Run): BlendReplay {
 
   const { attacker, naive, guard } = run.result;
   const during = view(run.guard.after!);
+  const spent = (["tUSTRY", "tUSDC"] as const).filter(code => attacker[code].startsWith("-"))
+    .map(code => ({ amount: plain(attacker[code]), token: code }));
   const amounts: BlendOutcome["blend"] = {
+    makerAssisted,
     attacker: {
       gained: { amount: plain(attacker.CETES), token: "CETES" },
-      spent: [{ amount: plain(attacker.tUSTRY), token: "tUSTRY" }, { amount: plain(attacker.tUSDC), token: "tUSDC" }],
+      spent,
+      held: attacker.tUSTRY.startsWith("-") ? null : { amount: plain(attacker.tUSTRY), token: "tUSTRY" },
+      abandoned: { amount: token(run.positions.after.naive.attacker.collateral[0]), token: "tUSTRY" },
+      capital: run.result.capital ? { amount: plain(run.result.capital.total), token: "tUSDC" } : null,
       net: { amount: exact(attacker.netUsd), token: "USD" },
     },
     lenderLoss: loss(naive), guardedLoss: loss(guard),
@@ -239,7 +273,10 @@ export function blendReplay(path: string, record: Run): BlendReplay {
   return {
     scenario: "blend-pool", path, startedAt, asset: assetCode(run.asset), steps,
     outcome: {
-      summary: `The naive Blend pool lent ${amounts.attacker.gained.amount} CETES against a price of ` +
+      summary: (makerAssisted
+        ? "Our market maker lifted its own asks in the transaction of the attacker's purchase. "
+        : "Only the attacker's accounts moved the market price. ") +
+        `The naive Blend pool lent ${amounts.attacker.gained.amount} CETES against a price of ` +
         `${usd(run.observations.oraclesDuringAttack.naive.tUSTRY!.price)} and was left with a shortfall of ` +
         `${amounts.lenderLoss.amount} CETES. The guard was in ${during.state} (${during.reasons.join(", ")}) and gave no price, ` +
         `so the guarded pool refused the same loan and lost ${amounts.guardedLoss.amount} CETES.`,

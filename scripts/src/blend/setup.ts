@@ -8,17 +8,12 @@ import {
   balance, bytes, client, customContractId, deployOnce, published, readPositions, saveDeployment, sha256, sides, str, struct,
   submitArgs, vec, type BlendDeployment, type WithBlend,
 } from "./chain.js";
+import { amount, units } from "./market.js";
 import { backstopThreshold } from "./math.js";
 import { backstop, lenderDeposit, poolSettings, reserveSettings } from "./plan.js";
 
 const note = "Blend v2 contracts deployed by us from the Wasm hashes Blend published on testnet, " +
   "with a mock backstop token (tBLND, tBUSD). blendAdmin owns both pools.";
-
-function units(value: string) {
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(whole + fraction.padEnd(7, "0"));
-}
-const amount = (value: bigint) => `${value / 10_000_000n}.${String(value % 10_000_000n).padStart(7, "0")}`;
 
 function reserveArg(r: typeof reserveSettings.collateral) {
   const { supply_cap, enabled, ...numbers } = r;
@@ -40,7 +35,7 @@ export async function setup(fresh: boolean) {
   }
 
   const keys = loadBlendKeys(true);
-  const { blendAdmin: admin, blendLender: lender, blendAttacker: attacker, blendBorrower: borrower } = keys;
+  const { blendAdmin: admin, blendLender: lender, blendAttacker: attacker, blendAttacker2: second, blendBorrower: borrower } = keys;
   const adminId = admin.publicKey();
   const horizon = new Horizon.Server(network.horizonUrl);
   for (const key of Object.values(keys)) await fundedAccount(horizon, key.publicKey());
@@ -144,26 +139,33 @@ export async function setup(fresh: boolean) {
 
   // The issuer only signs payments that blendAdmin submits.
   const demo = demoAssets(d.publicKeys.issuer);
+  // The first attacker account buys the resting asks, for 9.14 tUSDC on 2026-12-22.
   const needs = [
     { key: lender, assets: [cetes] }, { key: attacker, assets: [demo.tUSTRY, demo.tUSDC, cetes] },
+    { key: second, assets: [demo.tUSTRY, demo.tUSDC] },
     { key: borrower, assets: [demo.tUSTRY, cetes] },
   ];
   const line = async (id: string, asset: Asset) => (await horizon.loadAccount(id)).balances.find(b =>
     "asset_code" in b && b.asset_code === asset.code && b.asset_issuer === asset.issuer);
   const trust: xdr.Operation[] = [];
+  // The network rejects a signature that no operation needs.
+  const trusting = new Set<typeof lender>();
   const payments: xdr.Operation[] = [];
   for (const { key, assets } of needs) {
     for (const asset of assets) {
       const held = await line(key.publicKey(), asset);
-      if (!held) trust.push(Operation.changeTrust({ asset, source: key.publicKey() }));
-      if (asset !== cetes && Number(held?.balance ?? 0) < 5) {
+      if (!held) {
+        trust.push(Operation.changeTrust({ asset, source: key.publicKey() }));
+        trusting.add(key);
+      }
+      if (asset !== cetes && Number(held?.balance ?? 0) < (asset === demo.tUSDC ? 10 : 5)) {
         payments.push(Operation.payment({
           asset, amount: "10", destination: key.publicKey(), source: d.publicKeys.issuer,
         }));
       }
     }
   }
-  if (trust.length) await c.classic("trust demo assets", admin, trust, [lender, attacker, borrower]);
+  if (trust.length) await c.classic("trust demo assets", admin, trust, [...trusting]);
   if (payments.length) await c.classic("issue mock tUSTRY and tUSDC", admin, payments, [loadKeys(false).issuer]);
 
   const supplied = await Promise.all(sides.map(side => readPositions(adminId, pools[side]!, lender.publicKey())));
@@ -179,6 +181,7 @@ export async function setup(fresh: boolean) {
       ...submitArgs(lender.publicKey(), [{ type: "supply", asset: blend.borrowable, amount: lenderDeposit }]));
   }
 
+  if (blend.pending && blend.pools) (blend.earlierPools ??= []).push(blend.pools);
   blend.pools = { guard: pools.guard!, naive: pools.naive! };
   delete blend.pending;
   save();

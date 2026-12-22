@@ -15,13 +15,17 @@ for (const { hash } of blend?.setup ?? []) hashes.add(hash);
 
 const times = {};
 for (const hash of hashes) {
-  times[hash] = known[hash] ?? await lookup(hash);
+  const time = known[hash] ?? await lookup(hash);
+  if (time) times[hash] = time;
+  else console.warn(`Horizon does not know ${hash}. It is left out`);
 }
 writeFileSync(out, JSON.stringify(times, null, 1) + "\n");
-console.log(`${hashes.size} transactions`);
+console.log(`${Object.keys(times).length} transactions`);
 
 async function lookup(hash) {
   const response = await fetch(`${horizonUrl}/transactions/${hash}`, { signal: AbortSignal.timeout(20_000) });
+  // A hash is saved before its transaction is sent, so it may never have reached the network.
+  if (response.status === 404) return;
   if (!response.ok) throw new Error(`Horizon answered ${response.status} for ${hash}`);
   const { ledger, created_at } = await response.json();
   return { ledger, ts: Date.parse(created_at) / 1000 };

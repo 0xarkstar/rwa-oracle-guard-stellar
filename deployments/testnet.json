@@ -211,11 +211,101 @@
       {
         "step": "lender supplies CETES naive",
         "hash": "e97b39928ab4e952fb99cce3fcfb91fe99a2cbf078c27cb2f89070a349eacb7a"
+      },
+      {
+        "step": "pool factory deploy guard",
+        "hash": "ac3d9633a7cbe02234be48ddbb47368e92f2576ecdfbbb252372b42250df7014"
+      },
+      {
+        "step": "queue collateral reserve guard",
+        "hash": "57d581296c9b9a93517659d817b28dddc448357dd0c0f808c8bd78f9315a69ab"
+      },
+      {
+        "step": "set collateral reserve guard",
+        "hash": "5c7d4e91d477780cf6e409578fa1b88957c7e6d6ee891b3bca50d4773c44ae16"
+      },
+      {
+        "step": "queue borrowable reserve guard",
+        "hash": "948a48c008b9932813f911b48461441bfe90faeb64bb40a9a6808ef871e0e74d"
+      },
+      {
+        "step": "set borrowable reserve guard",
+        "hash": "920137f4cadd15f87573b8cc455bbd1ee6708ccf2936328355f2c632537ecb11"
+      },
+      {
+        "step": "mint backstop LP guard",
+        "hash": "085d050b554860fac3b189b6d7d6535a52328dbc4bb0da2a677f333d4e2c2787"
+      },
+      {
+        "step": "backstop deposit guard",
+        "hash": "2bdf5e66f4a84f786ae21bcb87ae30e788972834a4132e73a2fe6bd6c3635b59"
+      },
+      {
+        "step": "set_status Active guard",
+        "hash": "b3cc960ca920d11f757b289dc804eb194fe4e445fe70df91be18456464c12ac5"
+      },
+      {
+        "step": "pool factory deploy naive",
+        "hash": "1e360772ed5640ff0d10435c247df1e45930c86fbb7ea2b086b7a696efea20f9"
+      },
+      {
+        "step": "queue collateral reserve naive",
+        "hash": "824df9293e773980bc03179ff5a6deb22ba2b119975a8faba272e575bbe46a7b"
+      },
+      {
+        "step": "set collateral reserve naive",
+        "hash": "785cac00b8352142c910806f554d593c5b3a76d958c66a7868e10495e0684a6e"
+      },
+      {
+        "step": "queue borrowable reserve naive",
+        "hash": "5037c02ac6472c58b022c23af5396a55597a11febadf6439895e0ccb6bc10315"
+      },
+      {
+        "step": "set borrowable reserve naive",
+        "hash": "405acc5027823e54188ecd55b3dd6f303700ae0ed507f95ee4bcf5cc21aa2756"
+      },
+      {
+        "step": "mint backstop LP naive",
+        "hash": "8f5ec820f318f964322508361d0c07cb022a3bf3fd3d5960532e0b65cfe8aaac"
+      },
+      {
+        "step": "backstop deposit naive",
+        "hash": "7614325d39b5c979c05b735315dc7c3273cb42dc06d25ee8dc499263c2268191"
+      },
+      {
+        "step": "set_status Active naive",
+        "hash": "7c356186b9af1a0daf9ceea6841d4789b6cf77e2b8580e60bdb0a5f893fe5fb0"
+      },
+      {
+        "step": "trust demo assets",
+        "hash": "da61338e7a7cfb3074eefa056f04a1272f146258c70e8ca14523b2a3f1ff3d97"
+      },
+      {
+        "step": "issue mock tUSTRY and tUSDC",
+        "hash": "1253b218c888350b326281c62532334d315035b81e6b9c272cf5a1c2de46a002"
+      },
+      {
+        "step": "lender buys CETES with XLM",
+        "hash": "8b6086b1e69696c543fab76b1bed8a063f82e2354ed5570c97881528bf867f5d"
+      },
+      {
+        "step": "lender supplies CETES guard",
+        "hash": "6c9e4bf6246f81c0212dd76cc7dfa6338bb21b887465cc45cd53f9487375cc6b"
+      },
+      {
+        "step": "lender supplies CETES naive",
+        "hash": "c4c123d40c39918c0578454d0645a39b675be595626195dd7d12f89f3c12683f"
       }
     ],
     "pools": {
-      "guard": "CBPDNSFGLWCQFFXN5LNCKIPAIVG3TF66ZPCB4UI26CBAZTIEHOSU34SA",
-      "naive": "CCKLRBOYZIN2KYFJPAJ5PJMFUGQ644SVA5MK436AYWYP5E5O3B2VJODT"
-    }
+      "guard": "CDKUIKR5OWRSUW2PKN7J5ENBT6QAL5E3J6FOAW7V2Z7ENHQUFFY2A7L4",
+      "naive": "CAT5MIEJZNCMBYL7TPTALAEWG3RO7VPUR5SLIIIPLUZID4325HRESZZO"
+    },
+    "earlierPools": [
+      {
+        "guard": "CBPDNSFGLWCQFFXN5LNCKIPAIVG3TF66ZPCB4UI26CBAZTIEHOSU34SA",
+        "naive": "CCKLRBOYZIN2KYFJPAJ5PJMFUGQ644SVA5MK436AYWYP5E5O3B2VJODT"
+      }
+    ]
   }
 }

@@ -1,17 +1,17 @@
-import { Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { scValToNative, xdr } from "@stellar/stellar-sdk";
 import { expect, it } from "vitest";
 import { recordPath } from "../src/attack/record.js";
-import { pumpOperations } from "../src/attack/testnet.js";
 import { customContractId, sha256, submitArgs } from "../src/blend/chain.js";
 import {
   backstopThreshold, badDebt, borrowable, breakEven, healthFactor, healthy, positionData, type Positions, type Reserve,
 } from "../src/blend/math.js";
-import { attackCollateral, pumpPrice } from "../src/blend/plan.js";
+import { attackCollateral, ownTrade } from "../src/blend/plan.js";
 import { refusal, trace } from "../src/blend/refusal.js";
 import { outcome } from "../src/blend/result.js";
 import { scale, token } from "../src/deploy/plan.js";
 import deployment from "../../deployments/testnet.json" with { type: "json" };
-import run from "../../runs/blend-pool-1797901026603.json" with { type: "json" };
+import run from "../../runs/blend-pool-1797904887227.json" with { type: "json" };
+import earlier from "../../runs/blend-pool-1797901026603.json" with { type: "json" };
 import fixture from "./fixtures/blend.json" with { type: "json" };
 
 // Records store every i128 as a decimal string.
@@ -55,7 +55,7 @@ it("allows the attack loan only at the pumped price", () => {
   const amount = borrowable(before.naive.reserves.CETES);
   expect(amount).toBe(95n * token);
   const loan: Positions = { collateral: { 0: attackCollateral }, liabilities: { 1: amount }, supply: {} };
-  const pumped = scale * BigInt(pumpPrice.n) / BigInt(pumpPrice.d);
+  const pumped = scale * BigInt(ownTrade.price.n) / BigInt(ownTrade.price.d);
   expect(healthy(valued(before.naive, loan, scale))).toBe(false);
   expect(healthy(valued(before.naive, loan, pumped))).toBe(true);
   expect(badDebt(valued(before.naive, loan, scale))).toBeGreaterThan(0n);
@@ -81,22 +81,44 @@ it("recomputes the recorded gain and loss from the recorded positions", () => {
   const none = { tUSTRY: 0n, tUSDC: 0n, CETES: 0n };
   const result = outcome({
     prices: { tUSTRY: scale, CETES }, states: after, walletBefore: none,
-    walletAfter: { tUSTRY: -9n * token / 10n, tUSDC: -token, CETES: 95n * token },
+    walletAfter: { tUSTRY: 8n * token, tUSDC: -91_400_000n, CETES: 95n * token },
   });
-  expect(result).toEqual(run.result);
+  const { capital, ...recorded } = run.result;
+  expect(result).toEqual(recorded);
+  expect(result.attacker.netUsd).toBe("4.55929616175230");
+  expect(capital).toEqual({ asks: "9.1400000", ownTrade: "1.0000000", total: "10.1400000" });
   expect(result.naive.lenderLossUsd).toBe("4.69930694842020");
   expect(result.guard.lenderLossUsd).toBe("0.00000000000000");
 });
 
 it("keeps the run record shape and names the one failed transaction", () => {
   expect(run).toMatchObject({ scenario: "blend-pool", network: "testnet", status: "complete", step: "done", cleanupErrors: [] });
-  expect(recordPath({ scenario: "blend-pool", startedAt: run.startedAt })).toBe("runs/blend-pool-1797901026603.json");
+  expect(recordPath({ scenario: "blend-pool", startedAt: run.startedAt })).toBe("runs/blend-pool-1797904887227.json");
   expect(run.pools).toEqual(deployment.blend.pools);
   expect([run.guard.before.state, run.guard.after.state, run.guard.restored.state]).toEqual(["Normal", "Halt", "Normal"]);
   expect(run.transactions.every(t => /^[a-f0-9]{64}$/.test(t.hash))).toBe(true);
   expect(run.observations.horizon).toEqual({ found: run.transactions.length, failed: ["attacker borrow refused guard"] });
   expect(run.transactions.find(t => t.step === "attacker borrow refused guard")?.hash)
     .toBe(run.reactions["guard.borrow"].transaction.hash);
+});
+
+it("shows that only the attacker's accounts touched the order book until the loan was refused", () => {
+  const { books, maker, wallets, oraclesDuringAttack } = run.observations;
+  expect([books.before, books.restored].map(b => b.asks.map(a => [a.price, a.amount])))
+    .toEqual(Array(2).fill([["1.0100000", "4.0000000"], ["1.0200000", "5.0000000"]]));
+  expect([books.swept, books.waited, books.bought].map(b => b.asks)).toEqual([[], [], []]);
+  expect(books.offered.asks).toMatchObject([{ price: "10.0000000", amount: "0.1000000" }]);
+  expect(oraclesDuringAttack.naive.tUSTRY.price).toBe(String(10n * scale));
+  // The maker's key only signed the reporter's two feed updates.
+  const feeds = run.transactions.filter(t => ["agent set_sdex", "agent set_mock_secondary"].includes(t.step)).slice(0, 2);
+  expect(maker.operations.map(o => o.hash).sort()).toEqual(feeds.map(t => t.hash).sort());
+  const steps = run.transactions.map(t => t.step);
+  expect(steps.indexOf("cleanup maker posts its asks again")).toBe(steps.indexOf("attacker borrow refused guard") + 1);
+  expect(wallets.start).toHaveLength(2);
+});
+
+it("keeps the pair of the earlier run in the deployment file", () => {
+  expect(deployment.blend.earlierPools).toEqual([earlier.pools]);
 });
 
 it("shows that the guard's empty price caused the refusal", () => {
@@ -117,12 +139,8 @@ it("derives the backstop address the factory was given before the backstop exist
     .toBe(deployment.blend.backstop);
 });
 
-it("encodes Blend's request type and buys once at the pumped price", () => {
+it("encodes Blend's request type", () => {
   const user = run.accounts.attacker;
   const args = submitArgs(user, [{ type: "borrow", asset: deployment.blend.borrowable, amount: 1n }]);
   expect(scValToNative(args[3])).toEqual([{ address: deployment.blend.borrowable, amount: 1n, request_type: 4 }]);
-  const ask = { amount: "5", id: "1", price_r: { n: 101, d: 100 } };
-  const [, buy] = pumpOperations([ask], user, deployment.publicKeys.issuer, pumpPrice)
-    .map(op => Operation.fromXdrObject(op));
-  expect(buy).toMatchObject({ type: "pathPaymentStrictReceive", sendMax: "1.0000000", destAmount: "0.1000000" });
 });

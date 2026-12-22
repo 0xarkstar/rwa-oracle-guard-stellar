@@ -22,13 +22,13 @@ export const attackCollateral = 1n * token;
 export const honestCollateral = 1n * token;
 export const honestLoan = 5n * token;
 export const probeLoan = token;
-// One purchase of 0.1 tUSTRY at 10 tUSDC. NAV stays USD 1.00.
-export const pumpPrice = { n: 10, d: 1 };
+// The attacker accounts trade 0.1 tUSTRY with each other at 10 tUSDC. NAV stays USD 1.00.
+export const ownTrade = { price: { n: 10, d: 1 }, tUSTRY: token / 10n, tUSDC: token };
 
 export const steps = {
   setup: [
     "Check the code hashes of Blend's published testnet contracts",
-    "Fund blendAdmin, blendLender, blendAttacker and blendBorrower with Friendbot",
+    "Fund blendAdmin, blendLender, both attacker accounts and blendBorrower with Friendbot",
     "Issue mock tBLND and tBUSD, create an 80/20 Comet LP with Blend's Comet factory",
     "Deploy Blend's pool factory and backstop from the published Wasm hashes",
     "Deploy a guarded and a naive pool with the factory (tUSTRY collateral, CETES loans)",
@@ -37,10 +37,13 @@ export const steps = {
   ],
   attack: [
     "Refresh feeds, NAV, snapshot and guard. Copy the guard's CETES price into the naive feed",
-    "Attacker supplies 1 tUSTRY to each pool. Show that the attack loan is refused at the honest price",
-    "Buy 0.1 tUSTRY at 10 tUSDC while the demo maker's asks are lifted for that transaction",
+    "Attacker buys every resting tUSTRY ask at its posted price. From here the maker's quotes stay as they are",
+    "Attacker supplies 1 tUSTRY of these to each pool",
+    "Wait until the purchase has left the reporter's 300 s window. Show that the attack loan is refused at the honest price",
+    "Attacker offers 0.1 tUSTRY at 10 tUSDC. A second attacker account buys it",
     "Reporter agent writes the trade price, refreshes the guard and files a challenge",
     "Borrow up to max_util from both pools",
+    "Recovery starts. The maker posts the bought asks again",
     "Settle the challenge, restore feeds and the guard",
     "Borrow honestly from the guarded pool and record positions, losses and hashes",
   ],
