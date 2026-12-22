@@ -15,6 +15,8 @@ export type ThreePools = {
   attackPrice: string; nav: string; requested: string; collateral: string;
   pools: Record<PoolKey, PoolAnswer>; honest: { amount: string; tx: string };
   sweep: { tUSTRY: string; tUSDC: string }; trade: { tUSTRY: string; tUSDC: string }; haltPercent: string;
+  // The last 24 hours as the guards had them, and the least that their thin-market check accepts.
+  market: { volume: string; trades: number; leastVolume: string; leastTrades: number };
 };
 export type NavReplay = Replay & { scenario: "blend-nav"; three: ThreePools };
 export const isNavReplay = (r: Replay): r is NavReplay => r.scenario === "blend-nav";
@@ -33,9 +35,9 @@ type NavRun = Omit<Run, "reactions" | "observations"> & {
     "withNav.borrow": { error: string; transaction: { hash: string; confirmed: boolean; trace: { call?: string; returned?: unknown; error?: string }[] } };
   };
   observations: {
-    guards: { differences: { tUSTRY: string[] }; withNav: { thresholds: { nav_dev_halt_bps: number } } };
+    guards: { differences: { tUSTRY: string[] }; withNav: { thresholds: { nav_dev_halt_bps: number; min_volume_24h_usd: string; min_trades_24h: number } } };
     wallets: Record<"start" | "swept", { tUSTRY: string }[]>;
-    reporter: { price: string }; pricesDuringAttack: Record<PoolKey, { tUSTRY: Quote }>;
+    reporter: { price: string; snapshot: { volume_24h_usd: string; trades_24h: number } }; pricesDuringAttack: Record<PoolKey, { tUSTRY: Quote }>;
     horizon?: { absent?: string[] };
   };
   result: { capital: { asks: string } };
@@ -109,12 +111,17 @@ function threePools(run: NavRun): ThreePools {
   must(honestLoan.pool === "withNav", "The honest loan came from another pool");
 
   const { start: [first], swept: [after] } = seen.wallets, { ownTrade } = run.settings;
+  const { thresholds } = seen.guards.withNav, { snapshot } = seen.reporter;
   return {
     attackPrice: priced(attackPrice), nav: priced(nav), requested: amount(requested), pools,
     collateral: amount(token(before.oneFeed.attacker.collateral[0])), honest: { amount: amount(honestLoan.CETES), tx: honestLoan.transaction },
     sweep: { tUSTRY: token(BigInt(after.tUSTRY) - BigInt(first.tUSTRY)), tUSDC: amount(run.result.capital.asks) },
     trade: { tUSTRY: token(ownTrade.tUSTRY), tUSDC: token(ownTrade.tUSDC) },
-    haltPercent: decimal(String(seen.guards.withNav.thresholds.nav_dev_halt_bps), 2),
+    haltPercent: decimal(String(thresholds.nav_dev_halt_bps), 2),
+    market: {
+      volume: amount(usd(snapshot.volume_24h_usd)), trades: snapshot.trades_24h,
+      leastVolume: amount(usd(thresholds.min_volume_24h_usd)), leastTrades: thresholds.min_trades_24h,
+    },
   };
 }
 

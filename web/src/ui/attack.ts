@@ -1,13 +1,16 @@
 import { deployment } from "../data/deployment";
 import { usd } from "../data/format";
 import {
-  attackPrice, AttackError, checkAttack, parsePrice, type Attack, type AttackStep,
+  attackPrice, AttackError, checkAttack, loanFactor, parsePrice, type Attack, type AttackStep,
 } from "../data/playground";
 import { answerCards, asking, lesson, progressList, spoken, stepWords, waitingCards, yours, type Progress } from "./answers";
 import { contractUrl, esc, put } from "./html";
 
 const chips = [["1.004", "0.4% high"], ["1.20", "20% high"], ["10.00", "our replay"], ["107.00", "Feb 2026"]];
 const near = chips[0][0], high = chips[2][0];
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+// Both guards of the playground are set up this way, see scripts/src/playground/config.ts.
+const limits = "Both guards here treat the market as always open and skip the thin-market check.";
 type State =
   | { kind: "pick" }
   | { kind: "running" }
@@ -75,9 +78,9 @@ export function mountAttack(root: HTMLElement) {
     after.classList.toggle("err", kind === "failed");
     put(after, state.kind === "failed"
       ? `<p>${esc(state.error.message)}${tx && ` Your transaction: ${tx}.`}${pending ? " Checking again sends nothing new." : ""}</p><a class="btn" href="#replay">See a recorded run</a>`
-      : shown ? `<p><b>${lesson(shown)}</b> All three answers come from your own transaction: ${tx}</p><p class="small">Would lend: ${shown.collateralFactor * 100}% of the value at that price. No pool is involved here.</p>`
+      : shown ? `<p><b>${lesson(shown)}</b> All three answers come from your own transaction: ${tx}</p><p class="small">The pools of our recorded run lend at most ${percent(shown.collateralFactor * loanFactor)} of the value at that price: ${percent(shown.collateralFactor)} for the collateral, times ${percent(loanFactor)} for the loan. The amounts in the transaction count only the first ${percent(shown.collateralFactor)}. No pool is involved here. ${limits}</p>`
       : running ? `<p><b>Usually 10 to 20 seconds.</b> ${tx ? `Your transaction: ${tx}` : "You can keep reading. The answer appears here."}</p>`
-      : "<p>The answers say what a pool would lend. No pool is involved here.</p>");
+      : `<p>The answers say what a pool would lend. No pool is involved here. ${limits}</p>`);
     tick();
   }
   const announce = (text: string) => { $('[role="status"]').textContent = text; };

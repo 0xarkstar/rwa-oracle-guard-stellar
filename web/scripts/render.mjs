@@ -278,7 +278,7 @@ async function threePools() {
     && /Second feed 10\.00 Issuer's value 1\.00/.test(rows[1][3]), "each pool names what its oracle reads", rows[1].join(" | "));
   check(/^10\.00 /.test(rows[2][1]) && /^10\.00 /.test(rows[2][2]) && /^none HALT$/.test(rows[2][3]), "the price at the loan is the one served then", rows[2].join(" | "));
   check(/^100 → 5 Paid out 95/.test(rows[4][1]) && /^100 → 5 Paid out 95/.test(rows[4][2]) && /^100 → 100 Refused, failed on chain/.test(rows[4][3]), "two pools paid out and the third refused", rows[4].join(" | "));
-  check(["Staged by us", "All accounts are ours", "both feeds are mocks", "inside the token's market hours", "stops this price too"].every(t => text.includes(t)), "the first screen says who staged it and when it holds");
+  check(["Staged by us", "All accounts are ours", "both feeds are mocks", "inside the token's market hours", "stops this price too", "thin-market check did not fire", "1 USD and 2 trades in 24 hours", "23.28 USD in 9 trades"].every(t => text.includes(t)), "the first screen says who staged it and when it holds");
   const folder = new URL("../../runs/", import.meta.url), name = (await readdir(folder)).filter(f => f.startsWith("blend-nav-")).sort().at(-1);
   const { summary } = JSON.parse(await readFile(new URL(name, folder), "utf8"));
   const links = await first.locator("a.tx").evaluateAll(all => all.map(a => a.href.split("/").at(-1)));
@@ -460,6 +460,7 @@ async function tryAttack() {
   check(/above 0 and up to 1000 USD/.test(await text(".wrong")) && !fake.friendbot && await page.locator(".own input").evaluate(e => e === document.activeElement),
     "a price outside the limits is refused before anything is sent");
 
+  const skips = /treat the market as always open and skip the thin-market check/, before = await text(".after");
   // Keyboard only, from the chips to the answer. The presses while it runs must not count.
   await page.locator('.chips [value="1.20"]').focus();
   await page.keyboard.press("ArrowRight");
@@ -479,7 +480,8 @@ async function tryAttack() {
   check(/Account funded .*One transaction Sent, waiting for the ledger/.test(waits), "the steps show what is under way", waits);
   const cards = await page.evaluate(() => window.answer);
   check((await page.locator(".oracle").allInnerTexts()).join() === cards.join() && fake.sent.length === 1, "presses right after the answer neither wipe it nor send again", `${fake.sent.length} sent`);
-  check(/10\.00[^]*9\.00 USD/.test(cards[0]) && /10\.00\s+NORMAL[^]*9\.00 USD/.test(cards[1]) && /none\s+HALT[^]*900% above[^]*0\.00 USD/.test(cards[2]), "three oracles answer a price of 10");
+  check(/10\.00[^]*8\.10 USD/.test(cards[0]) && /10\.00\s+NORMAL[^]*8\.10 USD/.test(cards[1]) && /none\s+HALT[^]*900% above[^]*0\.00 USD/.test(cards[2]), "three oracles answer a price of 10");
+  check(skips.test(before) && skips.test(await text(".after")) && /at most 81% of the value/.test(await text(".after")), "it names what its two guards leave out and the pools' limit", await text(".after"));
   check((await page.locator(".after .tx").getAttribute("href")).endsWith(fake.sent[0].hash), "the link is the visitor's own transaction");
   check(/Several feeds: Normal, price 10\.00.*Halt, no price/.test(await page.locator('.try [role="status"]').textContent()), "the answer is announced");
   check(await main.evaluate(e => e === document.activeElement), "the focus stays on the button");

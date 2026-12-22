@@ -16,22 +16,22 @@ const told = (a: Attack) => answerCards(a).split("</article>").slice(0, 3).map(h
 
 it("shows that two feeds agree on 10 and the issuer's value stops it", () => {
   const [one, several, guard] = told(attack("10.00"));
-  expect(one).toEqual({ tone: "bad", text: "One feed Reads the first feed. 10.00 No state. It always answers. It repeats your price. 9.00 USD a pool would lend for 1 tUSTRY" });
-  expect(several).toEqual({ tone: "bad", text: expect.stringMatching(/10\.00 Normal Both feeds say 10\.00, so nothing looks wrong\. 9\.00 USD/) });
+  expect(one).toEqual({ tone: "bad", text: "One feed Reads the first feed. 10.00 No state. It always answers. It repeats your price. 8.10 USD a pool would lend for 1 tUSTRY" });
+  expect(several).toEqual({ tone: "bad", text: expect.stringMatching(/10\.00 Normal Both feeds say 10\.00, so nothing looks wrong\. 8\.10 USD/) });
   expect(guard).toEqual({ tone: "good", text: expect.stringMatching(/none Halt The feeds are 900% above the issuer's value\. 0\.00 USD/) });
   expect(lesson(attack("10.00"))).toBe("Two feeds agreed and were both wrong.");
 });
 
 it("serves a price close to the issuer's value everywhere", () => {
   expect(told(attack("1.004")).map(c => c.tone)).toEqual(["", "", "good"]);
-  expect(told(attack("1.004"))[2].text).toMatch(/1\.004 Normal The feeds are 0\.4% above the issuer's value\. 0\.9036 USD/);
+  expect(told(attack("1.004"))[2].text).toMatch(/1\.004 Normal The feeds are 0\.4% above the issuer's value\. 0\.81324 USD/);
 });
 
 it("shows CAUTION with the price the guard held", () => {
   const [one, , guard] = told(attack("1.01"));
   expect(one).toMatchObject({ tone: "", text: expect.stringContaining(" 1.01 ") });
-  expect(guard).toEqual({ tone: "careful", text: expect.stringMatching(/1\.005 Caution The feeds are 1% above the issuer's value\. The guard holds its price near that value\. 0\.9045 USD/) });
-  expect(spoken(attack("1.01"))).toMatch(/Caution, price 1\.005, would lend 0\.9045 USD\.$/);
+  expect(guard).toEqual({ tone: "careful", text: expect.stringMatching(/1\.005 Caution The feeds are 1% above the issuer's value\. The guard holds its price near that value\. 0\.81405 USD/) });
+  expect(spoken(attack("1.01"))).toMatch(/Caution, price 1\.005, would lend 0\.81405 USD\.$/);
 });
 
 it("says whom a low price hurts", () => {

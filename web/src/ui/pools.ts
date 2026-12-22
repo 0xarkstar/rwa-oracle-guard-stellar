@@ -9,7 +9,7 @@ const inputs = [["Market feed", "Feed 1"], ["Second feed", "Feed 2"], ["Issuer's
 
 // The first screen: one table, the pools as columns, cause and effect as rows. All numbers come from the record.
 export function renderPools(root: HTMLElement, { three, startedAt }: NavReplay) {
-  const { attackPrice, nav, requested, collateral, pools, honest } = three;
+  const { attackPrice, nav, requested, collateral, pools, honest, market } = three;
   const tone = (key: PoolKey) => pools[key].price === null ? "good" : "bad";
   const row = (label: string, cell: (key: PoolKey) => string, className = "") => `<div role="row" class="row"><div role="rowheader" class="lb${className}">${label}</div>${
     poolKeys.map(key => `<div role="cell" class="${tone(key)}${className}">${cell(key)}</div>`).join("")}</div>`;
@@ -33,5 +33,5 @@ export function renderPools(root: HTMLElement, { three, startedAt }: NavReplay) 
       ${row("CETES in the pool, before and after", rest, " ft")}</div>
     <div class="act"><a class="btn main" href="#try">Try the attack yourself</a><a class="btn" href="#replay">Step by step</a>
       <p>Afterwards we set both feeds back to ${nav}, the guard returned to normal<br class="dk"> and the third pool lent ${honest.amount} CETES to an honest borrower. ${txLink(honest.tx, "Honest loan")}</p></div>
-    <p class="staged"><b>Staged by us on ${dayYear(startedAt)}.</b> All accounts are ours, both feeds are mocks. The run was inside the token's market hours. Outside market hours the guard without the issuer's value stops this price too.</p>`;
+    <p class="staged"><b>Staged by us on ${dayYear(startedAt)}.</b> All accounts are ours, both feeds are mocks. The run was inside the token's market hours. Outside market hours the guard without the issuer's value stops this price too. The guards' thin-market check did not fire. Its demo limits are low, ${market.leastVolume} USD and ${market.leastTrades} trades in 24 hours, and the market had ${market.volume} USD in ${market.trades} trades.</p>`;
 }

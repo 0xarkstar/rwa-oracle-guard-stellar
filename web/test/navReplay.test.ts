@@ -32,7 +32,7 @@ it("opens the page on three pools that got one request", async () => {
   expect(shownRuns.map(s => s.copy.id).slice(0, 2)).toEqual(["blend-nav", "blend-pool"]);
   const { three, steps } = first.replay as NavReplay;
   expect(three).toMatchObject({
-    attackPrice: "10.00", nav: "1.00", requested: "95", collateral: "1", haltPercent: "3", honest: { amount: "5" },
+    attackPrice: "10.00", nav: "1.00", requested: "95", collateral: "1", haltPercent: "3", market: { volume: "23.28", trades: 9, leastVolume: "1", leastTrades: 2 }, honest: { amount: "5" },
     sweep: { tUSTRY: "9", tUSDC: "9.14" }, trade: { tUSTRY: "0.1", tUSDC: "1" },
     pools: {
       oneFeed: { price: "10.00", state: null, before: "100", after: "5" },

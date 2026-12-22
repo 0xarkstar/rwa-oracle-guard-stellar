@@ -11,6 +11,8 @@ import type { GuardState } from "./live";
 
 // MAX_PRICE in contracts/playground/src/lib.rs.
 export const maxPriceUsd = 1000;
+// The pools of the recorded run also divide a loan's value by this factor. The contract leaves it out of `would_lend`.
+export const loanFactor = 0.9;
 const friendbotUrl = "https://friendbot.stellar.org/";
 const waitSecs = 90;
 // As long as a visitor may wait for the account, and for each of the two questions before sending.
@@ -18,7 +20,7 @@ const fundSecs = 30, prepareSecs = 15;
 
 export type FeedAnswer = { price: string; wouldLend: string };
 export type GuardAnswer = { price: string | null; state: GuardState; reasons: string[]; wouldLend: string };
-// USD amounts are exact decimal text. `wouldLend` is for 1 tUSTRY.
+// USD amounts are exact decimal text. `wouldLend` is the most that a pool like the recorded ones lends for 1 tUSTRY.
 export type Attack = {
   hash: string; explorerUrl: string; ledger: number; ts: number; account: string;
   attackPrice: string; nav: string; collateralFactor: number;
@@ -69,14 +71,14 @@ export function parsePrice(text: string): bigint {
 }
 
 export function decodeOutcome(value: xdr.ScVal) {
-  const o: StoredOutcome = native(value);
+  const o: StoredOutcome = native(value), lends = (amount: bigint) => usd(amount * BigInt(loanFactor * 10) / 10n);
   const guard = (a: StoredGuardAnswer): GuardAnswer => ({
-    price: a.price == null ? null : usd(a.price), state: a.state[0], reasons: reasons(a.reasons), wouldLend: usd(a.would_lend),
+    price: a.price == null ? null : usd(a.price), state: a.state[0], reasons: reasons(a.reasons), wouldLend: lends(a.would_lend),
   });
   return {
     ts: Number(o.timestamp), attackPrice: usd(o.attack_price), nav: usd(o.nav),
     collateralFactor: o.collateral_factor_bps / 10_000,
-    singleFeed: { price: usd(o.single_feed.price), wouldLend: usd(o.single_feed.would_lend) },
+    singleFeed: { price: usd(o.single_feed.price), wouldLend: lends(o.single_feed.would_lend) },
     guardWithoutNav: guard(o.guard_without_nav), guardWithNav: guard(o.guard_with_nav),
   };
 }

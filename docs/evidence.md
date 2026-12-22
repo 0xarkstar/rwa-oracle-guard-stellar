@@ -192,6 +192,8 @@ Four calls on 2026-12-22, each from a new account funded by Friendbot. The first
 | 0.50 | 0.50, would lend 0.45 | `NORMAL` 0.50, would lend 0.45 | `HALT`, no price, would lend 0 | [9108f635](https://stellar.expert/explorer/testnet/tx/9108f635cdf89e6e1f5e0ab858b432776f70bb4f3de51573c8dbef7c36503cd9) |
 | 1.00 (honest) | 1.00, would lend 0.90 | `NORMAL` 1.00, would lend 0.90 | `NORMAL` 1.00, would lend 0.90 | [bbcdf7dc](https://stellar.expert/explorer/testnet/tx/bbcdf7dc2870d3b60dc4dd3358ef01aa8ff22aea9192db8e9d0864b6bd4c26f0) |
 
+For a price of 10.00 the page shows 8.10 where the contract stores 9.00, because the page also applies the second 0.90 of the recorded pools, the liability factor of CETES, which the contract leaves out.
+
 An earlier deployment, [`CC6TTYYEFBXW24HAQ5ICXRHVJNKPAITAVTHYSU3PYQLS2JDUOGEA4SSE`](https://stellar.expert/explorer/testnet/contract/CC6TTYYEFBXW24HAQ5ICXRHVJNKPAITAVTHYSU3PYQLS2JDUOGEA4SSE), is replaced because a call after a long pause could have cost more rent than one transaction can pay. Its transactions are not listed here.
 
 ## x402 payments
@@ -207,7 +209,7 @@ Our agent account paid our distributor account through our own server on 2026-12
 | `cargo test --manifest-path contracts/Cargo.toml` | 167 (guard 65, prediction_market 33, challenge 32, perp_lite 14, option_lite 13, playground 10) |
 | `npm --prefix agent test` | 126 |
 | `npm --prefix scripts test` | 143 |
-| `npm --prefix web test` | 135, 1 skipped |
+| `npm --prefix web test` | 136, 1 skipped |
 | `npm --prefix x402 test` | 32 |
 
 ## What is mocked

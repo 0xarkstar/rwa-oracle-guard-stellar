@@ -9,8 +9,8 @@ it.runIf(process.env.PLAYGROUND_LIVE)("attacks the price on testnet", { timeout:
   console.log(steps, result);
   expect(result).toMatchObject({
     attackPrice: "10.00", nav: "1.00", collateralFactor: 0.9,
-    singleFeed: { price: "10.00", wouldLend: "9.00" },
-    guardWithoutNav: { price: "10.00", state: "Normal", reasons: [], wouldLend: "9.00" },
+    singleFeed: { price: "10.00", wouldLend: "8.10" },
+    guardWithoutNav: { price: "10.00", state: "Normal", reasons: [], wouldLend: "8.10" },
     guardWithNav: { price: null, state: "Halt", reasons: ["NAV_DEVIATION", "FALLBACK_PRICE"], wouldLend: "0.00" },
   });
 });

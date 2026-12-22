@@ -1,7 +1,8 @@
 import { Account, Address, SorobanDataBuilder, type rpc, type Transaction, xdr } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { deployment } from "../src/data/deployment";
-import { attackPrice, AttackError, attackUrl, checkAttack, parsePrice } from "../src/data/playground";
+import { attackPrice, AttackError, attackUrl, checkAttack, loanFactor, parsePrice } from "../src/data/playground";
+import recorded from "../../runs/blend-nav-1797946403995.json";
 
 const now = 1_800_000_000;
 const usd = (cents: number) => BigInt(cents) * 10n ** 12n;
@@ -86,8 +87,8 @@ it("funds a new account, signs one call of the playground and decodes the answer
   expect(result).toEqual({
     hash, explorerUrl: attackUrl(hash), ledger: 42, ts: now, account: tx.source,
     attackPrice: "10.00", nav: "1.00", collateralFactor: 0.9,
-    singleFeed: { price: "10.00", wouldLend: "9.00" },
-    guardWithoutNav: { price: "10.00", state: "Normal", reasons: [], wouldLend: "9.00" },
+    singleFeed: { price: "10.00", wouldLend: "8.10" },
+    guardWithoutNav: { price: "10.00", state: "Normal", reasons: [], wouldLend: "8.10" },
     guardWithNav: { price: null, state: "Halt", reasons: ["NAV_DEVIATION", "FALLBACK_PRICE"], wouldLend: "0.00" },
   });
   expect(friendbot.mock.calls[0][0]).toBe("https://friendbot.stellar.org/?addr=" + tx.source);
@@ -99,6 +100,11 @@ it("funds a new account, signs one call of the playground and decodes the answer
   const { contractAddress, functionName, args } = operation.func.value;
   expect(Address.fromScAddress(contractAddress).toString()).toBe(deployment.playground.contract);
   expect([String(functionName), args]).toEqual(["attack", [i128(usd(1000))]]);
+});
+
+it("lends as much as the pools of the recorded run would", async () => {
+  const { tUSTRY, CETES } = recorded.settings.reserves;
+  expect([(await run()).collateralFactor, loanFactor]).toEqual([tUSTRY.c_factor / 1e7, CETES.l_factor / 1e7]);
 });
 
 it("uses another account each time", async () => {
