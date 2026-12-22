@@ -134,7 +134,7 @@ independent feeds and an active guardian monitoring the queue.
 | --- | --- | --- |
 | Admin | Halt, propose new roles, feeds or limits, request recovery | Delay and guardian cancellation. Source changes and loosened limits also need a full agreement window each when applied in sequence |
 | Guardian | Halt, revoke publishers or attesters, cancel legitimate changes | No price input, grant or recovery authority. A thief can deny service, including by cancelling guardian rotation |
-| NAV publisher | Submit false values or withhold votes. With quorum two or more, force CAUTION `NAV_DISAGREE` or shift an agreeing median by at most half of `nav_agree_bps` | A quorum batch is adopted only when every fresh vote agrees within `nav_agree_bps`, otherwise the accepted NAV stays. Rolling jump bound, pending jumps and independent market comparison |
+| NAV publisher | Submit false values or withhold votes. With quorum two or more, force CAUTION `NAV_DISAGREE`, which becomes HALT if it goes on until the accepted NAV passes its age limit, or shift an agreeing median by at most half of `nav_agree_bps` | A quorum batch is adopted only when every fresh vote agrees within `nav_agree_bps`, otherwise the accepted NAV stays. Rolling jump bound, pending jumps and independent market comparison |
 | Attester | Understate liquidity or claim a deep market | Fresh quorum and fieldwise minima preserve a dissenting thin report |
 | Issuer flagger | Force HALT | Only delayed admin action can clear the flag. SAC checks still apply |
 | Challenge arbiter | Resolve a disputed Evidence claim at once, which ends its CHALLENGED CAUTION early and awards both bonds to either side | Acts only on disputed claims before the resolution timeout. Clearing removes only the CHALLENGED bit: the next refresh still applies every guard check, and the arbiter has no price input. Without the arbiter the flag ends anyway at `revealed_at + max_caution_secs` |
@@ -143,8 +143,13 @@ Use Stellar multisig accounts in production. Keep roles separate even where
 the same address could be configured for several jobs. Require at least two
 publishers and two attesters to prevent unilateral submissions. Quorum one
 is a compatibility mode that trusts one initial NAV or liquidity report.
-With a NAV quorum, one stolen publisher key cannot lift HALT or CAUTION, walk
-the NAV or hide a real NAV move: a vote outside `nav_agree_bps` of the others
+With a NAV quorum, and publishers and feeds that have sources of their own, one
+stolen publisher key cannot lift HALT or CAUTION, walk the NAV or hide a real
+NAV move. Our agent has used its own schedule for tUSTRY only since after the recorded
+testnet runs; inputs that copy the accepted NAV let small false votes add up, to a
+served price 0.50% too high in NORMAL and 5.81% in CAUTION before HALT with the two
+deployed feeds (`stolen_nav_publisher_key_quorum2_walks_the_nav_when_inputs_copy_the_guard`).
+A vote outside `nav_agree_bps` of the others
 blocks adoption and shows `NAV_DISAGREE` until the publishers agree again or
 the guardian revokes the key (which halts) and the admin reconfigures. A delay
 only buys time for intervention. Compromised quorums, collusion and a

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -70,39 +70,42 @@ it("serializes bigint values and keeps the run record shape", () => {
   expect(parsed.cleanupErrors).toEqual([]);
 });
 
-it("links the latest run and attack transactions in the README marker", () => {
+it("links the latest run and every recorded transaction at the evidence marker", () => {
   const transactions = [
     { step: "thin-pump", hash: hash("a") },
     { step: "agent commit", hash: hash("f") },
   ];
-  const updated = linkRun(fixture.readme, "thin-pump", "runs/thin-pump-1.json", transactions);
-  expect(updated).toContain("- **thin-pump**: <!-- thin-pump --> [record](runs/thin-pump-1.json)");
+  const updated = linkRun(fixture.evidence, "thin-pump", "runs/thin-pump-1.json", transactions);
+  expect(updated).toContain("- **thin-pump**: <!-- thin-pump --> [record](../runs/thin-pump-1.json)");
   expect(updated).toContain(`[thin-pump aaaaaaaa](https://stellar.expert/explorer/testnet/tx/${hash("a")})`);
   expect(updated).toContain(`[agent commit ffffffff](https://stellar.expert/explorer/testnet/tx/${hash("f")})`);
   expect(updated).toContain("- **stale-nav**: <!-- stale-nav --> No testnet run recorded yet.");
-  expect(() => linkRun(fixture.readme, "thin-pump", "runs/x.json", [{ step: "bad", hash: "1234" }]))
+  expect(() => linkRun(fixture.evidence, "thin-pump", "runs/x.json", [{ step: "bad", hash: "1234" }]))
     .toThrow("Invalid transaction hash");
-  expect(() => linkRun("# missing", "thin-pump", "runs/x.json", transactions)).toThrow("Missing README marker");
+  expect(() => linkRun("# missing", "thin-pump", "runs/x.json", transactions)).toThrow("Missing docs/evidence.md marker");
 });
 
-it("writes the run JSON and updates README only for complete runs", () => {
+it("writes the run JSON and updates docs/evidence.md only for complete runs", () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   const dir = mkdtempSync(join(tmpdir(), "attack-record-"));
   try {
     const root = pathToFileURL(dir + "/");
-    writeFileSync(new URL("README.md", root), fixture.readme);
+    const evidence = new URL("docs/evidence.md", root);
+    mkdirSync(new URL("docs/", root));
+    writeFileSync(evidence, fixture.evidence);
     const complete = sampleRun("complete");
     const path = save(complete, root);
     expect(path).toBe("runs/thin-pump-1797724800000.json");
     expect(JSON.parse(readFileSync(new URL(path, root), "utf8")).status).toBe("complete");
-    const readme = readFileSync(new URL("README.md", root), "utf8");
-    expect(readme).toContain("[record](runs/thin-pump-1797724800000.json)");
-    expect(readme).not.toContain("[create guard");
+    const text = readFileSync(evidence, "utf8");
+    expect(text).toContain("[record](../runs/thin-pump-1797724800000.json)");
+    for (const { step, hash } of complete.transactions) expect(text).toContain(`[${step} ${hash.slice(0, 8)}]`);
+    expect(existsSync(new URL("README.md", root))).toBe(false);
 
-    writeFileSync(new URL("README.md", root), fixture.readme);
+    writeFileSync(evidence, fixture.evidence);
     const incomplete = sampleRun("incomplete");
     save({ ...incomplete, startedAt: "2026-12-20T00:20:00.000Z" }, root);
-    expect(readFileSync(new URL("README.md", root), "utf8")).toBe(fixture.readme);
+    expect(readFileSync(evidence, "utf8")).toBe(fixture.evidence);
   } finally {
     rmSync(dir, { recursive: true });
   }

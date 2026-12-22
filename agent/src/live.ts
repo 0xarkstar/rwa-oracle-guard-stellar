@@ -15,10 +15,38 @@ function report(r: Report) {
 }
 
 export class NotStricter extends Error {}
+export class PendingClaim extends Error {}
+
+// Longer than the 180-second time bound of a commit transaction.
+const commitExpirySecs = 240;
+
+// A crash between commit and reveal leaves a bonded claim that a new one would duplicate.
+async function checkPending(client: Client, journal: Journal, asset: Asset) {
+  const settled = new Set(journal.events.filter(e => e.action === "outcome").map(e => e.evidence_hash));
+  const claims = new Map([...journal.pending].filter(([, p]) => p.kind === "LiveStateMismatch" && !settled.has(p.hash)));
+  if (!claims.size) return;
+  for (let { last: id } = await client.challenges(); id > 0n && claims.size; id--) {
+    const { commitment, phase: [phase], asset: [tag, value] } = await client.get(id);
+    const digest = Buffer.from(commitment).toString("hex");
+    const claim = claims.get(digest);
+    if (!claim) continue;
+    if (phase === "Committed" && tag === asset[0] && value === asset[1]) {
+      throw new PendingClaim(`Challenge ${id} from commit transaction ${claim.tx} still waits for its reveal. ` +
+        "Run npm --prefix agent run once to reveal it, or to expire it after the deadline");
+    }
+    claims.delete(digest);
+  }
+  for (const claim of claims.values()) {
+    if (journal.secondsSinceReserved(claim) > commitExpirySecs) continue;
+    if ((await client.server.getTransaction(claim.tx)).status === "FAILED") continue;
+    throw new PendingClaim(`Commit transaction ${claim.tx} of an earlier claim can still be confirmed. Try again in a few minutes`);
+  }
+}
 
 // Files, reveals and settles one LiveStateMismatch. The record has the shape of
 // the attack replay records in scripts/src/attack/record.ts.
 export async function challengeLive(client: Client, journal: Journal, asset: Asset, maxBond: bigint, root = repository) {
+  await checkPending(client, journal, asset);
   const [stored, live] = await Promise.all([client.status(asset), client.evaluate(asset)]);
   const [finding] = liveFindings(stored, live);
   if (!finding) {
@@ -91,7 +119,7 @@ async function main() {
 
 if (process.argv[1] === import.meta.filename) {
   main().catch(error => {
-    console.error(error instanceof SetupError || error instanceof NotStricter ? error.message :
+    console.error(error instanceof SetupError || error instanceof NotStricter || error instanceof PendingClaim ? error.message :
       `Challenge failed: ${error instanceof Error ? error.message : error}. See agent/state/events.jsonl for any transaction`);
     process.exitCode = 1;
   });

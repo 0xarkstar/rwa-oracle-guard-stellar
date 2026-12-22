@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { Account, Asset as Token, Keypair, type Transaction } from "@stellar/stellar-sdk";
@@ -7,12 +7,14 @@ import { SubmitError, type Challenge, type Client } from "../src/client.js";
 import { navFindings, type Price, type Report } from "../src/detect.js";
 import { challengeLive } from "../src/live.js";
 import { accrued, boundedNav, issuerNav, operate, tradeOperations } from "../src/operator.js";
+import { scheduledNav } from "../src/schedule.js";
 import { Journal } from "../src/state.js";
 import { commitment, type Asset, type Claim } from "../src/wire.js";
 
 const usd = 10n ** 14n;
 const now = 1_000_000n;
-const limits = { expected_daily_accrual_bps: 1, jump_tolerance_bps: 20, max_age_secs: 345_600n };
+const thresholds = { min_trades_24h: 2, min_volume_24h_usd: usd, nav_dev_halt_bps: 300 };
+const limits = { expected_daily_accrual_bps: 1, jump_tolerance_bps: 20, nav_agree_bps: 10, max_age_secs: 345_600n };
 
 let journal: Journal;
 beforeEach(() => {
@@ -33,7 +35,8 @@ function fixture() {
   const nav = (price: bigint): Price => ({ price, timestamp: now - 1000n });
   const data = {
     navs: { ustry: nav(usd), cetes: nav(usd) } as Record<string, Price>, cost: "1.00" as unknown,
-    trades: [] as object[], xlm: {} as Record<string, string>, friendbot: [] as string[], issuerCalls: 0,
+    median: usd as bigint | null,
+    trades: [] as object[], xlm: {} as Record<string, string>, friendbot: [] as string[], issuerCalls: 0, now,
   };
   const trade = (age: number, amount = "1.0000000") => ({ id: String(age),
     ledger_close_time: new Date((Number(now) - age) * 1000).toISOString(),
@@ -62,17 +65,19 @@ function fixture() {
   const client = {
     ids: { horizonUrl: "https://example.invalid", assets: { tUSTRY: { issuer, sacId: "ustry" }, tUSDC: { issuer } }, cetes: "cetes" },
     server: {
-      getLatestLedger: async () => ({ closeTime: String(now) }),
+      getLatestLedger: async () => ({ closeTime: String(data.now) }),
       getAccount: async (id: string) => new Account(id, "1"),
       sendTransaction: vi.fn(async (_: Transaction): Promise<object> => ({ status: "PENDING" })),
       getTransaction: vi.fn(async () => ({ status: "SUCCESS", createdAt: Number(now) })),
     },
     inputs: async ([, id]: Asset) => ({
-      config: { thresholds: { min_trades_24h: 2, min_volume_24h_usd: usd }, nav: { ...limits,
+      config: { thresholds, nav: { ...limits,
         publishers: (id === "ustry" ? [keys.navPublisher, keys.navPublisher2] : [keys.navPublisher]).map(k => k.publicKey()) } },
       nav: data.navs[id],
       navBounds: async () => ({ anchor: data.navs[id], latest: data.navs[id] }),
     }),
+    // Half a USD per unit of the NAV quote.
+    evaluate: async ([, id]: Asset) => ({ median: data.median && data.median / 2n, nav_usd: data.navs[id].price / 2n }),
     publish_nav: vi.fn(async ([, id]: Asset, price: Price, _: Keypair) => {
       data.navs[id] = price;
       return { hash: "nav", value: undefined, ts: Number(now) };
@@ -89,19 +94,70 @@ it("does nothing while NAVs, trades and balances have room", async () => {
   expect(data.friendbot).toEqual([]);
 });
 
-it("publishes one accrued NAV from both publishers at three quarters of the age limit", async () => {
+it("publishes the scheduled NAV from both publishers at three quarters of the age limit", async () => {
   const { data, client, keys, run } = fixture();
   data.navs.ustry = { price: usd, timestamp: now - 259_199n };
   await run();
   expect(client.publish_nav).not.toHaveBeenCalled();
   data.navs.ustry = { price: usd, timestamp: now - 259_200n };
   await run();
-  const expected = { price: usd + 3n * usd / 10_000n, timestamp: now };
+  const expected = { price: scheduledNav(now), timestamp: now };
   expect(client.publish_nav.mock.calls.map(([a, p, k]) => [a[1], p, k])).toEqual([
     ["ustry", expected, keys.navPublisher], ["ustry", expected, keys.navPublisher2],
   ]);
   await run();
   expect(client.publish_nav).toHaveBeenCalledTimes(2);
+});
+
+it("computes the schedule from its own anchor and growth", () => {
+  const schedule = { price: usd, timestamp: now, dailyBps: 1 };
+  expect(scheduledNav(now + 259_200n, schedule)).toBe(usd + 3n * usd / 10_000n);
+  expect(scheduledNav(now - 1n, schedule)).toBe(usd);
+  expect(scheduledNav(now)).toBe(usd);
+});
+
+it("votes its schedule and logs an accepted NAV outside the agreement band once an hour", async () => {
+  const { data, client, run } = fixture();
+  data.navs.ustry = { price: usd + usd / 1000n, timestamp: now };
+  await run();
+  const logged = () => new Journal(journal.root).events.filter(e => e.action === "compare_nav");
+  expect(logged()).toEqual([]);
+  data.navs.ustry = { price: usd + usd / 1000n + 1n, timestamp: now };
+  await run();
+  await run();
+  expect(logged()).toMatchObject([{ role: "operator", result: "disagrees", observed: String(usd + usd / 1000n + 1n) }]);
+  data.navs.ustry = { price: 2n * usd, timestamp: now - 259_200n };
+  await run();
+  expect(client.publish_nav.mock.calls.map(([, p]) => p.price)).toEqual([usd, usd]);
+});
+
+it.each(["accepted NAV", "schedule"])("keeps a thief voting ten basis points above the %s within one step", async target => {
+  const { data, client, keys, run } = fixture();
+  let batch = new Map<string, Price>();
+  // The guard adopts the median of two votes that differ by at most 0.1% of the lower one.
+  const vote = (publisher: string, price: Price) => {
+    batch.set(publisher, price);
+    if (batch.size < 2) return;
+    const [low, high] = [...batch.values()].sort((a, b) => a.price < b.price ? -1 : 1);
+    batch = new Map();
+    if ((high.price - low.price) * 1000n > low.price) return;
+    const timestamp = low.timestamp < high.timestamp ? low.timestamp : high.timestamp;
+    data.navs.ustry = { price: (low.price + high.price) / 2n, timestamp };
+  };
+  client.publish_nav.mockImplementation(async ([, id], price, key) => {
+    if (id === "ustry") vote(key.publicKey(), price);
+    return { hash: "nav", value: undefined, ts: Number(data.now) };
+  });
+  let highest = 0n;
+  for (let round = 0; round < 30; round++) {
+    data.now += 259_200n;
+    data.navs.cetes = { price: usd, timestamp: data.now };
+    const base = target === "schedule" ? scheduledNav(data.now) : data.navs.ustry.price;
+    vote(keys.navPublisher2.publicKey(), { price: base + base / 1000n, timestamp: data.now - 1n });
+    await run();
+    if (data.navs.ustry.price > highest) highest = data.navs.ustry.price;
+  }
+  expect(highest).toBe(usd + usd / 2000n);
 });
 
 it("moves the CETES NAV to the issuer price in steps inside the guard bound, polling hourly", async () => {
@@ -132,6 +188,34 @@ it("falls back to the configured accrual when CETES is due and the issuer is una
   await run();
   expect(client.publish_nav.mock.calls.map(([a, p]) => [a[1], p.price])).toEqual([["cetes", usd + 3n * usd / 10_000n]]);
 });
+
+it.each([["1.0301", usd], ["0.9699", usd], ["12.00", usd], ["1.04", null]] as const)(
+  "ignores the issuer price %s that neither the NAV nor the market %s supports", async (cost, median) => {
+    const { data, client, run } = fixture();
+    Object.assign(data, { cost, median });
+    expect(await run()).toBe(true);
+    await run();
+    expect(client.publish_nav).not.toHaveBeenCalled();
+    expect(data.issuerCalls).toBe(1);
+    const events = new Journal(journal.root).events.filter(e => e.action === "read_issuer_nav");
+    expect(events).toMatchObject([{ role: "operator", result: "implausible", observed: String(BigInt(cost.replace(".", "")) * 10n ** BigInt(14 - cost.split(".")[1].length)) }]);
+  });
+
+it("publishes the accrual instead of an implausible issuer price when CETES is due", async () => {
+  const { data, client, run } = fixture();
+  data.cost = "1.50";
+  data.navs.cetes = { price: usd, timestamp: now - 259_200n };
+  await run();
+  expect(client.publish_nav.mock.calls.map(([a, p]) => [a[1], p.price])).toEqual([["cetes", usd + 3n * usd / 10_000n]]);
+});
+
+it.each([["1.03", usd], ["1.10", usd * 11n / 10n]] as const)(
+  "follows the issuer price %s when the NAV or the market %s supports it", async (cost, median) => {
+    const { data, client, run } = fixture();
+    Object.assign(data, { cost, median });
+    await run();
+    expect(client.publish_nav).toHaveBeenCalledOnce();
+  });
 
 it("bounds a NAV against both checkpoints exactly as the watcher and the guard do", () => {
   const anchor = { price: usd, timestamp: now - 86_400n };
@@ -207,7 +291,8 @@ function challenger(storedState: Report["state"][0], liveState: Report["state"][
   const windows = { reveal_min_ledgers: 1, reveal_max_secs: 600n, dispute_window_secs: 300n };
   const client = {
     who, ids: { guard: "guard", challenge: "challenge" },
-    server: { getLatestLedger: async () => ({ sequence: 5, closeTime: "20" }) },
+    server: { getLatestLedger: async () => ({ sequence: 5, closeTime: "20" }),
+      getTransaction: vi.fn(async (_: string) => ({ status: "NOT_FOUND" })) },
     status: async () => stored, evaluate: async () => report(liveState),
     challenges: async () => ({ windows, last: 1n }), open_count: async () => 0, required_bond: async () => 100n,
     commitment_of: async (a: Asset, c: Claim, s: Uint8Array) => commitment(a, c, s, who),
@@ -225,7 +310,7 @@ function challenger(storedState: Report["state"][0], liveState: Report["state"][
     }),
     accepted: async () => ({ reward: 50n, tx: "reveal" }), claimable: async () => 150n,
   };
-  return { client, run: () => challengeLive(client as unknown as Client, journal, asset, 100n, journal.root) };
+  return { client, record, run: () => challengeLive(client as unknown as Client, journal, asset, 100n, journal.root) };
 }
 
 it.each([["Normal", "Normal"], ["Caution", "Caution"], ["Halt", "Normal"]] as const)(
@@ -249,4 +334,46 @@ it("records a mismatch the contract accepted inside the reveal transaction", asy
 it("marks a claim the contract did not accept as incomplete", async () => {
   const { record } = await challenger("Normal", "Halt", "Rejected").run();
   expect(record).toMatchObject({ status: "incomplete", challenges: [{ outcome: "Rejected" }] });
+});
+
+const salt = Buffer.alloc(32, 1);
+const crashed = { kind: "LiveStateMismatch" as const, hash: "ab".repeat(32) };
+const reserved = () => {
+  const digest = commitment(asset, crashed, salt, who);
+  journal.reserve({ ...crashed, salt: salt.toString("hex"), digest: digest.toString("hex"), tx: "crashed-tx" });
+  return digest;
+};
+
+it("names a committed claim left by a crash instead of filing a second one", async () => {
+  const { client, record, run } = challenger("Normal", "Halt");
+  record.commitment = reserved();
+  await expect(run()).rejects.toThrow(/Challenge 1 .*crashed-tx/);
+  expect(client.commit).not.toHaveBeenCalled();
+});
+
+it.each(["Accepted", "Expired"] as const)("files again once the earlier claim is %s", async phase => {
+  const { client, record, run } = challenger("Normal", "Halt");
+  record.commitment = reserved();
+  record.phase = [phase];
+  client.commit.mockRejectedValueOnce(new SubmitError("new", "failed"));
+  await expect(run()).rejects.toThrow("failed");
+  expect(client.commit).toHaveBeenCalledOnce();
+});
+
+it("names a commit transaction that can still be confirmed after a crash", async () => {
+  const { client, run } = challenger("Normal", "Halt");
+  reserved();
+  await expect(run()).rejects.toThrow("crashed-tx");
+  expect(client.commit).not.toHaveBeenCalled();
+  // Past the 180-second time bound the transaction can no longer land.
+  const sent = Date.now() / 1000 - 400;
+  utimesSync(new URL(`state/claims/${crashed.hash}.json`, journal.root), sent, sent);
+  expect((await run()).record.status).toBe("complete");
+});
+
+it("files again when the earlier commit transaction failed", async () => {
+  const { client, run } = challenger("Normal", "Halt");
+  reserved();
+  client.server.getTransaction.mockResolvedValueOnce({ status: "FAILED" });
+  expect((await run()).record.status).toBe("complete");
 });

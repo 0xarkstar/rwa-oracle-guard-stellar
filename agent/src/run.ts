@@ -5,6 +5,7 @@ import type { AcceptedNav, Client, Prediction } from "./client.js";
 import { settings } from "./config.js";
 import { liveFindings, marketFindings, navFindings, snapshotFindings, type Finding, type Price } from "./detect.js";
 import { readMarket } from "./market.js";
+import { scheduledNav } from "./schedule.js";
 import { Journal } from "./state.js";
 import type { Asset } from "./wire.js";
 
@@ -175,7 +176,7 @@ export async function pass(client: Client, journal: Journal, options = settings(
       const feeds = [
         { id: sdexFeed, action: "set_sdex", price: market.price },
         { id: secondaryFeed, action: "set_mock_secondary",
-          price: nav && nav.price * (10_000n + options.spread) / 10_000n },
+          price: scheduledNav(ts) * (10_000n + options.spread) / 10_000n },
       ];
       for (const { id, action, price } of feeds) {
         if (!price) journal.log({ ...reporter, action }, "no_price");

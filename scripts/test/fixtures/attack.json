@@ -53,5 +53,5 @@
       "amount": "150000000", "tx": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
     }
   ],
-  "readme": "# rwa-oracle-guard\n\n## Attack replays\n\n- **thin-pump**: <!-- thin-pump --> No testnet run recorded yet.\n- **stale-nav**: <!-- stale-nav --> No testnet run recorded yet.\n"
+  "evidence": "# Evidence\n\n## Transactions\n\n- **thin-pump**: <!-- thin-pump --> No testnet run recorded yet.\n- **stale-nav**: <!-- stale-nav --> No testnet run recorded yet.\n"
 }

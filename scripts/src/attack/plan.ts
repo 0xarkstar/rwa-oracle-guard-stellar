@@ -73,7 +73,7 @@ export function plan(name: Scenario): string[] {
   steps.push("Restore sdexFeed/secondaryFeed at 1.00, honest snapshot and both NAV votes at 1.00, guard.refresh Normal");
   steps.push("Close open perp positions; note the deferred guarded market/series left on-chain");
   steps.push("Record guard before/after/restored reports, watcher events, consumer reactions and cleanup notes");
-  steps.push("Write runs/<scenario>-<ts>.json and update the README Attack replays marker");
+  steps.push("Write runs/<scenario>-<ts>.json and update its line in docs/evidence.md");
   return steps;
 }
 

@@ -13,7 +13,7 @@ export const network = {
   rpcUrl: "https://soroban-testnet.stellar.org",
 };
 export const deploymentFile = new URL("../../deployments/testnet.json", import.meta.url);
-const keyFile = new URL("../../.keys/testnet.json", import.meta.url);
+export const keyFile = new URL("../../.keys/testnet.json", import.meta.url);
 
 // Only the original seven roles participate in the demo token setup.
 export const newRoles = ["navPublisher2", "guardian"] as const;

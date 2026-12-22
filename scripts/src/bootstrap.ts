@@ -5,7 +5,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { buildSetup, seedStage, setupTransaction, txOptions } from "./setup.js";
 import { prepareWrite, submit, withResourceRetry } from "./submit.js";
-import { demoAssets, deployment, deploymentFile, fundedAccount, deployRoles, loadKeys, network, roles, type Role } from "./testnet.js";
+import { demoAssets, deployment, deploymentFile, fundedAccount, deployRoles, keyFile, loadKeys, network, roles, type Role } from "./testnet.js";
 
 const horizon = new Horizon.Server(network.horizonUrl);
 const server = new rpc.Server(network.rpcUrl);
@@ -26,12 +26,19 @@ async function deploySac(asset: Asset, payer: Keypair) {
 }
 
 async function main() {
-  const prepare = process.argv[2] === "--prepare-only";
-  if (process.argv.length > (prepare ? 3 : 2)) throw new Error("Expected only --prepare-only or no arguments");
-  if (prepare && existsSync(deploymentFile) &&
-      JSON.parse(readFileSync(deploymentFile, "utf8")).status === "deployed") {
-    throw new Error("Cannot replace a deployed configuration with a preview");
+  const [flag] = process.argv.slice(2);
+  const prepare = flag === "--prepare-only";
+  const replace = flag === "--replace-deployment";
+  if (process.argv.length > (prepare || replace ? 3 : 2)) {
+    throw new Error("Expected --prepare-only, --replace-deployment or no arguments");
   }
+  const previous = existsSync(deploymentFile) ? JSON.parse(readFileSync(deploymentFile, "utf8")) : undefined;
+  const published = previous?.status === "deployed";
+  if (prepare && published) throw new Error("Cannot replace a deployed configuration with a preview");
+  const refusal = "deployments/testnet.json holds published IDs that belong to other keys. " +
+    "To replace them with a deployment of your own, add -- --replace-deployment";
+  // Checked before loadKeys creates a key file.
+  if (published && !replace && !existsSync(keyFile)) throw new Error(refusal);
   step = "read or create .keys/testnet.json";
   let keys;
   try {
@@ -40,6 +47,9 @@ async function main() {
     // JSON parse errors can include the contents of the key file.
     throw new Error("Check key file permissions and the role entries");
   }
+  const output = deployment(keys, prepare ? "prepared" : "deployed");
+  const sameKeys = Object.entries(output.publicKeys).every(([role, id]) => previous?.publicKeys?.[role] === id);
+  if (published && !replace && !sameKeys) throw new Error(refusal);
   if (!prepare) {
     const accounts = {} as Record<Role, Horizon.AccountResponse>;
     for (const role of roles) {
@@ -65,9 +75,6 @@ async function main() {
   }
   step = "write deployments/testnet.json";
   mkdirSync(new URL(".", deploymentFile), { recursive: true });
-  const output = deployment(keys, prepare ? "prepared" : "deployed");
-  const previous = existsSync(deploymentFile) ? JSON.parse(readFileSync(deploymentFile, "utf8")) : undefined;
-  const sameKeys = Object.entries(output.publicKeys).every(([role, id]) => previous?.publicKeys?.[role] === id);
   writeFileSync(deploymentFile, JSON.stringify(sameKeys ? { ...previous, ...output } : output, null, 2) + "\n");
   console.log("deployments/testnet.json", output.status);
 }

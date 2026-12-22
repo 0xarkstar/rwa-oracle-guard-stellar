@@ -37,8 +37,8 @@ export function linkRun(text: string, name: Run["scenario"], path: string, trans
   const marker = `<!-- ${name} -->`;
   const lines = text.split("\n");
   const index = lines.findIndex(line => line.includes(marker));
-  if (index < 0) throw new Error("Missing README marker");
-  lines[index] = `- **${name}**: ${marker} [record](${path})${links.length ? " · " + links.join(" · ") : ""}`;
+  if (index < 0) throw new Error("Missing docs/evidence.md marker");
+  lines[index] = `- **${name}**: ${marker} [record](../${path})${links.length ? " · " + links.join(" · ") : ""}`;
   return lines.join("\n");
 }
 
@@ -78,9 +78,8 @@ export function save(record: Run, root = defaultRoot) {
   writeFileSync(new URL(path, root), json(record));
   console.log(path, record.status);
   if (record.status === "complete") {
-    const file = new URL("README.md", root);
-    const links = record.transactions.filter(t => !t.step.startsWith("cleanup") && !t.step.startsWith("create "));
-    writeFileSync(file, linkRun(readFileSync(file, "utf8"), record.scenario, path, links));
+    const file = new URL("docs/evidence.md", root);
+    writeFileSync(file, linkRun(readFileSync(file, "utf8"), record.scenario, path, record.transactions));
   }
   return path;
 }

@@ -380,7 +380,16 @@ it("compares accepted NAVs at ledger times even when the oldest vote came 12 hou
   expect(new Journal(journal.root).events.find(e => e.nav)?.nav?.timestamp).toBe("46800");
 });
 
-it("challenges a pending jump while using only accepted NAV for quotes and history", async () => {
+it("quotes the second venue from the schedule, not from the accepted NAV", async () => {
+  const { data, client, run } = marketFixture();
+  data.book = true;
+  data.nav = { price: usd * 101n / 100n, timestamp: 89_000n };
+  await run();
+  expect(client.set_sep).toHaveBeenCalledWith("venue", ["Other", "tUSTRY"],
+    { price: usd * 10_005n / 10_000n, timestamp: 90_000n });
+});
+
+it("challenges a pending jump while using only accepted NAV for history", async () => {
   const { data, client, run } = marketFixture();
   data.book = true;
   data.nav = { price: usd, timestamp: 89_000n };

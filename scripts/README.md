@@ -20,9 +20,14 @@ stellar --version
 
 ## Bootstrap and deploy
 
-On a fresh checkout, bootstrap once to create a dedicated testnet issuer,
-accounts, demo market and Stellar Asset Contracts (SACs). Both bootstrap and
-deploy sign and submit testnet transactions. Keep the local keys to reuse a demo.
+Bootstrap once to create a dedicated testnet issuer, accounts, demo market and
+Stellar Asset Contracts (SACs). Both bootstrap and deploy sign and submit testnet
+transactions. Keep the local keys to reuse a demo.
+
+`deployments/testnet.json` is tracked and holds the published IDs. Bootstrap refuses
+to overwrite them unless the local keys match. On a fresh checkout, run it once with
+`-- --replace-deployment` to replace them with your own deployment.
+[docs/run-it-yourself.md](../docs/run-it-yourself.md) has the full path.
 
 ```sh
 npm --prefix scripts run bootstrap
@@ -199,8 +204,8 @@ The runner creates fresh paired prediction markets and calls with
 `deploy --markets --expiry-mins 8`, drives the guard and both guarded and naive
 consumers, invokes `npm --prefix agent run once` for the watcher challenge, and
 writes `runs/<scenario>-<ts>.json`. Stop any separate `agent run loop` first.
-Latest completed runs are linked from the repository README under "Attack
-replays". `npm --prefix scripts test` covers scenario planning, record shape
+A complete run also rewrites its scenario's line in
+[docs/evidence.md](../docs/evidence.md#transactions). `npm --prefix scripts test` covers scenario planning, record shape
 and consumer-reaction decoding offline.
 
 In the recorded `thin-pump` run our market maker lifted its own asks to 1.20, the
@@ -248,6 +253,11 @@ Every account and pool in it is ours: two attacker accounts, the lender, the
 borrower, the reporter agent and the market maker with the only asks. What the run
 shows is that the price moved without any help from the maker.
 
+Our issuer supplied the attacker's tokens. In [one payment transaction](https://stellar.expert/explorer/testnet/tx/1253b218c888350b326281c62532334d315035b81e6b9c272cf5a1c2de46a002),
+four minutes before the first purchase, it gave the first attacker account 10 tUSDC and the
+second one 10 tUSDC and 10 tUSTRY. The first account also still had 9.1 tUSTRY and 9 tUSDC of
+[what the issuer gave it](https://stellar.expert/explorer/testnet/tx/06e9f40e1a86be90afbfe46fa086232bd6ec5373f89f92f4230978a4877b0c49) for the earlier run.
+
 | | naive pool | guarded pool |
 |---|---|---|
 | Oracle answer for tUSTRY after the attacker's trade | USD 10.00 | none (`Halt`) |
@@ -269,10 +279,9 @@ shows is that the price moved without any help from the maker.
   the maker's key, so its two feed updates in that time come from that account. The maker
   [posted its asks again](https://stellar.expert/explorer/testnet/tx/1bbded13f5bb2f00e665cd9add6396e65325ef01064e55ed907de5bf52722cd3) in recovery, after the refused loan.
 - **Attacker's cost.** The two accounts together needed 10.14 tUSDC: 9.14 for the asks and
-  1 for their own trade, which went from one to the other. The collateral came out of the
-  bought tUSTRY. They ended with 95 CETES more, 8 tUSTRY more and 9.14 tUSDC less, and left
-  1 tUSTRY in the naive pool. With tUSTRY valued at its NAV of 1.00 that is a gain of
-  USD 4.56 before XLM fees. Selling the 8 tUSTRY into the maker's bids at 0.99 and 0.98
+  1 for their own trade, which went from one to the other. They ended
+  with 95 CETES more, 8 tUSTRY more and 9.14 tUSDC less, and left 1 tUSTRY in the naive
+  pool. With tUSTRY valued at its NAV of 1.00 that is a gain of USD 4.56 before XLM fees. Selling the 8 tUSTRY into the maker's bids at 0.99 and 0.98
   instead would leave about USD 4.44. That sale was not made.
 - **Lender.** Withdrawing everything from the naive pool is refused with
   `Error(Contract, #1207)` (`InvalidUtilRate`). At that point the guarded pool would have paid in full.
@@ -295,6 +304,14 @@ shows is that the price moved without any help from the maker.
   `Error(Contract, #1205)` (`InvalidHf`, simulated). Once the guard was `Normal`
   again, another account [borrowed 5 CETES against 1 tUSTRY](https://stellar.expert/explorer/testnet/tx/874b86ac1c6ce292ac29f91d28734ef26bcd7e6ff9cf984d6a54436190f501aa)
   from the guarded pool.
+
+### An attempt that stopped before any trade
+
+A first try at this run stopped before the attacker did anything. The second attacker
+account has no trustline for CETES, so the runner could not read that balance. It had sent
+8 setup transactions by then, and it sent 6 more to restore the feeds, the NAV and the guard,
+the last at 02:00:07 UTC. These 14 transactions have no record in `runs/`. The runner now
+counts that account's CETES as zero, and the run above started at 02:01:27 UTC.
 
 ### The earlier, maker-assisted run
 

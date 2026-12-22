@@ -24,9 +24,10 @@ export type Windows = {
 export type AssetConfig = {
   sources: { source: [string, { contract: string; asset: Asset }] }[];
   nav: {
-    expected_daily_accrual_bps: number; jump_tolerance_bps: number; max_age_secs: bigint; publishers: string[];
+    expected_daily_accrual_bps: number; jump_tolerance_bps: number; nav_agree_bps: number;
+    max_age_secs: bigint; publishers: string[];
   } | null;
-  thresholds: { min_trades_24h: number; min_volume_24h_usd: bigint };
+  thresholds: { min_trades_24h: number; min_volume_24h_usd: bigint; nav_dev_halt_bps: number };
 };
 export type AcceptedNav = Price & { low: bigint; high: bigint };
 export type GuardRound = Pick<Report, "state" | "reasons" | "price" | "timestamp">;

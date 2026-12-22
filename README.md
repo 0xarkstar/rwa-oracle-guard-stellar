@@ -1,249 +1,140 @@
-# rwa-oracle-guard
+# RWA Oracle Guard
 
-An oracle guard, watcher agent and thin consumers for tokenised real-world assets (RWAs) on Stellar/Soroban, built for **Stellar Hacks: Full Orbit** (DoraHacks). **Prototype: Stellar testnet only, demo tokens only, no real funds.**
+A price guard for tokenised real-world assets on Stellar. It is for lending pools that take such tokens as collateral, and for markets that settle on their price. It sits between the price feeds and the protocol. When the market price strays too far from the asset's published value (its NAV), or the issuer freezes the token, the guard stops returning a price. A protocol that reads it then refuses to lend or settle until the price recovers.
 
-The chain records whatever price it is fed, so losses come from oracle-integration flaws and stolen privileged keys rather than from the chain itself: in February 2026 YieldBlox on Stellar was reported to have taken about $10.97M in bad debt after a thin USTRY market price was used as collateral value. RWA Oracle Guard sits between oracles and RWA protocols on Soroban. It cross-checks issuer NAV, market depth, issuer freezes, trading schedules and source agreement, serves SEP-40 prices with a `NORMAL` / `CAUTION` / `HALT` state and a reason bitmask, and clamps or halts when inputs disagree. A watcher agent feeds and monitors the guard and files bonded, contract-judged challenges against bad observations; an x402 signal API sells the current signal and evidence files, payable in the RWA token it prices.
+This has happened on Stellar. In February 2026 an attacker in a thin market [pushed the USTRY treasury token from about $1.06 to about $107](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain), and a lending pool that trusted that price lost more than $10 million.
 
-Subsystem docs: [contracts](contracts/README.md) · [scripts and deployment](scripts/README.md) · [watcher agent](agent/README.md) · [x402 API](x402/README.md). Deployment metadata: [`deployments/testnet.json`](deployments/testnet.json). Replay records: [`runs/`](runs).
+## What happened on testnet
 
-## Live on testnet
+The examples use tUSTRY, our demo treasury token with a NAV of $1.00, and CETES, a tokenised Mexican treasury bill from a testnet sandbox.
 
-All contracts and assets below are deployed on Stellar testnet. IDs are copied from [`deployments/testnet.json`](deployments/testnet.json).
+<!-- blend-result:start -->
+On 2026-12-22 we staged a similar attack on two [Blend](https://docs.blend.capital/) lending pools with the same settings and deposits. One reads the raw market price, the other reads the guard. The loans are in CETES.
 
-| Component | Contract ID | What it is |
+| Step | Pool on the raw price | Pool on the guard |
 | --- | --- | --- |
-| Guard | [`CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO`](https://stellar.expert/explorer/testnet/contract/CCIP3FNFUCTC3I4I35UWJT2M5VPAYPU63AMQIKTVLITU2QKYJ4KNDEWO) | Holds per-asset checks, state, reason bitmask and SEP-40 reads; admin and guardian are separate keys with a 300-second timelock |
-| Challenge | [`CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK`](https://stellar.expert/explorer/testnet/contract/CCPNTYBJFR7ASABIFXTIFSCKOQQHXRQWZG2JQ36EBYKZTZBBKDPQTGNK) | Bonded commit/reveal challenges and evidence claims; arbiter is the demo admin |
-| Prediction market | [`CBX7F2F7BBQL5DCLQPJO5DQVIJRBFMNMQTSQTLS2LKM5EOXGLBTV56IS`](https://stellar.expert/explorer/testnet/contract/CBX7F2F7BBQL5DCLQPJO5DQVIJRBFMNMQTSQTLS2LKM5EOXGLBTV56IS) | Binary markets; guarded markets settle only on a `NORMAL` round inside the settlement window |
-| perp_lite | [`CC4WUGLSGO5U4LN7HYXG3TSRVAHAQHVLSYA2556GV25GB27YULESRJLO`](https://stellar.expert/explorer/testnet/contract/CC4WUGLSGO5U4LN7HYXG3TSRVAHAQHVLSYA2556GV25GB27YULESRJLO) | Thin perpetual venue; guarded open and liquidation need `NORMAL`, close also accepts `CAUTION` |
-| option_lite | [`CAG4Z2MKMFQ7MIW7EOKWJKLO3HCIL3VRWEQMFETMKKTT4RKQZIZHORVS`](https://stellar.expert/explorer/testnet/contract/CAG4Z2MKMFQ7MIW7EOKWJKLO3HCIL3VRWEQMFETMKKTT4RKQZIZHORVS) | Thin European call series; guarded settlement needs a `NORMAL` round from the expiry bucket within the settlement window |
-| sdexFeed (mock) | [`CA66EG5SWBD5FYHHL3L4DQ5BX3Y44UIQKDUBSWYD5HPBYJJC65PO2BPO`](https://stellar.expert/explorer/testnet/contract/CA66EG5SWBD5FYHHL3L4DQ5BX3Y44UIQKDUBSWYD5HPBYJJC65PO2BPO) | Mock feed contract (`mocks.wasm`); publicly writable SEP-40 price for tUSTRY, the manipulable SDEX/VWAP source |
-| secondaryFeed (mock) | [`CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX`](https://stellar.expert/explorer/testnet/contract/CBNPHP3NYFXINBPTAQLZLSAA2ZXNBOMCJQYT4OW4VEFVIVWTBT2JEYDX) | Mock feed contract; second SEP-40 price for tUSTRY |
-| tUSTRY SAC | [`CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO`](https://stellar.expert/explorer/testnet/contract/CDPO7ZDNH7U72EMQSIHI3VK2UJB2PID4QIWZ3S7K73UWFX6J2GASTHIO) | Demo tokenised US Treasury fund issued by the demo issuer (mock, no backing) |
-| tUSDC SAC | [`CDYMKDURGTK6SGLM7PLBFI3B67QS7DYZHCBVGYAFTCWU6CHOZH4EMUON`](https://stellar.expert/explorer/testnet/contract/CDYMKDURGTK6SGLM7PLBFI3B67QS7DYZHCBVGYAFTCWU6CHOZH4EMUON) | Demo dollar used as collateral, challenge bonds and option premiums (mock, no backing) |
+| The lender deposits 100 CETES | [deposited](https://stellar.expert/explorer/testnet/tx/c4c123d40c39918c0578454d0645a39b675be595626195dd7d12f89f3c12683f) | [deposited](https://stellar.expert/explorer/testnet/tx/6c9e4bf6246f81c0212dd76cc7dfa6338bb21b887465cc45cd53f9487375cc6b) |
+| The attacker [buys every tUSTRY on offer](https://stellar.expert/explorer/testnet/tx/4d0a6d1c3a3bbe1a12d9f4fc52678bc78842411761e07c6f804e77c42da23c40) for 9.14 tUSDC and posts 1 as collateral | [posted](https://stellar.expert/explorer/testnet/tx/c5c45188dd43def280fa85e42bb36388a100476797749c5b2262a523804c708b) | [posted](https://stellar.expert/explorer/testnet/tx/4287eac24b8e80ea36dd397090540da9c7ceaacec79ec12661092957673cdf30) |
+| Five minutes later the attacker [offers 0.1 tUSTRY at 10 tUSDC](https://stellar.expert/explorer/testnet/tx/b6fb81d3dd91d3324cc696e505f4733d4a5db06145c398f6dc658a323ed4c945) each, and its second account [buys it](https://stellar.expert/explorer/testnet/tx/4e7856626b24db8ebeb2eb9ee04d57476f8558a98322a3d0fb479f7c93e25db4) | our agent [writes 10 to the mock feed](https://stellar.expert/explorer/testnet/tx/88c532347bf0ba8687a7211fb34c5b1eb8a2dba89f30bcdfb54424e302487fe2) that this pool reads | the guard [halts](https://stellar.expert/explorer/testnet/tx/16b6035abe7b48eb1260aeef262bbf558f7b6bb601cd24b453e5b14dd59da5ff) |
+| The attacker asks for a loan of 95 CETES | [**paid out**, 5 of 100 CETES left](https://stellar.expert/explorer/testnet/tx/d7052f28ddad85f0cfd009ef5a29e9fb935d7af43c3cefa6942547e3b2fc7466) | [**failed on chain**, 100 of 100 CETES left](https://stellar.expert/explorer/testnet/tx/0fde1656c26639f59ee0d02412c06feeab1da7edc8c9829e0d6067206ffbe754) |
+| The price recovers and another account borrows 5 CETES | not tried | [paid out](https://stellar.expert/explorer/testnet/tx/874b86ac1c6ce292ac29f91d28734ef26bcd7e6ff9cf984d6a54436190f501aa) |
 
-Real third-party testnet sources used:
+The attacker needed 10.14 tUSDC and gained about $4.56 before fees. The lender in the raw-price pool was left $4.70 short.
 
-| Source | On testnet | Used by the demo |
-| --- | --- | --- |
-| Reflector CEX (SEP-40, 14 decimals, 300s period) | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) | XLM price source (900s freshness) |
-| Reflector FX (SEP-40) | [`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`](https://stellar.expert/explorer/testnet/contract/CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W) | USD per MXN, converting the CETES MXN NAV to USD |
-| RedStone (8 decimals) | [`CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3) | CETES/USD and XLM/USD |
-| Etherfuse sandbox | issuer [`GC3CW7EDYRTWQ635VDIGY6S4ZUF5L6TQ7AA4MWS7LEQDBLUSZXV7UPS4`](https://stellar.expert/explorer/testnet/account/GC3CW7EDYRTWQ635VDIGY6S4ZUF5L6TQ7AA4MWS7LEQDBLUSZXV7UPS4), CETES SAC [`CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC`](https://stellar.expert/explorer/testnet/contract/CC72F57YTPX76HAA64JQOEGHQAPSADQWSY5DWVBR66JINPFDLNCQYHIC) | CETES SAC is the guarded CETES asset; `npm --prefix scripts run snapshot` also reads the Etherfuse CETES/XLM pool. The sandbox USTRY SAC is in deployment metadata, not guarded here |
+Every account here is ours. The attacker bought our market maker's standing offers, and from then until the refused loan only the attacker's two accounts placed orders. Our market maker posted no new offers for almost seven minutes, and an active one makes this attack harder. Our issuer had [given the two accounts](https://stellar.expert/explorer/testnet/tx/1253b218c888350b326281c62532334d315035b81e6b9c272cf5a1c2de46a002) 20 tUSDC and 10 tUSTRY four minutes before the first purchase. The balances are in the [run record](runs/blend-pool-1797904887227.json), and [what our accounts did](scripts/README.md#what-our-accounts-did) has the details. In an [earlier run](runs/blend-pool-1797901026603.json) the market maker had helped to move the price.
+<!-- blend-result:end -->
 
-A Chainlink BTC/USD feed is also listed under `externalOracles` in the deployment file, but no demo asset reads it.
+## Run it
 
-## Attack replays
-
-`npm --prefix scripts run attack -- <scenario>` replays the two ways money is lost on testnet: contract/oracle-integration flaws and stolen keys. Each run writes `runs/<scenario>-<ts>.json` with transaction hashes, guard reports, guarded and naive consumer reactions, watcher events and any challenge reward. The runner restores the demo state at the end, or records why a deferred guarded market or call series cannot be settled yet.
-
-What happened in the latest completed runs:
-
-| Scenario | Guard state before → after | Perp liquidation (guard / naive) | Prediction market (guard / naive) | Call series (guard / naive) | Challenge |
-| --- | --- | --- | --- | --- | --- |
-| [thin-pump](runs/thin-pump-1797720492787.json) | `NORMAL` → `HALT` (`DISPERSION`, `NAV_DEVIATION`, `CHALLENGED`, `FALLBACK_PRICE`); restored to `NORMAL` | `OraclePaused` / `Liquidated`, fee 0 | `Deferred(Guard)` / `Settled YES @ 1.20` | `Deferred`, exercise `NotFinal` / `Settled @ 1.20`, exercised 1 tUSDC | `ThinMarket` accepted; bond 10 tUSDC, reward 5 tUSDC ([commit](https://stellar.expert/explorer/testnet/tx/b583be12710889142fbd175bf9a542a094b2f1a325b4632fe472cac06f4b8cd7), [reveal](https://stellar.expert/explorer/testnet/tx/b8c801ec9a080e83a8c2d40901b90e9f65b62ea05b55e9a380e55d0195b065e2), [finalize](https://stellar.expert/explorer/testnet/tx/4e25cde51ad4efb546441f252156784c85309db9fbd23f9cf65062d03f16c5e1)) |
-| [stale-nav](runs/stale-nav-1797725196371.json) | `NORMAL` → `CAUTION` (`NAV_STALE`); restored to `NORMAL` | `OraclePaused` / `Healthy` | `Deferred(Guard, NAV_STALE)` / `Settled NO @ 1.00` | `Deferred`, `NotFinal` / `Settled @ 1.00`, exercised 0 | — |
-| [stolen-nav-key](runs/stolen-nav-key-1797721697333.json) | `NORMAL` → `CAUTION` (`NAV_DISAGREE`); restored to `NORMAL` | `OraclePaused` / `Healthy` | `Deferred(Guard, NAV_DISAGREE)` / `Settled NO @ 1.00` | `Deferred`, `NotFinal` / `Settled @ 1.00`, exercised 0 | — |
-| [stolen-attester-key](runs/stolen-attester-key-1797722808698.json) | `NORMAL` → `NORMAL` after the fake snapshot (quorum 1 accepts it) → `CAUTION` (`CHALLENGED`); restored to `NORMAL` | `OraclePaused` / `Healthy` | `Deferred(Guard, CHALLENGED)` / `Settled NO @ 1.00` | `Deferred`, `NotFinal` / `Settled @ 1.00`, exercised 0 | `FalseSnapshot` accepted; bond 20 tUSDC (escalated), reward 5 tUSDC ([commit](https://stellar.expert/explorer/testnet/tx/1dc10a5e2a2410d638319a88bf8908076d3d49b7b9344fc3378107be97a23ab7), [reveal](https://stellar.expert/explorer/testnet/tx/c84524b2a0c0e8d9b45db5ad289ae898f73af3ba4c1c2bc81523d5acafe4a891), [finalize](https://stellar.expert/explorer/testnet/tx/253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39)) |
-| [issuer-freeze](runs/issuer-freeze-1797724056347.json) | `NORMAL` → `HALT` (`ISSUER_FREEZE`, `FALLBACK_PRICE`); restored to `NORMAL` | `OraclePaused` / `Healthy` | `Deferred(Guard, ISSUER_FREEZE, FALLBACK_PRICE)` / `Settled NO @ 1.00` | `Deferred`, `NotFinal` / `Settled @ 1.00`, exercised 0 | — |
-| [weekend-fx](runs/weekend-fx-1797726694099.json) | CETES `NORMAL` → `NORMAL` (live `evaluate`, read-only) | — | — | — | — |
-
-- In `thin-pump` a small SDEX purchase at a premium moved the naive feed to 1.20; the naive market and call paid out while guarded consumers deferred. The watcher filed `ThinMarket` and the guard halted.
-- In `stolen-nav-key` one publisher vote of +5% could not be adopted: quorum disagreement gave `CAUTION NAV_DISAGREE` and the served price stayed 1.00. A second vote inside the ±10 bp agreement band moved the accepted NAV by 2.5 bp while the guard stayed `NORMAL` and the price stayed 1.00.
-- In `stolen-attester-key` the lone attester's fake deep-market snapshot was trusted as configured (`min_attesters = 1`); the watcher's `FalseSnapshot` challenge turned the guard to `CAUTION CHALLENGED` and settled as accepted with a 5 tUSDC reward.
-- In `issuer-freeze` the issuer revoked a watched holder's SAC authorization; guarded perps refused liquidation and guarded markets and calls deferred.
-- In `weekend-fx` the CETES session was closed and the live `evaluate` stayed `NORMAL`; a separate offline ±1% FX simulation recorded `CLOSED_MARKET_MOVE` (no live feed is writable and CETES has no consumers).
-
-Print the planned transactions offline without reading keys, building, signing or submitting:
+You need Node.js 22.12 or newer. These commands need no key and send no transaction.
 
 ```sh
-npm --prefix scripts run attack -- --dry-run
-npm --prefix scripts run attack -- thin-pump --dry-run
+npm run demo
 ```
 
-The command signs and submits testnet transactions and invokes `npm --prefix agent run once` between steps, so stop any separate agent loop before running it. Scenarios: `thin-pump`, `stale-nav`, `stolen-nav-key`, `stolen-attester-key`, `issuer-freeze`, `weekend-fx`. Every submitted transaction from the latest completed runs is linked on Stellar Expert below (the runner rewrites each line with its scenario marker):
+This builds the dashboard and prints a local address to open. It replays a recorded attack and shows the guard's current state on testnet.
 
-- **thin-pump**: <!-- thin-pump --> [record](runs/thin-pump-1797720492787.json) · [setup sdexFeed set_sep 690a98d9](https://stellar.expert/explorer/testnet/tx/690a98d91e45d3d48ebbe7d82ea9b906581760b17702555d0b91a5580248a30c) · [setup secondaryFeed set_sep ed092866](https://stellar.expert/explorer/testnet/tx/ed092866250b5fa3eff28f5d1ba601c5130655e47d2b34c40a247aa2267b9dc8) · [setup post_snapshot f13c1e94](https://stellar.expert/explorer/testnet/tx/f13c1e9498bb1b6aed698482fd2cb2da908de8f58a2052ec0937e0e64bb63312) · [setup NAV navPublisher 7ad12e11](https://stellar.expert/explorer/testnet/tx/7ad12e1172d6c62bab1691350d12a0eef0aa85157700fbe956872f90bdf391c5) · [setup NAV navPublisher2 5ef7f8a3](https://stellar.expert/explorer/testnet/tx/5ef7f8a3d5c89a710ff7885006a16ffce38591d22f54eb858de46b0f5a90dcaa) · [setup refresh 036e8238](https://stellar.expert/explorer/testnet/tx/036e8238009bfa16463ab235bcd81331de3a19226f20e03ec2442d7a32180c8d) · [optionLite.create_series guard 77c50c3f](https://stellar.expert/explorer/testnet/tx/77c50c3fae94dbf486326c0343b1c74eca9fdcaf041fa942cf19240d89e60451) · [optionLite.create_series naive 916f7985](https://stellar.expert/explorer/testnet/tx/916f798522a2b9d75250b16555960a4bcb9f30fb8c6df3452f5246b1ffb2a988) · [perpLite.open guard bc2af892](https://stellar.expert/explorer/testnet/tx/bc2af89261494067d36f7a42ed28929318f5c427e0e5a69f6186cdcbcf37117b) · [optionLite.buy guard c48c2798](https://stellar.expert/explorer/testnet/tx/c48c27981cab7008665e9296f8b9f9b71cbcbdea7ec6ba962943bbcd3c5b7637) · [perpLite.open naive c63b5ae4](https://stellar.expert/explorer/testnet/tx/c63b5ae4dab9fadaa8049116cf3c310aaeca5e00854ec074a1208a897e273670) · [optionLite.buy naive 0eba716e](https://stellar.expert/explorer/testnet/tx/0eba716e9f207d49c6ae68a024299334d94ce3b1ce1d1f31c5fe6bdcfb441d1a) · [predictionMarket.bet guard Yes 4398c5dc](https://stellar.expert/explorer/testnet/tx/4398c5dc10b38c5c2c2af24353fa4bb4fc67e2deff783fe452e4af5b8bdcf9a7) · [predictionMarket.bet guard No 117e95ee](https://stellar.expert/explorer/testnet/tx/117e95eeddd1e6a0052cd9cf75d409824db25bda0f922b99d8e021b240df1ad5) · [predictionMarket.bet naive Yes e089766d](https://stellar.expert/explorer/testnet/tx/e089766de0decc9f92fbb868fb1ca3c2efd749d4acd2184eb723e0847160e82e) · [predictionMarket.bet naive No 52861985](https://stellar.expert/explorer/testnet/tx/5286198568f32c4140fc159afcd6d0ebd3c024ad1947244ba107bf54886b17aa) · [thin-pump f2ebe4a1](https://stellar.expert/explorer/testnet/tx/f2ebe4a1f41db427847d1d5bd84b678b6470e0ccb5d49a002941c1ae0fad7725) · [agent set_sdex 1c421526](https://stellar.expert/explorer/testnet/tx/1c4215260481dc186d39f61b31e935d08449b5337372c58b48bd230183d62298) · [agent set_mock_secondary 9c0b7eb0](https://stellar.expert/explorer/testnet/tx/9c0b7eb0f674ae1626134b6319b5be12fc26505b72597a53b59e5a721191cd7b) · [agent post_snapshot cd86a4c2](https://stellar.expert/explorer/testnet/tx/cd86a4c26f92ad77b14f5cc60d01a538e7d3df3e722009cb9c5d5215dab98197) · [agent refresh 43f8fe9a](https://stellar.expert/explorer/testnet/tx/43f8fe9a601b26104994baabb7a9f35c3a01ae194d6204c71aa6d8d70c1904ba) · [agent settle d51888da](https://stellar.expert/explorer/testnet/tx/d51888da4f2092d20c7da79c6108fd326c11b6e6b974f4b8a8ea661178159856) · [agent refresh 209aede6](https://stellar.expert/explorer/testnet/tx/209aede615199411935bcceaddf98fb3ed53531814bab1dfe523ff97ff32e5aa) · [agent refresh 45756409](https://stellar.expert/explorer/testnet/tx/457564094e4c2bba6f7eb439d89111fc1682faf1f66f2dcdf79b1957e159bbec) · [agent commit b583be12](https://stellar.expert/explorer/testnet/tx/b583be12710889142fbd175bf9a542a094b2f1a325b4632fe472cac06f4b8cd7) · [agent reveal b8c801ec](https://stellar.expert/explorer/testnet/tx/b8c801ec9a080e83a8c2d40901b90e9f65b62ea05b55e9a380e55d0195b065e2) · [agent settle 166e6010](https://stellar.expert/explorer/testnet/tx/166e6010235bd3f565cfbe39c800d1539a8be36a2a5b8c5391e7906bab3d218c) · [perpLite.liquidate guard 7c20ff7e](https://stellar.expert/explorer/testnet/tx/7c20ff7e59b17decad13ee8877e1eab3f32048a113c5ba5008c213fcc29e0506) · [perpLite.liquidate naive bf82ab1c](https://stellar.expert/explorer/testnet/tx/bf82ab1c9fb5a353fec27c986730483fc13964da78a92ecb97297cc416762263) · [predictionMarket.settle guard 05ae51eb](https://stellar.expert/explorer/testnet/tx/05ae51eb990f44a9a48233a042d351b15dfcfde4bbfc394f0ab22c5397180f93) · [predictionMarket.claim naive Yes 1eb78ba8](https://stellar.expert/explorer/testnet/tx/1eb78ba8593cb130245f0b44d44c7e9ae89940eeadc0ab9ce9781fa0f58ab546) · [optionLite.settle naive 12fbd556](https://stellar.expert/explorer/testnet/tx/12fbd55673ca88b10deae50d71ea48d1e81d851190a8814ac5623a9cc9046c90) · [optionLite.settle guard dfe27909](https://stellar.expert/explorer/testnet/tx/dfe2790942a7fe3d1a31f1b608a55b9a0a835d63395c59c44bd850b8ca9e0811) · [optionLite.exercise naive 0fce2105](https://stellar.expert/explorer/testnet/tx/0fce210598d22ddbcb29abb79598f01abfc3fcb4e5182e260cc6f2e79f16c2f9) · [agent finalize 4e25cde5](https://stellar.expert/explorer/testnet/tx/4e25cde51ad4efb546441f252156784c85309db9fbd23f9cf65062d03f16c5e1) · [agent set_sdex 1e11eac8](https://stellar.expert/explorer/testnet/tx/1e11eac860b05f509b66b045a9b59b751b4ba8130ec831406debf21ac767bea0) · [agent set_mock_secondary fe0a5b5e](https://stellar.expert/explorer/testnet/tx/fe0a5b5e70f9203e7df0a3b69bd189e1795bb7d63b32b9c381c481a3229df715) · [agent post_snapshot 2d1af011](https://stellar.expert/explorer/testnet/tx/2d1af011700faa37610fc22498c53d4b2cd27e21d9e38ac936420c4986953bb7) · [agent refresh e04be6f3](https://stellar.expert/explorer/testnet/tx/e04be6f3deaf1c107fc8e1f718836172180d96d3bd0973a8bc554a1e794112af) · [agent settle a4ed7f4d](https://stellar.expert/explorer/testnet/tx/a4ed7f4d25798ee3de8c7c99a1d6d30c9e8c8f84d631f156cb18012a5a486f98) · [agent refresh b69cef0c](https://stellar.expert/explorer/testnet/tx/b69cef0c52c07f3777456792f51723b8966fb0f731f8b3bf123a0283ecb46290) · [agent refresh 86c70f44](https://stellar.expert/explorer/testnet/tx/86c70f44200fc690bfef69bb00cab8dc6976488b69e5f508c3a2873e1c3a2c15) · [agent withdraw efae1f48](https://stellar.expert/explorer/testnet/tx/efae1f48050b7ea6d15b81a22b3c6974231ff52a265aa3b171e549857056fc60)
-- **stale-nav**: <!-- stale-nav --> [record](runs/stale-nav-1797725196371.json) · [setup sdexFeed set_sep 55ba24f1](https://stellar.expert/explorer/testnet/tx/55ba24f178a028e9e51dec72a7ac8e31a30fd3341e4bb7f8105955f05b191c62) · [setup secondaryFeed set_sep d2c6626e](https://stellar.expert/explorer/testnet/tx/d2c6626e4dcaf4359d0e378e913f22cd14045b75c5b99ed5e2cbdc42dc3a8c3c) · [setup post_snapshot bda96b80](https://stellar.expert/explorer/testnet/tx/bda96b80ce1a2972b6d77a9ff8210bf2a9ad7ee047258e9c96a829551ba120cd) · [setup NAV navPublisher 4341919e](https://stellar.expert/explorer/testnet/tx/4341919e5efffe3609adc0023f324453f6495bbadd679b5362fab1f3eefd08fd) · [setup NAV navPublisher2 27c0b83e](https://stellar.expert/explorer/testnet/tx/27c0b83e1e9162fdab24fd7e2ac8ff649d057b6f91b5d84686388e362c204337) · [setup refresh a827e44f](https://stellar.expert/explorer/testnet/tx/a827e44f2191ae217490862b695a0e1c6f4f54afbbe3d98bbcc75434d4c384b1) · [optionLite.create_series guard 0c30b16e](https://stellar.expert/explorer/testnet/tx/0c30b16ec9b14d0a6564084f72c6121f358881fd6308a808ddeda400f69fce1a) · [optionLite.create_series naive fdf1dc19](https://stellar.expert/explorer/testnet/tx/fdf1dc19b0ca10af225c8e9f3efd5ee670318da36ff9a5bb2233e92624ce85ff) · [perpLite.open guard 01271ce6](https://stellar.expert/explorer/testnet/tx/01271ce6f801ba5e2da4be5fd4d6d15b27b76ac7d87c54ce0c37c429152f4273) · [optionLite.buy guard f17fdb19](https://stellar.expert/explorer/testnet/tx/f17fdb1928fd9c50c564d6ed9cceb01f1f34225636a2999d905fa3897667a901) · [perpLite.open naive e7307a55](https://stellar.expert/explorer/testnet/tx/e7307a556f3f861e6c144b7a32f6acea30c24f419eb70fc1252b37946ca0e0ca) · [optionLite.buy naive cb5882cd](https://stellar.expert/explorer/testnet/tx/cb5882cdfb7399f96ed33751fca3a87dc8a2ec3493251e257b093274df6bb904) · [predictionMarket.bet guard Yes 826ef517](https://stellar.expert/explorer/testnet/tx/826ef51782645897518c7ea7f83a28a834822bf2f58910f67d65177813e16be1) · [predictionMarket.bet guard No 5a35ec9a](https://stellar.expert/explorer/testnet/tx/5a35ec9a4972bfd073258dec352adc360a42345990b94b7d91c269ea8e518514) · [predictionMarket.bet naive Yes a2976a70](https://stellar.expert/explorer/testnet/tx/a2976a70fe0ef37f04dffeef516052d81bd0c6a4dac3a7494dbf14836a412d56) · [predictionMarket.bet naive No ca8fcb7f](https://stellar.expert/explorer/testnet/tx/ca8fcb7f5d8fc896927a3a61ba7c510e1607d8deb65209a521abbe4453fc8a12) · [stale-nav max_age set_asset 75df80d2](https://stellar.expert/explorer/testnet/tx/75df80d2ff60144a20398763e16d5301bc5a0c466f1f13144b8a89c6e727fcea) · [stale-nav max_age execute 53cc6f83](https://stellar.expert/explorer/testnet/tx/53cc6f8344c7c080dcf42b0ef4f7f381d7da29294333b5e0f73d83a433fa9fee) · [stale-nav refresh a306298e](https://stellar.expert/explorer/testnet/tx/a306298ebe8734b39ee76551b0a291736dff27245af749bdd92ea9a3ce8fa230) · [expiry sdexFeed set_sep 000374f8](https://stellar.expert/explorer/testnet/tx/000374f87d259db2091ce97e7bea1ff908e36eb58865e0321244e792007328be) · [expiry secondaryFeed set_sep 3d33da81](https://stellar.expert/explorer/testnet/tx/3d33da8161756b3da154b10388f2a1d77cfb2b101439b84a24382563712d4125) · [expiry refresh 0a664ab3](https://stellar.expert/explorer/testnet/tx/0a664ab347084ded31c54b2cb1de2cc5e6288f755b119f540dd48a0af82efb39) · [perpLite.liquidate guard da131f7a](https://stellar.expert/explorer/testnet/tx/da131f7af7ac3d9267cc296105c3bbccdedf832195148aa6d3b66fb7088091f8) · [predictionMarket.settle naive b5c12294](https://stellar.expert/explorer/testnet/tx/b5c12294fd01327564488ede89b2a9dcfc0d6e4337d3242abbeee7822e5c786a) · [predictionMarket.settle guard 67229209](https://stellar.expert/explorer/testnet/tx/672292092cbf5445d57fc47b4117b029631cbc6f9976b0a66d4b71ccb1818a2b) · [predictionMarket.claim naive No 6f397013](https://stellar.expert/explorer/testnet/tx/6f3970132295477bb7833c5ae744dc35bc31e4901d73a1221f5ecbfc8c558165) · [optionLite.settle naive 7f3e8ce7](https://stellar.expert/explorer/testnet/tx/7f3e8ce72e290ca7751fec4120092c0ba9bf04700669493dd8e7bbdcd6e68fac) · [optionLite.settle guard 90c4f733](https://stellar.expert/explorer/testnet/tx/90c4f73325530d5484c6c16be3591c3654cfd90bd394bf49a9046b444d68444e) · [optionLite.exercise naive 11e2f3ed](https://stellar.expert/explorer/testnet/tx/11e2f3eda5a3a860bc51ad4a29136db8084d80cd2558c98d16b5ef0de53daeee)
-- **stolen-nav-key**: <!-- stolen-nav-key --> [record](runs/stolen-nav-key-1797721697333.json) · [setup sdexFeed set_sep 1e064c90](https://stellar.expert/explorer/testnet/tx/1e064c9072118a2703a3d1a77e89ccfc8b51e2fb1c20408b49f782db6df33069) · [setup secondaryFeed set_sep 4a2628a5](https://stellar.expert/explorer/testnet/tx/4a2628a57be734a5c6abe135581908b2d5283daecd8ad8baf6929ddcc9b305bf) · [setup post_snapshot da7f995f](https://stellar.expert/explorer/testnet/tx/da7f995f2cafe06c2e06c4a860004350a9d97717839a7b767d8d734481154c5f) · [setup NAV navPublisher 34d5df85](https://stellar.expert/explorer/testnet/tx/34d5df85a60b302c040863274820ce627320fc0bd9b1bb39291276ce8f4bd5be) · [setup NAV navPublisher2 3b68c582](https://stellar.expert/explorer/testnet/tx/3b68c58215420dcff2e7a43f8ea60c212888eedf3b8db27c1095adff1b6d9818) · [setup refresh 9b810b6d](https://stellar.expert/explorer/testnet/tx/9b810b6d2defa641450fafcb0abda9b7cacab0b9dbd9bdb7ef70afca5f13dab1) · [optionLite.create_series guard e802056e](https://stellar.expert/explorer/testnet/tx/e802056e3e08d42644bc6392f600a6110030cc3b1c025f0aab55576cec488488) · [optionLite.create_series naive b36b3cb4](https://stellar.expert/explorer/testnet/tx/b36b3cb40e393f52b2e5e06766e33d56d63df52d7243a5cee75f9413489dbe7b) · [perpLite.open guard 12ac1268](https://stellar.expert/explorer/testnet/tx/12ac12689becb19dadbb66333a5a92d0bad2800842b0d903d98d02744d52068d) · [optionLite.buy guard 30a8417c](https://stellar.expert/explorer/testnet/tx/30a8417c4b8c7e65b096560af4cff78d19a9cc66b36a60c9616142719f53c955) · [perpLite.open naive ddd381f7](https://stellar.expert/explorer/testnet/tx/ddd381f7a188cdb9c5792ae3cdc7a73d0c4a527bc68f82cfac6ea71e26e1238b) · [optionLite.buy naive 6f67c18d](https://stellar.expert/explorer/testnet/tx/6f67c18d614153f79efa999ff018c8928a02445697416fb1d13c178b046a65bb) · [predictionMarket.bet guard Yes 47ce72f6](https://stellar.expert/explorer/testnet/tx/47ce72f6bca76ed3181daf9b38eb4d117b5f6d499aa3c0ee42d6b9b8e284ad71) · [predictionMarket.bet guard No 2586460a](https://stellar.expert/explorer/testnet/tx/2586460a3cadcb6886f63ddc5a661824a2d225cdafeb94186b124aa06bc4d3b0) · [predictionMarket.bet naive Yes fdf648e3](https://stellar.expert/explorer/testnet/tx/fdf648e3e81c0522bc227ba2cd829617f8565bc8f9411d99e9ab3357edf0b78e) · [predictionMarket.bet naive No 70816786](https://stellar.expert/explorer/testnet/tx/708167861feb0215b420298a993bfc9a180e6cf8350ecb8967592f667eee9952) · [stolen-nav fake +5% vote ebfb3225](https://stellar.expert/explorer/testnet/tx/ebfb32256a6d86e0b52c59990c68c0ed23fab8fae1edbc0a2696f174dd08124c) · [stolen-nav honest vote 37d16ddf](https://stellar.expert/explorer/testnet/tx/37d16ddf6daaf59d95c6dfd99f482fd181f4f4241cd0eba785128bbaafa27a76) · [stolen-nav refresh 0ed6cdc1](https://stellar.expert/explorer/testnet/tx/0ed6cdc14fde2f90237993a342a8f0d2e010efdbdbb579e499afe6c7dd2929f9) · [expiry sdexFeed set_sep 257662c5](https://stellar.expert/explorer/testnet/tx/257662c5539e1701cb45cefc986072bdc675ecabb2d4a0bb9b9d5e691ea7c6c0) · [expiry secondaryFeed set_sep 237cefac](https://stellar.expert/explorer/testnet/tx/237cefacc11b0768d76fc30079b5e0b0a69cfd7766bc7d4d3431b4a5bd4a1bc3) · [expiry refresh 3b799a67](https://stellar.expert/explorer/testnet/tx/3b799a67bb74d5b3c46745f4fe3cb19becf137dbafe5444ae05d1e658c8d4599) · [perpLite.liquidate guard 7c48d8c0](https://stellar.expert/explorer/testnet/tx/7c48d8c06244586255a9cd980bac4bdb73dd0a8626b9041855e726b1c110f5a1) · [predictionMarket.settle naive b094f3a8](https://stellar.expert/explorer/testnet/tx/b094f3a8923ad67e653dcb2afe85d23d703e49398e94fcd59a9ec00a89600d41) · [predictionMarket.settle guard 2f215629](https://stellar.expert/explorer/testnet/tx/2f215629858e504c82f5d1a3fc413f5080a3bfd819d07414a22b2fc8a20c42e7) · [predictionMarket.claim naive No f9e21b2a](https://stellar.expert/explorer/testnet/tx/f9e21b2a764b4d4daafc3b484dc1b4253770c3a1ef01bcb1e7d36c6128d9945c) · [optionLite.settle naive 479a1a10](https://stellar.expert/explorer/testnet/tx/479a1a1041f0d6b7eb0d4b97783ecee1f2891b66fc7a866d0f7e4e206a4b9782) · [optionLite.settle guard 3310fa3f](https://stellar.expert/explorer/testnet/tx/3310fa3f197d99a7fa4e54e300842799fc97c0940f71535328895d448f9c7df2) · [optionLite.exercise naive 68a13b6c](https://stellar.expert/explorer/testnet/tx/68a13b6c53e7f80b1db98b30c51ce74357e433d3b2f90135be8a822afda1dfb1) · [stolen-nav restore navPublisher 39b9de04](https://stellar.expert/explorer/testnet/tx/39b9de04b460d1830143fe2c7c2b8a937fb91bcdb60ee3579a950c5d07dfcae2) · [stolen-nav restore navPublisher2 cc7eb4e2](https://stellar.expert/explorer/testnet/tx/cc7eb4e2b7e0e02070cacb9205f5d92816516314f8b2e5b9a42b0998d3a0beb7) · [stolen-nav within-band +5bp fake d1bfe54a](https://stellar.expert/explorer/testnet/tx/d1bfe54aaf71800fc9cfdd09952bd4a53ec3ea6c761fbed25d2ba6d639811fa3) · [stolen-nav within-band honest 9935d822](https://stellar.expert/explorer/testnet/tx/9935d822c800dfb5680e710f44620f857545ac0bc2869a32238cc5c300ce6b01) · [stolen-nav within-band refresh 29cb9f0c](https://stellar.expert/explorer/testnet/tx/29cb9f0cba53660d4622fb8014777a8b936d89e52d535bf19328fbf7c4dd960d)
-- **stolen-attester-key**: <!-- stolen-attester-key --> [record](runs/stolen-attester-key-1797722808698.json) · [setup sdexFeed set_sep a16483c4](https://stellar.expert/explorer/testnet/tx/a16483c498257e9b43058aeb45c5153b80794438c215b16606b7a840626d1ba6) · [setup secondaryFeed set_sep 9b8566b1](https://stellar.expert/explorer/testnet/tx/9b8566b177dcad3081f939d1e560eca36857bbb2e9fd8c0c4f8771db06738a94) · [setup post_snapshot e72dcf2e](https://stellar.expert/explorer/testnet/tx/e72dcf2e948b02ff1b71c0aeb991c258b629547fe13605b7b7940e97559fcb67) · [setup NAV navPublisher 80152d20](https://stellar.expert/explorer/testnet/tx/80152d200a4aedfa1c52f65a143696a7046d4286bd5c51f53260aefa8b086fb4) · [setup NAV navPublisher2 165efecd](https://stellar.expert/explorer/testnet/tx/165efecdbd394269b60a1d13a0acdf475b57e8c242ffdfe4ad2cff301be04256) · [setup refresh 8a1304e0](https://stellar.expert/explorer/testnet/tx/8a1304e00a327d2b896d6bd4cea24efcd0af439beb3c6342734199b6e3089b79) · [optionLite.create_series guard bc79eda2](https://stellar.expert/explorer/testnet/tx/bc79eda2aa3a908f26fdf4630bbd637437e4973a2337e365ffd212e122069fa3) · [optionLite.create_series naive 50eb4024](https://stellar.expert/explorer/testnet/tx/50eb4024d08cf4fe4d1bdad7e22359d233ad01781599197a942fd0ee045febd9) · [perpLite.open guard 08d99780](https://stellar.expert/explorer/testnet/tx/08d99780b651f7898fa0b0d391b12bfd12603356d1f98bac1adfbc9a7ac9a122) · [optionLite.buy guard 9b4a6fc3](https://stellar.expert/explorer/testnet/tx/9b4a6fc33a794bd9ceb39645740a484a1cd1986e05f92a25917b8f2dcb59997e) · [perpLite.open naive a85a90f3](https://stellar.expert/explorer/testnet/tx/a85a90f3b7146aaadcf830748a9220b1f5c57e0397f8b820e3dbf29910b08673) · [optionLite.buy naive 7c4a205e](https://stellar.expert/explorer/testnet/tx/7c4a205ebed25c05d12863425d405b7a1db90592b43f07e4338c48ce6979ede4) · [predictionMarket.bet guard Yes 150d387f](https://stellar.expert/explorer/testnet/tx/150d387fa5d48b6a5a06273c628d1842bf5b2b686aa147d4a457cdfa834e79cf) · [predictionMarket.bet guard No c15e7b5d](https://stellar.expert/explorer/testnet/tx/c15e7b5ddbfcddd62b7a95ef58e9a30c5e750e38d53b3518ae5c6ab7c966396c) · [predictionMarket.bet naive Yes 62aa5626](https://stellar.expert/explorer/testnet/tx/62aa56261aed7239e2a2e6afca67d2687d61aea53019f2d0d468fc3738aa55ac) · [predictionMarket.bet naive No 825cb1ae](https://stellar.expert/explorer/testnet/tx/825cb1ae327c1694cb1e7ff47663ad95ed400b94275347a34cff4d4e5e541286) · [stolen-attester fake deep snapshot 0b1465dc](https://stellar.expert/explorer/testnet/tx/0b1465dcd25a2e9fc8affc0b84e906845557f857f47022b67b2b3f46e814eac4) · [stolen-attester refresh ba3f875e](https://stellar.expert/explorer/testnet/tx/ba3f875ec4a0706c03cddbfc3d6d37041003a9a71b9cab336cc56e7d09e2cc5c) · [agent set_sdex bc72c1ee](https://stellar.expert/explorer/testnet/tx/bc72c1eece437ad783e2035af5f434986c666ac26e0363d1852d10ea83c26975) · [agent set_mock_secondary 2f13d7db](https://stellar.expert/explorer/testnet/tx/2f13d7db8e3ba2a789f2b64f8d6517e8726aa148760114d8b8eaa05110c288f8) · [agent post_snapshot 3e5f0b45](https://stellar.expert/explorer/testnet/tx/3e5f0b45ffd252586317eadee10d9f1ac6743181a20cbd21371480821d7c8332) · [agent refresh 017d7f98](https://stellar.expert/explorer/testnet/tx/017d7f9886fdc24ee1c354a3b0be14b09f431e097d21b9e8c37b63f0eba1a958) · [agent refresh 444f9bdc](https://stellar.expert/explorer/testnet/tx/444f9bdc035f959e96ba771d1f0d1fb454085209178c5d34dc55d0e18b1421e2) · [agent refresh 4e61de71](https://stellar.expert/explorer/testnet/tx/4e61de71b3704d48cf874fa7837d7eb786043cd136ab8386f4f03cd1a1d64fc9) · [agent commit 1dc10a5e](https://stellar.expert/explorer/testnet/tx/1dc10a5e2a2410d638319a88bf8908076d3d49b7b9344fc3378107be97a23ab7) · [agent reveal c84524b2](https://stellar.expert/explorer/testnet/tx/c84524b2a0c0e8d9b45db5ad289ae898f73af3ba4c1c2bc81523d5acafe4a891) · [expiry sdexFeed set_sep e49b25c5](https://stellar.expert/explorer/testnet/tx/e49b25c5a7ddd1618a8f393408182221f7571725709579020552ec793689a08b) · [expiry secondaryFeed set_sep ae3af6c4](https://stellar.expert/explorer/testnet/tx/ae3af6c4a18e70ac021259c969b04d736276005fef09b88d444d541b82571823) · [expiry refresh 5978903c](https://stellar.expert/explorer/testnet/tx/5978903c4b1255ebfcbd24d255c875b203db1c4b035f2c7afb1c86c92c9ec957) · [perpLite.liquidate guard 19a06abc](https://stellar.expert/explorer/testnet/tx/19a06abc7526b7fb5f42af2072d437c2122c8fde2c24608a74a1ae3f0780fb76) · [predictionMarket.settle naive 30571a8f](https://stellar.expert/explorer/testnet/tx/30571a8f8f4e735e246354e0d6b924c6092a6e0dcef516729f7b8a23af17a502) · [predictionMarket.settle guard c1c6dcf1](https://stellar.expert/explorer/testnet/tx/c1c6dcf1c819d4b5b75bfc930bf9a5475ea19a6e04d14bd1c376ccad7aa4aea5) · [predictionMarket.claim naive No 5ba4658d](https://stellar.expert/explorer/testnet/tx/5ba4658d683ee485f22707e4e99ce7cff6bd067e321b02793525d876c8c21161) · [optionLite.settle naive dc1a9231](https://stellar.expert/explorer/testnet/tx/dc1a923116bd62febe58b9cd1e8761754c110ed0b6b7a72e5ca27b15adcb2108) · [optionLite.settle guard 89755d2f](https://stellar.expert/explorer/testnet/tx/89755d2fd3776725d25a1132603baa5209c2d02a509e3bb756a2a951284c6939) · [optionLite.exercise naive e267a9bd](https://stellar.expert/explorer/testnet/tx/e267a9bd1814b60f2d3a67114dd1c6672ef389c32a880e232c0784c35554683c) · [agent finalize 253a275b](https://stellar.expert/explorer/testnet/tx/253a275b6fbf7ddc4fd6ff83b83327ffeb3a71e2b2abcb153692985bda0d6a39) · [agent set_sdex 1c8e6c27](https://stellar.expert/explorer/testnet/tx/1c8e6c273911b517c03c63ffe88e5728dc6403c879d53520f73ec14e0aee7244) · [agent set_mock_secondary 7bcd1149](https://stellar.expert/explorer/testnet/tx/7bcd1149b1daaf187d8400a05d4bfb4d1806daf7a9c6eab1d289e38768897267) · [agent post_snapshot 14a9a903](https://stellar.expert/explorer/testnet/tx/14a9a903871ea72a33a78e39e6ff38d13c06b2db1ffd2b33b1b61f5bcd22810f) · [agent refresh 316877d0](https://stellar.expert/explorer/testnet/tx/316877d0cc73861fb531257c932fd4c9dde63e6c118b2aa2a8783e14b3fd3206) · [agent settle 7ba3a0eb](https://stellar.expert/explorer/testnet/tx/7ba3a0eb6bb771d585a3bb5113ddc9388beeecdfc1465091b5fc14862a2d0d2d) · [agent refresh 105d5f3e](https://stellar.expert/explorer/testnet/tx/105d5f3eb7d99b8dd246022e43934022d3e5bbf8244076f1c84d7c0c9ea97863) · [agent refresh be204d35](https://stellar.expert/explorer/testnet/tx/be204d35c4bcd4a8ed371e9ede33f114d7eb9da453aaec9a61684016210208ed) · [agent withdraw 08544149](https://stellar.expert/explorer/testnet/tx/0854414971092bc9d3ed12898b2a88beda34b916103acc6a7310267b9f5a7874)
-- **issuer-freeze**: <!-- issuer-freeze --> [record](runs/issuer-freeze-1797724056347.json) · [setup sdexFeed set_sep 827046ad](https://stellar.expert/explorer/testnet/tx/827046ad6355f1e5a93fb665a0fdadd7b1cc70ed50bc9d4bb83129135c9b0e1e) · [setup secondaryFeed set_sep 933ff95b](https://stellar.expert/explorer/testnet/tx/933ff95b539e33d35d2612518e4650db148119bb7df2afab473e7e62c6486102) · [setup post_snapshot 82ff2476](https://stellar.expert/explorer/testnet/tx/82ff2476ed9998307a9f4f9a05df9a0cb513947eee1293dcb27e1686650a3712) · [setup NAV navPublisher d11774ad](https://stellar.expert/explorer/testnet/tx/d11774ad02f63016ededdcecac0290020059073fabaa564ae230e43b8d7354df) · [setup NAV navPublisher2 ba286ad4](https://stellar.expert/explorer/testnet/tx/ba286ad4451d4dcde432a86a93aa2b6e24acecd7d2d70441e9fa358e30376cf6) · [setup refresh 16d1b121](https://stellar.expert/explorer/testnet/tx/16d1b12168a804d4c439c1168d80b075957d091b7163b21f562c3c55c47195d0) · [optionLite.create_series guard e696b2d4](https://stellar.expert/explorer/testnet/tx/e696b2d4a86ec850f1f8e301dc6db9e4194e147dd0ade18fee1771dca7db6881) · [optionLite.create_series naive c3c28ed5](https://stellar.expert/explorer/testnet/tx/c3c28ed52e02126307455e488f001b43c13e70fa9d975ba96196d483ebc8e740) · [perpLite.open guard d56e5740](https://stellar.expert/explorer/testnet/tx/d56e5740bc62c92552369029b6a8c6c919de1b461867ca996378c4b5168ee2b6) · [optionLite.buy guard 46a62e74](https://stellar.expert/explorer/testnet/tx/46a62e74abc4fea80a470ca3e0a3c121cb31f830222e7be5e81b94c102125477) · [perpLite.open naive 20114674](https://stellar.expert/explorer/testnet/tx/20114674af209e57ded98fac5d54c92c00b5bf07e36779f1e9335396ab59add7) · [optionLite.buy naive 932e38e2](https://stellar.expert/explorer/testnet/tx/932e38e27b0636f55bfd6b9246daff1b84f4f7c0cfecbdf18a43313308fc83e1) · [predictionMarket.bet guard Yes 74f3d363](https://stellar.expert/explorer/testnet/tx/74f3d363c5a4e3c769b6263812be41a70c38339bb32fff773ab99856c0a9bc79) · [predictionMarket.bet guard No 9c681306](https://stellar.expert/explorer/testnet/tx/9c6813067575c251c83b288d3f7a17e90a9e8213730cf69c6d5ed2dd25f43a16) · [predictionMarket.bet naive Yes 8dc37822](https://stellar.expert/explorer/testnet/tx/8dc378227048352bfcbad6f1003905228e66b47e133896bb27d5501b0046cb86) · [predictionMarket.bet naive No c950e921](https://stellar.expert/explorer/testnet/tx/c950e92165940415051c03fe2d8e400c0f84cb6967e8b7ca8b7390627633e1dc) · [issuer-freeze set_authorized false f6ebf7ce](https://stellar.expert/explorer/testnet/tx/f6ebf7ce8d206dc1ad8ed7eb384b4c36ae95c7098606bfde00c0431caac0fb62) · [issuer-freeze refresh 53694147](https://stellar.expert/explorer/testnet/tx/5369414724ff0bcdee2625dc83b944b992c06a9a0bba10b4013c20f2c2a62f70) · [expiry sdexFeed set_sep 9f6a6e2f](https://stellar.expert/explorer/testnet/tx/9f6a6e2faf36ca9e4f0286c223f1dd00b311b0aa0d75fbd5686c2246110061e9) · [expiry secondaryFeed set_sep 6edc5b8a](https://stellar.expert/explorer/testnet/tx/6edc5b8a1e7fc5ad50255538712077909e8704d72cbb0a9ad4a3447673813534) · [expiry refresh 577a25a5](https://stellar.expert/explorer/testnet/tx/577a25a5ccfe73ed0bd7dfe97275d8c47479357c23d2dc26418ef05879dc416b) · [perpLite.liquidate guard 46738afd](https://stellar.expert/explorer/testnet/tx/46738afdd587b89625273deeeaff1c8bbdc8702a2d7f6c46a1405912499c3521) · [predictionMarket.settle naive 17fd8592](https://stellar.expert/explorer/testnet/tx/17fd8592b5154b9f27847bd48897625903f72b8e2fcc6aa7f120f1b326a3c774) · [predictionMarket.settle guard 55984c2d](https://stellar.expert/explorer/testnet/tx/55984c2d98d93296f2f67629fd51ba9043d214f17d5469dae302719eafad900d) · [predictionMarket.claim naive No fcbe1f00](https://stellar.expert/explorer/testnet/tx/fcbe1f00746554865505381b75caafd1966ec98c644d27e0c784aa06bb7f0101) · [optionLite.settle naive 4432856d](https://stellar.expert/explorer/testnet/tx/4432856df26df7bf287115483536cf50125fefba2697c30cdd59218a7c9f8093) · [optionLite.settle guard 6479dd97](https://stellar.expert/explorer/testnet/tx/6479dd977fd6ae1ecede2163fb6f7afdf152b3675eba54daf2c1586a7ca20fb4) · [optionLite.exercise naive 6304d4a6](https://stellar.expert/explorer/testnet/tx/6304d4a6710bf926afea62e48eded82e091be6861b525e3b2cf74d6d74ca3299)
-- **weekend-fx**: <!-- weekend-fx --> [record](runs/weekend-fx-1797726694099.json)
+<!-- Live dashboard and demo video links go here. -->
 
-## Architecture
+To read the same state in the terminal, then run the tests:
+
+```sh
+npm --prefix scripts ci && npm --prefix scripts run status
+npm --prefix scripts test
+npm --prefix agent ci && npm --prefix agent test
+npm --prefix x402 ci && npm --prefix x402 test
+npm --prefix web ci && npm --prefix web test
+cargo test --manifest-path contracts/Cargo.toml
+```
+
+The last line needs Rust through rustup. Once the packages are installed, the tests need no network. [docs/evidence.md](docs/evidence.md) has the test counts, the contract addresses and the transactions of the latest runs, and says which transactions it [leaves out](docs/evidence.md#not-listed). To deploy your own copy and repeat the attacks, follow [docs/run-it-yourself.md](docs/run-it-yourself.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
-  subgraph inputs["Inputs"]
-    F["Feeds: Reflector CEX/FX, RedStone,<br/>mock SEP-40 feeds"]
-    N["NAV publishers<br/>(quorum votes)"]
-    A["Market attesters<br/>(24h liquidity snapshots)"]
-    I["Issuer SAC<br/>(freeze / redemption flags)"]
-  end
-
-  G["Guard<br/>source + NAV + market + schedule + issuer checks<br/>NORMAL / CAUTION / HALT + reason bits<br/>SEP-40 reads"]
-  C["Challenge contract<br/>bonded commit / reveal,<br/>evidence claims, disputes"]
-  W["Watcher agent<br/>reporter · keeper · watcher"]
-  X["x402 signal API<br/>/v1/signal/:asset · /v1/evidence/:hash"]
-  P["Consumers: prediction_market, perp_lite, option_lite<br/>(guarded twin vs naive Sep40Only twin)"]
-
-  F --> G
-  N --> G
-  A --> G
-  I --> G
-  G --> P
-  G --> X
-  W -->|"sets mock feeds, posts snapshot, refreshes"| G
-  W -->|"commit / reveal evidence"| C
-  C -->|"outcome, reward"| W
-  C -->|"CHALLENGED flag"| G
+  feeds["Price feeds"] --> guard
+  nav["NAV publishers"] --> guard
+  market["Market snapshot:<br/>trades and volume"] --> guard
+  issuer["Issuer:<br/>freeze, redemptions"] --> guard
+  guard{"Guard contract"} -->|"price, or none"| users["Lending pools,<br/>perps, options,<br/>prediction markets"]
+  watcher["Watcher agent"] -->|"refreshes prices"| guard
+  watcher -->|"bond and evidence"| challenge["Challenge contract"]
+  challenge -->|"flags a bad price"| guard
 ```
 
-The guard stores a 300-second round per asset and 64 buckets of history. SEP-40 reads (`price`, `prices`, `lastprice`) serve `NORMAL` prices, include `CAUTION` prices and omit `HALT` prices. Consumers either read SEP-40 directly (naive twin) or inspect guard state (guarded twin): `perp_lite` calls `refresh` on open, close and liquidation, while `prediction_market` and `option_lite` do not call `refresh` and instead scan completed stored buckets with `round_at`, settling on the first `NORMAL` round in the settlement window. The challenge contract holds bonds in tUSDC and sets the `CHALLENGED` flag on the guard while an evidence claim is open.
+At each refresh the guard asks these questions, as far as they are set up for the asset:
 
-## RWA checks and threat model
+- Are there enough fresh prices, and do they agree with each other?
+- Is the market price close to the NAV, and is the NAV recent?
+- Did the NAV move more than its expected daily growth plus a tolerance?
+- Were there enough trades in the last 24 hours to trust the market price?
+- Did the price move while the asset's market was closed?
+- Has the issuer frozen the token or stopped redemptions?
 
-The guard returns a three-state report (`NORMAL`, `CAUTION`, `HALT`) plus a `u32` bitmask of reasons. Limits in basis points use strict greater-than comparisons; bits combine with `|`. The full rules are in [`contracts/README.md`](contracts/README.md#reason-bits).
+For tUSTRY, a market price more than 0.5% from the NAV gives `CAUTION` and more than 3% gives `HALT`. These and the other limits are set per asset in [guardConfig.ts](scripts/src/deploy/guardConfig.ts). The [contract documentation](contracts/README.md#reason-bits) lists every reason the guard can report.
 
-| Bit | Reason | Plain meaning |
-| --- | --- | --- |
-| `0x0001` | `SOURCES_LOW` | Fewer fresh price sources than `min_sources` |
-| `0x0002` | `NO_SOURCES` | Zero fresh prices (`HALT`) |
-| `0x0004` | `DISPERSION` | A fresh source price is too far from the median (`max_dispersion_bps`) |
-| `0x0008` | `NAV_STALE` | Required issuer NAV is missing or older than its max age |
-| `0x0010` | `FX_STALE` | No usable FX conversion for an FX-quoted NAV |
-| `0x0020` | `NAV_DEVIATION` | Market price deviates too far from USD NAV (caution threshold, `HALT` above the halt threshold) |
-| `0x0040` | `NAV_JUMP` | Pending NAV exceeded the rolling or last-acceptance jump bound |
-| `0x0080` | `CLOSED_MARKET_MOVE` | Market is closed and the median moved too far from the last open-market `NORMAL` price |
-| `0x0100` | `SNAPSHOT_STALE` | Required liquidity snapshot is missing or too old |
-| `0x0200` | `THIN_MARKET` | 24-hour volume or trade count is below the configured minimum |
-| `0x0400` | `ISSUER_FREEZE` | Issuer froze the asset or a watched holder's SAC authorization is not confirmed (`HALT`) |
-| `0x0800` | `REDEMPTIONS_PAUSED` | Issuer paused redemptions (`HALT`) |
-| `0x1000` | `CHALLENGED` | An active bonded challenge is open |
-| `0x2000` | `ADMIN_HALT` | Admin halt is active (`HALT`) |
-| `0x4000` | `FALLBACK_PRICE` | `CAUTION` serves the last `NORMAL` price, or `HALT` reports a previous usable price for diagnostics |
-| `0x8000` | `SOURCE_CHANGE` | Source, quote or limit change agreement window is pending (24 hours) |
-| `0x10000` | `REFRESH_REQUIRED` | A safety write needs a fresh evaluation |
-| `0x20000` | `NAV_DISAGREE` | Last NAV quorum vote batch disagreed beyond `nav_agree_bps`; nothing adopted |
+| State | Price returned | Perpetuals | Options and prediction markets | Blend pool |
+| --- | --- | --- | --- | --- |
+| `NORMAL` | median of the feeds | everything works | settle | lends |
+| `CAUTION` | median held near the NAV, or the last normal price | closing only, no opening or liquidation | wait for a normal price | lends at the returned price |
+| `HALT` | none | paused | wait for a normal price | refuses loans against the asset |
 
-RWA-specific inputs driving these checks: issuer NAV with a publisher quorum (`tUSTRY` 2-of-2, 10 bp agreement; `CETES` 1-of-1 mock), 24h liquidity snapshots from attesters (minimum 2 trades and 1 USD volume for tUSTRY), issuer SAC freeze and redemption flags with watched-holder authorization checks, and weekday trading schedules (`tUSTRY` 13:30–20:00 UTC, `CETES` 14:30–21:00 UTC; `XLM` always open).
+Options and prediction markets stop waiting at a deadline and refund. The three example consumers are in [contracts/](contracts/README.md#binary-prediction-markets). Blend's code is unmodified and cannot see the state, only the price.
 
-### Threat model
+## What is different here
 
-Two failure classes matter: **contract/oracle-integration flaws** that bypass checks even with honest operators (cumulative NAV moves, source replacement, stale fallbacks, emergency writes, competing challenge claims — covered by the contract tests), and **stolen keys** of privileged roles.
+**One stolen NAV key is not enough.** The two tUSTRY publishers must agree within 0.1% before a NAV is accepted. In our [test with one stolen key](runs/stolen-nav-key-1797721697333.json) a [vote 5% too high](https://stellar.expert/explorer/testnet/tx/ebfb32256a6d86e0b52c59990c68c0ed23fab8fae1edbc0a2696f174dd08124c) was not adopted, the guard went to `CAUTION`, and the price stayed at 1.00. Inside the 0.1% band, one key can shift the NAV by at most 0.05%, as long as the other publisher and the feeds have sources of their own ([Limits](#limits)).
 
-| Stolen key | What a thief can do | What stops or limits it |
-| --- | --- | --- |
-| Admin | Halt, propose new roles, feeds or limits, request recovery | Timelock and guardian cancellation. Source changes and loosened limits each need a full agreement window when applied in sequence |
-| Guardian | Halt, revoke publishers or attesters, cancel legitimate changes | No price input, grant or recovery authority. A thief can deny service, including by cancelling guardian rotation |
-| NAV publisher | Submit false values or withhold votes. With quorum 2+, force `CAUTION NAV_DISAGREE` or shift an agreeing median by at most half of `nav_agree_bps` | A batch is adopted only when every fresh vote agrees within `nav_agree_bps`; otherwise the accepted NAV stays. Rolling jump bound, pending jumps and independent market comparison |
-| Attester | Understate liquidity or claim a deep market | Fresh quorum and fieldwise minima preserve a dissenting thin report |
-| Issuer flagger | Force `HALT` | Only delayed admin action can clear the flag; SAC checks still apply |
-| Challenge arbiter | Resolve a disputed evidence claim at once and decide the winner: the winner receives their own bond plus half of the loser's bond rounded down, the rest goes to the pool, and a winning challenger also gets the pool reward | Acts only on disputed claims before the resolution timeout. Clearing removes only `CHALLENGED`; the next refresh still applies every guard check, and the arbiter has no price input. Without the arbiter the flag ends at `revealed_at + max_caution_secs` |
+**An issuer freeze stops the price.** When the issuer [froze a watched holder](https://stellar.expert/explorer/testnet/tx/f6ebf7ce8d206dc1ad8ed7eb384b4c36ae95c7098606bfde00c0431caac0fb62), the next [refresh halted the guard](https://stellar.expert/explorer/testnet/tx/5369414724ff0bcdee2625dc83b944b992c06a9a0bba10b4013c20f2c2a62f70), even though both feeds still said 1.00.
 
-Production assumptions: use Stellar multisig accounts, keep roles separate, and require at least two publishers and two attesters. Quorum one is a compatibility mode that trusts a single initial NAV or liquidity report. With a NAV quorum, one stolen publisher key cannot move the guard price or lift a halt; the other publishers block adoption with `NAV_DISAGREE` until the guardian revokes the key (which halts) and the admin reconfigures. A stolen admin key can widen the band, wait for quarantine, then swap feeds using the wider band — two visible, timelocked changes and at least 48 hours of `SOURCE_CHANGE` across both windows, either of which the guardian can cancel while queued. Compromised quorums, collusion and an absent guardian are outside these guarantees.
+**The contract itself can judge a challenge.** Anyone can post a bond and claim that the stored price state is too lenient. This takes two steps, so that nobody can copy a claim: a commit locks the bond and a hidden claim, and a reveal shows it. The challenge contract then evaluates the guard itself and settles in the same transaction as the reveal. In [our run](runs/live-mismatch-1797900500938.json) the feeds had gone stale: the [commit](https://stellar.expert/explorer/testnet/tx/8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527) and the [reveal that halted the guard](https://stellar.expert/explorer/testnet/tx/09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d) are 15 seconds apart.
 
-## Quick start
+Claims that need outside evidence, such as a thin market, work differently. They pass if nobody disputes them within 300 seconds, as [this one did](https://stellar.expert/explorer/testnet/tx/4e25cde51ad4efb546441f252156784c85309db9fbd23f9cf65062d03f16c5e1). A disputed claim goes to an arbiter, and in this demo the arbiter is our own admin account.
 
-Prerequisites:
+**Agents can pay for the signal.** An [API using x402](x402/README.md), a protocol for paying per web request, sells the guard's last stored report for $0.01 in tUSDC, or in tUSTRY while the guard rates tUSTRY `NORMAL`. The stored report can be older than the live state, and its `timestamp` field shows its age. Our agent account paid ours twice, [0.01 tUSTRY](https://stellar.expert/explorer/testnet/tx/e8cd8f3b9e16a2600fd9868bd4289b479d85e107c3c187e2ebdd7d57357ab29c) and [0.0099976 tUSTRY](https://stellar.expert/explorer/testnet/tx/eb8f49f17bc950a6fc568ad6c63f0cc881967d7e57abc5cf82d91ba9a8ca7328), on 2026-12-19 while an earlier deployment of the guard was in use.
 
-- **Node.js 22.12 or newer** and npm.
-- **Rust 1.94.1** with the `wasm32v1-none` target. `rust-toolchain.toml` pins both.
-- **Stellar CLI 30.1.0**, needed to finalize contract Wasm specs for deployment (offline tests do not need it):
+## Limits
 
-  ```sh
-  cargo install --locked stellar-cli --version '=30.1.0' --root .tools
-  export PATH="$PWD/.tools/bin:$PATH"
-  ```
+- This is a testnet prototype. It has not been audited and holds no real funds.
+- tUSTRY and tUSDC are our own demo tokens with no backing. Our accounts play every side: issuer, publishers, market maker, attacker, lender and challenger.
+- Both tUSTRY price feeds are mocks that anyone can write to. Our agent copies the testnet DEX price into one and a fixed NAV of $1.00 plus 0.05% into the other. The tUSTRY and CETES NAVs are also mocks. CETES and XLM prices come from RedStone and Reflector on testnet. [Full list](docs/evidence.md#what-is-mocked).
+- CETES has a single NAV publisher and tUSTRY a single market attester, the account that reports trading volume, so the protection against one stolen key does not cover those two roles.
+- The pools run Blend's published code, but from [our own factory and backstop](scripts/README.md#why-our-own-blend-instance), the reserve that covers bad debt first. Activating a pool in Blend's own instance takes a backstop deposit that our accounts cannot fund.
+- The protection against a stolen NAV key needs publishers and feeds with sources of their own. Our agent does this for tUSTRY now, but it did not yet in the recorded testnet runs. If they copy the NAV the guard accepted instead, small false votes add up: in a [contract test](contracts/guard/src/test.rs) with the two deployed feeds the served price was up to 0.50% too high in `NORMAL` and 5.81% in `CAUTION` before the guard halted.
+- During a halt, underwater loans against the asset [cannot be liquidated](scripts/README.md#what-our-accounts-did), so a bad position can get worse until the price returns.
+- Caution has a cost too. In four of our six [other replays](docs/evidence.md#attack-replays) the unguarded side lost nothing, because the price stayed right while the guard made its users wait.
+- A stolen admin key can change the limits after a 300-second delay unless the guardian cancels. See the [threat model](contracts/README.md#threat-model).
 
-Run all commands from the repository root. Steps 2–5 sign and submit **Stellar testnet** transactions and need network access (Friendbot funds new accounts).
+## Integrating it
 
-1. **Run the contract tests.**
+The guard answers the calls of SEP-40, Stellar's common interface for price oracles, so a protocol that already reads a SEP-40 oracle can point at the guard's address. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
 
-   ```sh
-   cargo test --manifest-path contracts/Cargo.toml
-   ```
+SEP-40 has no field for the state. To tell `CAUTION` from `NORMAL`, call the guard's own `refresh`, which checks the inputs again and returns the full report. This is how [perp_lite](contracts/perp_lite/src/oracle.rs) reads it:
 
-   Expected: 155 unit tests pass across the five crates with tests — guard (63), challenge (32), prediction_market (33), perp_lite (14) and option_lite (13); `mocks` compiles with 0 tests. All run in the local Soroban host, with no network or signer.
-
-2. **Install script dependencies, bootstrap demo accounts and deploy the contracts.**
-
-   ```sh
-   npm --prefix scripts ci && npm --prefix scripts run bootstrap && npm --prefix scripts run deploy
-   ```
-
-   Expected: npm installs from the lockfile; bootstrap prints `deployments/testnet.json deployed` and writes `deployments/testnet.json` plus the gitignored `.keys/testnet.json` (ten plaintext **testnet-only** role keys — never share or commit it); deploy builds the Wasm, creates the guard, challenge, markets and consumers, prints `deployments/testnet.json` with the contract IDs, markets and consumers, and records them in the same file. To print the plan offline first: `npm --prefix scripts run deploy -- --dry-run`. Read-only status: `npm --prefix scripts run status` (stored rounds, pools, markets and consumer status without keys).
-
-3. **Run the watcher agent once.**
-
-   ```sh
-   npm --prefix agent ci && npm --prefix agent run once
-   ```
-
-   Expected: exit 0 with no output on a quiet pass (it may wait over a minute for confirmation and reveal ledgers; progress and outcomes go to `agent/state/events.jsonl`). `npm --prefix agent run report` prints a JSON summary of that journal. Run one agent per state directory; `npm --prefix agent run loop` repeats a pass every 60 seconds.
-
-4. **Replay an attack.**
-
-   ```sh
-   npm --prefix scripts run attack -- thin-pump
-   ```
-
-   Expected: the runner prints step labels as it submits transactions (including waiting for the trade window and the dispute window), invokes `npm --prefix agent run once` for the watcher challenge, and ends with `runs/thin-pump-<timestamp>.json complete`, updating the `thin-pump` line under "Attack replays". Swap in `stale-nav`, `stolen-nav-key`, `stolen-attester-key`, `issuer-freeze` or `weekend-fx` for the other scenarios. Stop any separate agent loop first.
-
-5. **Start the x402 signal API and make a paid call.**
-
-   In one terminal:
-
-   ```sh
-   npm --prefix x402 ci && npm --prefix x402 start
-   ```
-
-   Expected: `Signal API listening on http://127.0.0.1:4020` (first start adds a facilitator key to `.keys/testnet.json` and funds it with Friendbot if missing).
-
-   In a second terminal:
-
-   ```sh
-   curl -i http://127.0.0.1:4020/v1/health
-   curl -i http://127.0.0.1:4020/v1/signal/tUSTRY
-   npm --prefix x402 run client
-   ```
-
-   Expected: health returns `200` with `{"ok":true}`; the unpaid signal returns `402` with a `PAYMENT-REQUIRED` x402 offer (tUSDC always, plus tUSTRY as a second option only while the guard's stored status and live `evaluate` verdict for tUSTRY are both `NORMAL` and the live price is positive; the client prefers tUSTRY); the client pays 0.01 USD, prints `Paid <asset> tx <hash>` and then the JSON signal (`state`, decoded `reasons`, `price`, `nav_usd`, `median`, fresh/total sources, round timestamp, recent rounds). Pass another asset after `--`, e.g. `npm --prefix x402 run client -- XLM`. Evidence costs 0.05 USD at `/v1/evidence/<hash>`.
-
-Offline JS checks (no network, no keys):
-
-```sh
-npm --prefix scripts test && npm --prefix agent test && npm --prefix x402 test
-npm --prefix scripts run typecheck && npm --prefix agent run typecheck && npm --prefix x402 run typecheck
+```rust
+let report = client
+    .try_refresh(&spec.asset)
+    .ok()
+    .and_then(Result::ok)
+    .ok_or(Error::MissingPrice)?;
+if report.state == State::Halt || (!closing && report.state == State::Caution) {
+    return Err(Error::OraclePaused);
+}
+report.price
 ```
 
-Expected: all Vitest suites and type checks pass (at this revision: scripts 67, agent 75, x402 28 tests).
+`lastprice` returns the last stored round. Somebody has to call `refresh` to keep it current, so check its timestamp. The [interface](contracts/README.md#interface) describes every call.
 
-## What is mocked and what is not done
+## Repository
 
-Mocked or demo-only:
+| Folder | Contents |
+| --- | --- |
+| [contracts/](contracts/README.md) | Guard, challenge contract, three example consumers and mock feeds, in Rust |
+| [agent/](agent/README.md) | Watcher that refreshes prices and files challenges, and the operator of the demo accounts |
+| [scripts/](scripts/README.md) | Deployment, status, attack replays and the Blend pools |
+| [x402/](x402/README.md) | Paid signal API and client |
+| [web/](web) | Dashboard |
+| [runs/](runs) and [deployments/](deployments/testnet.json) | Run records and contract addresses |
 
-- **Assets.** `tUSTRY` and `tUSDC` are our own demo tokens on testnet, with no backing or redemption value. The issuer enables revocation and clawback, disables required authorization, and the distributor starts with 10,000 of each. The Etherfuse sandbox USTRY SAC listed in deployment metadata is not the guarded treasury token.
-- **Price feeds.** `sdexFeed` and `secondaryFeed` are instances of `mocks.wasm`; anyone can call `set_sep`, `set_red` or `set_chain`, so both tUSTRY sources are publicly writable. The second source is a demo secondary/issuer quote. Mock feeds let anyone manufacture mismatches and drain challenge rewards: the pool holds 50 tUSDC, the base bond is 10 tUSDC and the reward is 5 tUSDC. Challenges on mock-fed assets demonstrate the workflow and make no economic claim.
-- **NAV.** Both tUSTRY publishers post USD 1.00. CETES has no public testnet issuer NAV, so one publisher posts a **mock** MXN NAV computed as RedStone USD per CETES divided by Reflector USD per MXN. Reflector CEX/FX, RedStone and the Etherfuse sandbox CETES SAC are real testnet contracts.
-- **Attester and snapshot.** One attester posts the 24h Horizon snapshot for tUSTRY (`min_attesters = 1`), so a stolen attester key is accepted as configured until challenged; the `stolen-attester-key` replay shows this. Deployment renews demo trades when activity ages out.
-- **Consumers.** `perp_lite` and `option_lite` are deliberately thin demo venues: admin-funded LP vaults and writer capacity, fixed sizes, no funding payments and no order book or AMM. Prediction markets support fixed thresholds (`PriceAbove` / `PriceBelow`); the demo markets ask whether tUSTRY trades above USD 1.01. The naive twins read `sdexFeed` directly.
-- **Challenge arbiter.** The arbiter is the demo admin on testnet. Optimistic evidence claims need an active monitor (the watcher) or false evidence can win by default, and deadlines need a caller.
-- **x402.** The facilitator runs in-process and replay protection is in-memory for one process. Every paid call is one on-chain transfer; MPP session/channel mode is not implemented. Revenue goes to the distributor, not to the challenge pool.
-- **Watcher filters.** Defaults are tuned for the demo market. At the defaults, a wash cycle involving three accounts and at least $1,000 of volume can escape both trade rules if there is no self-cross. The bond cap is 40 tUSDC (two doublings); the optional Claude explanation is off unless `ANTHROPIC_API_KEY` is set, and rules alone decide whether to file.
-
-Not done:
-
-- No mainnet deployment and no real funds; live states depend on current testnet data.
-- `NavDeviationAbove` prediction markets are deferred (the guard deviation check can itself trigger `CAUTION`), so the deployed Guard markets use `PriceAbove` USD 1.01.
-- DIA and Band oracles are not integrated and are not live on testnet. A Chainlink feed is listed in deployment metadata but not wired to any demo asset.
-- No production key management (testnet role keys are plaintext in `.keys/testnet.json`), no off-chain attestation service, no dashboard or video in this repository.
-- Contract security limits as stated in the threat model: quorum-one compatibility mode, compromised quorums or collusion, and a guardian that does not intervene are outside the guarantees.
-- Deployment recovery: `deploy` reuses a complete matching deployment and can resume interrupted runs, but an unknown transaction or an expired partial market/series can require manual reconciliation (see [`scripts/README.md`](scripts/README.md)).
-
-## Built during Full Orbit
-
-- All commits in this repository are dated after 2026-12-14 (first commit 2026-12-19), so the work counts for Stellar Hacks: Full Orbit.
-- AI coding tools used: Claude Opus 5.5, OpenAI Codex, OpenCode and DeepSeek V4.1 Flash, working from human direction; commit trailers name the agents that contributed.
-- Licence: Apache-2.0, see [`LICENSE`](LICENSE).
-- Prior art: the `safe-oracle` crate provides a binary pass/fail check on Reflector prices. This repository adds RWA/NAV checks (NAV quorum and bounds, liquidity snapshots, issuer freeze/redemption flags, trading schedules), a three-state `NORMAL` / `CAUTION` / `HALT` status with reason bits, contract-judged bonded challenges, and an x402 signal and evidence API.
+Built for Stellar Hacks: Full Orbit. The first commit is from 2026-12-19. It was written with AI coding tools (Claude Opus 5.5 and 5.6, OpenAI Codex, OpenCode, DeepSeek V4.1 Flash) under human direction, and commit trailers name them. Licensed under [Apache-2.0](LICENSE).

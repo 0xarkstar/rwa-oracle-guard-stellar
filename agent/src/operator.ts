@@ -4,6 +4,7 @@ import { submit, SubmitError, type AssetConfig, type Client } from "./client.js"
 import type { operatorKeys } from "./config.js";
 import type { Price } from "./detect.js";
 import { readMarket } from "./market.js";
+import { scheduledNav } from "./schedule.js";
 import type { Journal } from "./state.js";
 import type { Asset } from "./wire.js";
 
@@ -47,6 +48,20 @@ export async function issuerNav() {
   return price;
 }
 
+// The guard itself halts at this distance between the market and the NAV.
+function near(price: bigint, reference: bigint, limitBps: number) {
+  const gap = price > reference ? price - reference : reference - price;
+  return gap * 10_000n <= reference * BigInt(limitBps);
+}
+
+// A price needs the support of the accepted NAV or of the guard's market sources.
+async function plausible(client: Client, asset: Asset, price: bigint, nav: Price, limitBps: number) {
+  if (near(price, nav.price, limitBps)) return true;
+  const { median, nav_usd } = await client.evaluate(asset);
+  // nav_usd / nav.price is the guard's own rate from the NAV quote to USD.
+  return median !== null && nav_usd !== null && near(price * nav_usd / nav.price, median, limitBps);
+}
+
 function recent(journal: Journal, action: string, secs: number, results?: string[]) {
   return journal.events.some(e => e.role === "operator" && e.action === action &&
     Date.now() - Date.parse(e.ts) < secs * 1000 && (!results || results.includes(e.result)));
@@ -71,9 +86,9 @@ export async function operate(client: Client, journal: Journal, keys: Keys) {
   }
   const tUSTRY: Asset = ["Stellar", assets.tUSTRY.sacId];
   await step("check_trades", () => renewTrades(client, horizon, journal, keys, tUSTRY), tUSTRY);
-  await step("check_nav", () => renewNav(client, journal, keys, tUSTRY), tUSTRY);
+  await step("check_nav", () => renewScheduledNav(client, journal, keys, tUSTRY), tUSTRY);
   const CETES: Asset = ["Stellar", cetes];
-  await step("check_nav", () => renewNav(client, journal, keys, CETES, issuerNav), CETES);
+  await step("check_nav", () => renewIssuerNav(client, journal, keys, CETES), CETES);
   return ok;
 }
 
@@ -85,19 +100,42 @@ async function topUp(horizon: Horizon.Server, journal: Journal, account: string)
   journal.log({ role: "operator", action: "friendbot", observed: account });
 }
 
-async function renewNav(client: Client, journal: Journal, keys: Keys, asset: Asset, issuer?: () => Promise<bigint>) {
-  const { config: { nav: limits }, nav, navBounds } = await client.inputs(asset);
+async function readNav(client: Client, asset: Asset) {
+  const { config: { nav: limits, thresholds }, nav, navBounds } = await client.inputs(asset);
   if (!nav || !limits) throw new Error("Missing NAV");
   const now = BigInt((await client.server.getLatestLedger()).closeTime);
   // Renew after three quarters of the age limit.
   const due = (now - nav.timestamp) * 4n >= limits.max_age_secs * 3n;
+  return { limits, thresholds, nav, navBounds, now, due };
+}
+
+async function publishNav(client: Client, journal: Journal, keys: Keys, asset: Asset, publishers: string[], nav: Price) {
+  for (const publisher of [keys.navPublisher, keys.navPublisher2].filter(k => publishers.includes(k.publicKey()))) {
+    await journal.send({ role: "operator", action: "publish_nav", asset, observed: String(nav.price) },
+      () => client.publish_nav(asset, nav, publisher));
+  }
+}
+
+// Votes the project's own schedule even when the guard has accepted something else.
+async function renewScheduledNav(client: Client, journal: Journal, keys: Keys, asset: Asset) {
+  const { limits, nav, now, due } = await readNav(client, asset);
+  const price = scheduledNav(now);
+  if (!near(nav.price, price, limits.nav_agree_bps) && !recent(journal, "compare_nav", issuerPollSecs)) {
+    journal.log({ role: "operator", action: "compare_nav", asset, observed: String(nav.price) }, "disagrees");
+  }
+  if (due) await publishNav(client, journal, keys, asset, limits.publishers, { price, timestamp: now });
+}
+
+async function renewIssuerNav(client: Client, journal: Journal, keys: Keys, asset: Asset) {
+  const { limits, thresholds, nav, navBounds, now, due } = await readNav(client, asset);
   let target = accrued(nav, limits.expected_daily_accrual_bps, now);
   let follow = false;
-  if (issuer && (due || !recent(journal, "read_issuer_nav", issuerPollSecs))) {
+  if (due || !recent(journal, "read_issuer_nav", issuerPollSecs)) {
     try {
-      target = await issuer();
-      follow = true;
-      journal.log({ role: "operator", action: "read_issuer_nav", asset, observed: String(target) });
+      const price = await issuerNav();
+      follow = await plausible(client, asset, price, nav, thresholds.nav_dev_halt_bps);
+      if (follow) target = price;
+      journal.log({ role: "operator", action: "read_issuer_nav", asset, observed: String(price) }, follow ? "ok" : "implausible");
     } catch (error) {
       journal.log({ role: "operator", action: "read_issuer_nav", asset }, "error");
       if (!due) throw error;
@@ -107,12 +145,7 @@ async function renewNav(client: Client, journal: Journal, keys: Keys, asset: Ass
   const price = boundedNav(target, await navBounds(now), limits, now);
   const move = price > nav.price ? price - nav.price : nav.price - price;
   if (!due && move * 10_000n < nav.price * minStepBps) return;
-
-  const publishers = [keys.navPublisher, keys.navPublisher2].filter(k => limits.publishers.includes(k.publicKey()));
-  for (const publisher of publishers) {
-    await journal.send({ role: "operator", action: "publish_nav", asset, observed: String(price) },
-      () => client.publish_nav(asset, { price, timestamp: now }, publisher));
-  }
+  await publishNav(client, journal, keys, asset, limits.publishers, { price, timestamp: now });
 }
 
 type Offer = Pick<Horizon.ServerApi.OfferRecord, "id" | "amount" | "price_r"> & { selling: { asset_code?: string } };

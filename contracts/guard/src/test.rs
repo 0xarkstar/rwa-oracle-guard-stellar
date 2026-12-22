@@ -1556,6 +1556,98 @@ fn stolen_nav_publisher_key_quorum2_cannot_walk_nav() {
     }
 }
 
+struct Walk {
+    first_caution: u64,
+    first_halt: u64,
+    // Highest distances above the true value, in thousandths of a percent.
+    nav: i128,
+    normal_price: i128,
+    caution_price: i128,
+}
+
+// One stolen NAV key against the deployed tUSTRY limits and its two feeds. The first
+// feed is the market at the true value, which grows 1 bp per day. Every three days the
+// thief votes 0.1% above the other publisher. That publisher and the second feed
+// (NAV plus 0.05%) use either the true value or the NAV the guard accepted last.
+// Trading hours are left out.
+fn walk(follow_guard: bool) -> Walk {
+    let mut f = Fixture::new();
+    let second = symbol_short!("SECOND");
+    f.cfg
+        .sources
+        .push_back(sep(&f.oracle, second.clone(), 10 * DAY));
+    let nav = f.cfg.nav.as_mut().unwrap();
+    nav.max_age_secs = 4 * DAY;
+    nav.expected_daily_accrual_bps = 1;
+    nav.jump_tolerance_bps = 20;
+    f.cfg.thresholds.min_sources = 2;
+    f.cfg.thresholds.nav_dev_caution_bps = 50;
+    f.cfg.thresholds.nav_dev_halt_bps = 300;
+    let thief = quorum_two(&mut f);
+    let c = f.client();
+    let a = &f.asset;
+    let accrued = |p: i128| p + 3 * p / 10_000;
+    let above = |value: i128, truth: i128| (value - truth) * 100_000 / truth;
+    let (mut truth, mut accepted) = (PAR, PAR);
+    let mut w = Walk {
+        first_caution: 0,
+        first_halt: 0,
+        nav: 0,
+        normal_price: 0,
+        caution_price: 0,
+    };
+    for k in 1..=130u64 {
+        let t = NOW + 3 * DAY * k;
+        f.env.ledger().set_timestamp(t);
+        truth = accrued(truth);
+        let vote = if follow_guard {
+            accrued(accepted)
+        } else {
+            truth
+        };
+        c.publish_nav(a, &f.publisher(), &vote, &t);
+        c.publish_nav(a, &thief, &(vote + vote / 1000), &t);
+        accepted = c.status(a).nav_usd.unwrap();
+        w.nav = w.nav.max(above(accepted, truth));
+        f.price(truth);
+        let base = if follow_guard { accepted } else { truth };
+        f.feed(second.clone(), base + base / 2000, t);
+        c.post_snapshot(a, &f.attester(), &snapshot(t));
+        let r = c.refresh(a);
+        match r.state {
+            State::Normal => w.normal_price = w.normal_price.max(above(r.price, truth)),
+            State::Caution => {
+                if w.first_caution == 0 {
+                    w.first_caution = k;
+                }
+                w.caution_price = w.caution_price.max(above(r.price, truth));
+            }
+            State::Halt => {
+                assert_eq!(c.lastprice(a), None);
+                w.first_halt = k;
+                break;
+            }
+        }
+    }
+    w
+}
+
+#[test]
+fn stolen_nav_publisher_key_quorum2_stops_after_one_step_against_own_sources() {
+    let w = walk(false);
+    assert_eq!((w.first_caution, w.first_halt), (0, 0));
+    // The price is lifted by half of the second feed's own 0.05% offset, not by the thief.
+    assert_eq!((w.nav, w.normal_price), (50, 25));
+}
+
+// What happens when the publisher and the second feed copy the guard's own output.
+#[test]
+fn stolen_nav_publisher_key_quorum2_walks_the_nav_when_inputs_copy_the_guard() {
+    let w = walk(true);
+    assert_eq!((w.first_caution, w.first_halt), (20, 123));
+    assert_eq!((w.nav, w.normal_price, w.caution_price), (6341, 502, 5809));
+}
+
 #[test]
 fn stolen_nav_publisher_key_quorum2_cannot_hide_nav_drop() {
     let mut f = Fixture::new();

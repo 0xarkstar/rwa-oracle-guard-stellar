@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { SubmitError, type GuardRound, type Receipt } from "./client.js";
 import { canonical } from "./evidence.js";
 import type { Asset, Claim, Kind } from "./wire.js";
@@ -39,6 +39,10 @@ export class Journal {
     writeFileSync(new URL(`state/claims/${p.hash}.json`, this.root), canonical(p), { flag: "wx", mode: 0o600 });
     this.pending.set(p.digest, p);
     return () => this.release(p);
+  }
+
+  secondsSinceReserved(p: Pending) {
+    return (Date.now() - statSync(new URL(`state/claims/${p.hash}.json`, this.root)).mtimeMs) / 1000;
   }
 
   private release(p: Pending) {

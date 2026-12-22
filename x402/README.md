@@ -4,11 +4,11 @@ A local Express server sells one report or evidence file per payment on Stellar 
 
 ## Run from the repository root
 
-Use Node.js 22.12 or newer and npm. TypeScript runs directly through tsx. Use a matching testnet bootstrap and contract deployment from [scripts](../scripts/README.md). On a fresh checkout with the deployment scripts available, run these commands once to create and fund the demo accounts and deploy the contracts. They submit testnet transactions.
+Use Node.js 22.12 or newer and npm. TypeScript runs directly through tsx. Use a matching testnet bootstrap and contract deployment from [scripts](../scripts/README.md). To create your own on a fresh checkout, run these commands once. They submit testnet transactions and replace the published IDs in `deployments/testnet.json` ([details](../docs/run-it-yourself.md)).
 
 ```sh
 npm --prefix scripts ci
-npm --prefix scripts run bootstrap
+npm --prefix scripts run bootstrap -- --replace-deployment
 npm --prefix scripts run deploy
 ```
 
@@ -32,10 +32,10 @@ npm --prefix x402 run client
 | GET | Default price | Result |
 | --- | --- | --- |
 | `/v1/health` | Free | Process health |
-| `/v1/signal/:asset` | $0.01 | Latest stored guard status and recent round states for tUSTRY, XLM or configured CETES. If tUSTRY status is unavailable, its signal uses the live evaluation. |
+| `/v1/signal/:asset` | $0.01 | The guard's last stored report, not a live evaluation, and recent round states for tUSTRY, XLM or configured CETES. If tUSTRY status is unavailable, its signal uses the live evaluation. |
 | `/v1/evidence/:hash` | $0.05 | Watcher JSON from `agent/evidence/<64 lowercase hex characters>.json`. Missing files return 404 without payment. |
 
-The server simulates `status`, `evaluate` and `round_at` without updating the guard. A signal includes the state, decoded reasons, price, NAV in USD, median, fresh and total source counts and Unix round timestamp. Prices use integer strings with 14 decimals. Missing NAV and median are null. History covers the latest round's 300-second bucket and the previous two buckets, newest first, skipping empty buckets.
+The server simulates `status`, `evaluate` and `round_at` without updating the guard. A signal includes the state, decoded reasons, price, NAV in USD, median, fresh and total source counts and `timestamp`, the Unix start of the 300-second round in which the report was stored. If nobody has refreshed the guard since, the live state can be stricter than the report. Compare `timestamp` with the current time before relying on it. Prices use integer strings with 14 decimals. Missing NAV and median are null. History covers the latest round's 300-second bucket and the previous two buckets, newest first, skipping empty buckets.
 
 Set `SIGNAL_USD` and `EVIDENCE_USD` before starting the server to change the prices. Both accept positive USD decimals with up to seven fractional digits. Evidence must cost more than a signal.
 
