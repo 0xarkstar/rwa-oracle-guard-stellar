@@ -4,6 +4,8 @@ A price guard for tokenised real-world assets on Stellar, such as treasury bills
 
 **[Open the live page](https://0xarkstar.github.io/rwa-oracle-guard-stellar/)** or **[watch the film](https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4)** (2:30, silent).
 
+https://github.com/user-attachments/assets/cbec1f5d-98d9-4948-9d4c-9634161685b4
+
 Several price feeds can agree and still be wrong, if they repeat the same thin market. This guard therefore also compares the market price with the value that the token's issuer publishes, the net asset value (NAV). If the two are too far apart, it returns no price and a lending pool cannot lend on it.
 
 A false price has done damage on Stellar before. In February 2026 [one trade of 0.05 USTRY for 5.35 USDC](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) priced that treasury token at about $107. Within 15 minutes one account borrowed [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) and [61.2 million XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) from a lending pool that accepted USTRY as collateral. [BlockSec describes the incident](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain).
