@@ -15,6 +15,10 @@ export type Outcome = {
   price: bigint | null; state: [string]; reasons: number; would_lend: bigint;
 }>;
 
+// The contract counts only the collateral factor. The recorded pools also divide a loan's value by this
+// liability factor of CETES, as the page does.
+const loanBps = 9000n;
+
 export function parsePrice(text: string | undefined) {
   const [, whole, fraction = ""] = /^(\d{1,4})(?:\.(\d{1,14}))?$/.exec(text ?? "") ?? [];
   const price = whole === undefined ? 0n : BigInt(whole) * scale + BigInt(fraction.padEnd(14, "0"));
@@ -27,7 +31,7 @@ export function parsePrice(text: string | undefined) {
 export function lines(o: Outcome) {
   const answer = (name: string, a: { price: bigint | null; would_lend: bigint }, state = "") =>
     `${name}: ${a.price == null ? "no price" : "USD " + decimal(a.price)}${state}. ` +
-    `A pool would lend USD ${decimal(a.would_lend)} against 1 tUSTRY.`;
+    `A pool would lend USD ${decimal(a.would_lend * loanBps / 10_000n)} against 1 tUSTRY.`;
   const guard = (name: string, a: Outcome["guard_with_nav"]) =>
     answer(name, a, `, ${a.state[0]} ${decodeReasons(a.reasons).join(" ")}`.trimEnd());
   return [
@@ -35,7 +39,8 @@ export function lines(o: Outcome) {
     answer("One feed", o.single_feed),
     guard("Two feeds, guard without the NAV", o.guard_without_nav),
     guard("Two feeds, guard with the NAV", o.guard_with_nav),
-    `Collateral factor ${o.collateral_factor_bps / 10_000}. No lending pool is involved.`,
+    `These amounts use the collateral factor ${o.collateral_factor_bps / 10_000} times ${Number(loanBps) / 10_000} for the loan, like our recorded pools. ` +
+      "The amounts in the transaction use only the first. No lending pool is involved.",
   ];
 }
 

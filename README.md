@@ -18,21 +18,23 @@ Three lending pools with the same code and settings got the same request: lend 9
 | What the pool reads | Price it got | Answer |
 | --- | --- | --- |
 | One price feed | $10.00 | [lent 95 CETES](https://stellar.expert/explorer/testnet/tx/77e33f9550cb9f39b2992330bd6e942e846a7421faa08976a53fe7afcc3eff08) |
-| Two price feeds, through a copy of our guard with the issuer's value switched off for this comparison | $10.00 | [lent 95 CETES](https://stellar.expert/explorer/testnet/tx/b18b5bd19b279f37c04ef9056447a6e3eca07c77029e05a22ced378f02ff9969) |
-| Two price feeds and the issuer's value, through our guard as deployed | none | [**refused**](https://stellar.expert/explorer/testnet/tx/4a7f280f2e102d1386efda84978ea2f880689d1d2ae721be84772f84ad7b97ae) |
+| Two price feeds, compared by our guard without the issuer's value | $10.00 | [lent 95 CETES](https://stellar.expert/explorer/testnet/tx/b18b5bd19b279f37c04ef9056447a6e3eca07c77029e05a22ced378f02ff9969) |
+| Two price feeds and the issuer's value, compared by our guard | none | [**refused**](https://stellar.expert/explorer/testnet/tx/4a7f280f2e102d1386efda84978ea2f880689d1d2ae721be84772f84ad7b97ae) |
 
 The lender was left $4.70 short in each of the first two pools and lost nothing in the third. After the price had recovered, the third pool [lent 5 CETES](https://stellar.expert/explorer/testnet/tx/db935a5880dfc705237984b5db19b45058d7a7e0b640ccada78c64acace93fec) to another account.
 
-We played every part. Both feeds are mocks, and our script wrote the price of the attacker's trade into them. The pools are our own instance of Blend's published code. See the [details](docs/evidence.md#three-pools), the [record](runs/blend-nav-1797946403995.json) and the [limits](#limits).
+We played every part. Both feeds are mocks, and our script wrote the price of the attacker's trade into them. The second pool uses a copy of our guard without the issuer's value. The pools are our own instance of Blend's published code, the [same code](docs/evidence.md#state-of-the-seven-pools) that three pools on mainnet run. See the [details](docs/evidence.md#three-pools), the [record](runs/blend-nav-1797946403995.json) and the [limits](#limits).
 <!-- blend-result:end -->
 
 ## Why not just several oracles?
 
 A second feed helps only if it does not repeat the first one's market. In the run above both feeds carried the same trade, so comparing them showed nothing. The issuer's value does not come from that market.
 
-On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/evidence.md#mainnet-price-sources). Each tokenised real-world asset in them had exactly one price source, so none of these pools could notice a false price by comparing sources. The pool in the February incident had one source for USTRY then too.
+On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/evidence.md#mainnet-price-sources). Four take the prices of their real-world assets from the Stellar DEX alone, as the pool in the February incident did. Three take them from a published value alone, such as the issuer's. The February trade could not have moved those three, but none of them checks the published value against a market price. None of the seven compares the two, which is what this guard does.
 
-It is our inference, not a measurement, that a second feed of the same market would not have helped in February. We found no pool that uses two.
+**Little depends on DEX prices of these assets today.** The four pools hold about $2,100 of them [in total](docs/evidence.md#state-of-the-seven-pools). The guard is meant for pools that open or reopen.
+
+**Would a limit on price jumps be enough?** It can stop a sudden tenfold price, and our run did not include one. But it only compares with past prices, so [small steps](docs/evidence.md#price-jump-limits) can move it. The pool in February had a 10% limit. Its rule refuses a false price once and accepts it five minutes later if the feed repeats it. The feed reported $106.74 twice, then the loans went out. Our guard has no jump limit while the market is open.
 
 ## Try it
 
@@ -51,7 +53,7 @@ Under "Try the attack" you pick a false price and press one button. Your browser
 - Between 0.5% and 3% away it returns a price held within 0.5% of the issuer's value. Closer than that, such as $1.004, it returns yours.
 
 
-[Our contract](contracts/README.md#price-playground) writes your price into two mock feeds, asks the three oracles and sets the feeds back. No lending pool is involved, so the amounts are what a pool would lend. The market-hours check is off here, so the answer does not depend on when you visit. The same call from a terminal, and [one we sent](https://stellar.expert/explorer/testnet/tx/2ef8c75f12adae2d0435259e11b744a2b3fb7bfbf4f83504e0b91cc67746ca32):
+[Our contract](contracts/README.md#price-playground) writes your price into two mock feeds, asks the three oracles and sets the feeds back. No lending pool is involved, so the amounts are what a pool would lend. The checks for market hours and for a thin market are off here, so the answer does not depend on when you visit. The same call from a terminal, and [one we sent](https://stellar.expert/explorer/testnet/tx/2ef8c75f12adae2d0435259e11b744a2b3fb7bfbf4f83504e0b91cc67746ca32):
 
 ```sh
 npm --prefix scripts ci
@@ -119,7 +121,7 @@ Options and prediction markets stop waiting at a deadline and refund. The three 
 ## Limits
 
 - This is a testnet prototype. It has not been audited and holds no real funds.
-- **The issuer's value helps only next to a market price.** If a pool's only feed already is the net asset value, comparing the two finds nothing. One of the seven mainnet pools [is such a case](docs/evidence.md#mainnet-price-sources).
+- **The issuer's value helps only next to a market price.** If a pool reads only a published value of the asset, comparing finds nothing without a market price. Three of the seven mainnet pools [do so](docs/evidence.md#mainnet-price-sources).
 - **The three-pool result holds inside the token's market hours**, weekdays 13:30 to 20:00 UTC. Outside them the guard without the issuer's value stops this price too, because it checks for price moves while the market is closed.
 - **Everything in the demo is ours.** tUSTRY and the demo dollar tUSDC have no backing. The tUSTRY feeds and the issuer values are mocks, and our accounts are issuer, market maker, attacker, lender and challenger. [Full list](docs/evidence.md#what-is-mocked).
 - **The thin-market check did not fire in the attack.** For tUSTRY the guard asks for only $1 of volume and 2 trades in 24 hours. This is a demo setting: the two trades of about $1 each that our agent makes to keep the demo market alive are enough to pass. The attacker's own trades count too, and [their $10.14](docs/evidence.md#three-pools) passed the limit alone. The $1,000 limit of our [watcher](agent/README.md#settings) answers another question. It looks only at the last five minutes, after a price move of more than 2.5%, and decides whether to file a challenge. A real token needs higher limits in the guard.

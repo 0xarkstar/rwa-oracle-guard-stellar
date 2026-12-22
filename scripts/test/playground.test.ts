@@ -48,9 +48,10 @@ it("prints what each oracle served and that no pool is involved", () => {
     guard_with_nav: { price: null, would_lend: 0n, state: ["Halt"], reasons: 0x4020 },
   };
   const text = lines(outcome);
-  expect(text[1]).toBe("One feed: USD 10.00000000000000. A pool would lend USD 9.00000000000000 against 1 tUSTRY.");
+  expect(text[1]).toBe("One feed: USD 10.00000000000000. A pool would lend USD 8.10000000000000 against 1 tUSTRY.");
   expect(text[2]).toContain("USD 10.00000000000000, Normal. A pool");
   expect(text[3]).toBe("Two feeds, guard with the NAV: no price, Halt NAV_DEVIATION FALLBACK_PRICE. " +
     "A pool would lend USD 0.00000000000000 against 1 tUSTRY.");
-  expect(text[4]).toBe("Collateral factor 0.9. No lending pool is involved.");
+  expect(text[4]).toBe("These amounts use the collateral factor 0.9 times 0.9 for the loan, like our recorded pools. " +
+    "The amounts in the transaction use only the first. No lending pool is involved.");
 });

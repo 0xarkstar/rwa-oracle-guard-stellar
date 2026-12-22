@@ -142,12 +142,12 @@ Three lending pools with the same code and settings got the same request: lend $
 | What the pool reads | Price it got | Answer |
 | --- | --- | --- |
 | One price feed | ${usd(one.priceServed!)} | ${lent(one)} |
-| Two price feeds, through a copy of our guard with the issuer's value switched off for this comparison | ${usd(several.priceServed!)} | ${lent(several)} |
-| Two price feeds and the issuer's value, through our guard as deployed | none | [**refused**](${txUrl(withNav.loan.transaction)}) |
+| Two price feeds, compared by our guard without the issuer's value | ${usd(several.priceServed!)} | ${lent(several)} |
+| Two price feeds and the issuer's value, compared by our guard | none | [**refused**](${txUrl(withNav.loan.transaction)}) |
 
 The lender was left ${lost} and lost nothing in the third. After the price had recovered, the third pool [lent ${tokens(honestLoan.CETES)} CETES](${txUrl(honestLoan.transaction)}) to another account.
 
-We played every part. Both feeds are mocks, and our script wrote the price of the attacker's trade into them. The pools are our own instance of Blend's published code. See the [details](docs/evidence.md#three-pools), the [record](${recordPath(record as Pick<Run, "scenario" | "startedAt">)}) and the [limits](#limits).`;
+We played every part. Both feeds are mocks, and our script wrote the price of the attacker's trade into them. The second pool uses a copy of our guard without the issuer's value. The pools are our own instance of Blend's published code, the [same code](docs/evidence.md#state-of-the-seven-pools) that three pools on mainnet run. See the [details](docs/evidence.md#three-pools), the [record](${recordPath(record as Pick<Run, "scenario" | "startedAt">)}) and the [limits](#limits).`;
 }
 
 export function evidenceBlock(record: NavRecord, facts: ChainFacts) {

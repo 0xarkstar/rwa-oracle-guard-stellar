@@ -92,15 +92,29 @@ Read on 2026-12-22 between 04:45 and 05:50 UTC with simulated calls, which send 
 
 | Pool on Stellar mainnet | Real-world assets | Oracle of the pool | The one source |
 | --- | --- | --- | --- |
-| Etherfuse, `CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI` | USTRY, CETES, TESOURO | `CAVRP26CWW6IUEXBRA3Q2T2SHBUVBC2DF43M4E23LEZGW5ZEIB62HALS` | Price contract `CBWUSO5XZICR4FPKAQ4YDIYNZ2T26QMKUHWOSMPMWTXHFP3SJTAXGNCK` |
+| Etherfuse, `CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI` | USTRY, CETES, TESOURO | `CAVRP26CWW6IUEXBRA3Q2T2SHBUVBC2DF43M4E23LEZGW5ZEIB62HALS` | Issuer's value, price contract `CBWUSO5XZICR4FPKAQ4YDIYNZ2T26QMKUHWOSMPMWTXHFP3SJTAXGNCK` |
 | Orbit, `CAE7QVOMBLZ53CDRGK3UNRRHG5EZ5NQA7HHTFASEMYBWHG6MDFZTYHXC` | USTRY, CETES | `CAD2MCFUXSNE4NU3G3YQUIWRZYPAUIPN45NHQCEBGJXRGFXU62JQOTUU` | Reflector DEX |
 | YieldBlox, `CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS` | USTRY, CETES, no longer collateral | `CD74A3C54EKUVEGUC6WNTUPOTHB624WFKXN3IYTFJGX3EHXDXHCYMXXR` | Reflector DEX |
 | Blent Covered, `CCH3BNZWTTBB2AKX6NT5OGKQSWP4UNBIKRTRMRDKKJLPMFKULHQZC3XD` | USTRY | `CDN7JD6SP32RZHB3DHK4S4AWCCQF6GYIUO455UCR4RGRZILZDRD24N36` | Reflector DEX |
 | YieldBlent, `CAUTPSQDAJEUV5XEU3EXFVYRGDJLEJGVTFJCFZCSPTDCREAMZ573VF4D` | USTRY, CETES | the same as Blent Covered | Reflector DEX |
-| Precept deJAAA/USDC, `CBH2ITLUBJ7H5A4ZZOWCUJ6LSXSDVN3LAMKVJ3JWIQ6TT5YCYVNA2LDH` | deJAAA | `CB7HCQ5EZO74I2K52WPVZLB5CBLB4S4SPPV6NDXPHFPMKY3MI4JBJBDX` through `CBTCHY4LFA5K3SDCOSUCZWO6VNKL4M7WRVXSRCXGVJGEZTX4D3DGGI4X` | RedStone `CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF` |
+| Precept deJAAA/USDC, `CBH2ITLUBJ7H5A4ZZOWCUJ6LSXSDVN3LAMKVJ3JWIQ6TT5YCYVNA2LDH` | deJAAA | `CB7HCQ5EZO74I2K52WPVZLB5CBLB4S4SPPV6NDXPHFPMKY3MI4JBJBDX` through `CBTCHY4LFA5K3SDCOSUCZWO6VNKL4M7WRVXSRCXGVJGEZTX4D3DGGI4X` | RedStone feed `deJAAA_FUNDAMENTAL/USD`, `CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF` |
 | Precept USPC/USDC, `CAQUAPB65UWMBBXGLANN7PCJ5XI6W2RKNMP6EAD3BIWD2RYEU6G755NZ` | USPC | `CBZ6MHIJ62ILVLL2KUKXVQHSCCTD7WTDH5BJKBWEIZTHHF73ETUHXXKB` through `CAYLM3UFSPQ6FILUSXOKGFDIHF4VO2LJU52E5A6PT2DRYK62LLQFFGIJ` | Chainlink NAV feed `CDMDXJAYS5IJ3AZ7DOBWQBRUQAYB4UFCFWCMMUZRJLRMX4O5RS4ABRL5` |
 
-Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, the price from the Stellar DEX. USPC is the case where the only feed already is the net asset value, as [Precept's configuration](https://raw.githubusercontent.com/Templar-Protocol/precept/HEAD/registry/configs/uspc-usdc.json) says. Our guard's comparison would find nothing there without a separate market price.
+Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, the price from the Stellar DEX. By asset:
+
+| Asset | Pools that read only the Stellar DEX | Pools that read only a published value | Pools that compare the two |
+| --- | --- | --- | --- |
+| USTRY | Orbit, YieldBlox, Blent Covered, YieldBlent | Etherfuse | none |
+| CETES | Orbit, YieldBlox, YieldBlent | Etherfuse | none |
+| TESOURO | none | Etherfuse | none |
+| deJAAA | none | Precept deJAAA/USDC | none |
+| USPC | none | Precept USPC/USDC | none |
+
+- **Etherfuse's price contract follows the issuer's published cost, not the market.** At 15:23 UTC it gave USTRY at 1.084422, the issuer's public cost was 1.084423 and Reflector DEX had 1.083012. The contract rose in each of the twelve five-minute prices we read. For CETES and TESOURO it stores an exchange rate oracle. Its prices were within 0.03% of the issuer's cost in pesos and reais, converted with that oracle.
+- **deJAAA** is read from the RedStone feed `deJAAA_FUNDAMENTAL/USD`. That this is not a market price follows from the name. We did not see the method.
+- **USPC** is read from its net asset value, as [Precept's configuration](https://raw.githubusercontent.com/Templar-Protocol/precept/HEAD/registry/configs/uspc-usdc.json) says.
+
+A trade like the one in February does not move these three sources. Our guard's comparison would add nothing to them without a separate market price. With one, it could notice a wrong published value.
 
 To repeat a read, run `npm --prefix scripts ci`, save this as `scripts/read.mjs` and call it from the repository root. It signs and sends nothing. The public server sometimes refuses a call, so try again then.
 
@@ -126,6 +140,89 @@ node scripts/read.mjs CAYLM3UFSPQ6FILUSXOKGFDIHF4VO2LJU52E5A6PT2DRYK62LLQFFGIJ g
 ```
 
 Orbit's oracle has no such list. It keeps the Reflector DEX address in its storage, and its USTRY and CETES prices had the same digits and time as Reflector's. The pools came from seven days of Blend events and from public lists, so idle pools may be missing. We did not search lending protocols other than Blend and its forks systematically.
+
+### State of the seven pools
+
+Read on 2026-12-22 between 14:57:58 and 14:58:48 UTC, ledgers 66132015 to 66132025. Amounts are tokens supplied to the pool, valued at the price its own oracle gave then.
+
+| Pool | Status | Real-world assets supplied (collateral factor) | All debt in the pool | Pool code |
+| --- | --- | --- | ---: | --- |
+| Etherfuse | 4, frozen | 506.56 USTRY, $549 (0.90); 107,004.36 CETES, $6,421 (0.80); 2,216.56 TESOURO, $508 (0.80) | $1,198 | `a41fc53d` |
+| Orbit | 4, frozen | 35.24 USTRY, $38 (0.90); 610.84 CETES, $37 (0.85) | $189 | `a41fc53d` |
+| YieldBlox | 3, on ice | 36.68 USTRY, $40 (0); 30,964.82 CETES, $1,858 (0) | $35,197 | `a41fc53d` |
+| Blent Covered | 0, active | 22.83 USTRY, $25 (0.80) | $35 | `0e4f8f45` |
+| YieldBlent | 4, frozen | 122.27 USTRY, $132 (0.60); 0.20 CETES, $0 (0.60) | $11,163 | `0e4f8f45` |
+| Precept deJAAA/USDC | 0, active | 10.44 deJAAA, $11 (0.95) | $4 | `acf7a128` |
+| Precept USPC/USDC | 2, on ice | 3,100,958.79 USPC, $3,232,255 (0.90) | $2,745,380 | `acf7a128` |
+
+The four pools that read the Stellar DEX (Orbit, YieldBlox and both Blent pools) hold $2,130 of these assets in total. The debt in a pool is not all lent against them, because the pools hold other collateral too. We did not list the positions, so we do not know the share. In the USPC pool all debt is USDC, and USPC is the only asset that counts as collateral.
+
+In [Blend's code](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/pool.rs#L75-L82) a status above 1 stops new loans and a status above 3 also stops deposits. We simulated a deposit and a loan at each of the seven pools, and they followed this rule: status 4 refused both with error 1206, `InvalidPoolStatus`, status 2 and 3 refused only the loan with it, and status 0 neither.
+
+States change. Blent Covered is active on weekdays from about 14:30 to 21:00 UTC and frozen at other times, by calls of its [admin](https://stellar.expert/explorer/public/account/GAF6YOV7NXCTGR6U2CKZURLD5I7EB4AL5HLVYI3E3VR3C5A2FAY7LT43). From 23 November to 22 December it was opened on every weekday except 26 and 27 November. Two others closed the day before our read: USPC went to status 2 on 2026-12-21 at 17:26:40 UTC and YieldBlent to status 4 at 21:04:21 UTC.
+
+```sh
+# status is in the first answer, then the assets, then one asset
+node scripts/read.mjs CCH3BNZWTTBB2AKX6NT5OGKQSWP4UNBIKRTRMRDKKJLPMFKULHQZC3XD get_config
+node scripts/read.mjs CCH3BNZWTTBB2AKX6NT5OGKQSWP4UNBIKRTRMRDKKJLPMFKULHQZC3XD get_reserve_list
+node scripts/read.mjs CCH3BNZWTTBB2AKX6NT5OGKQSWP4UNBIKRTRMRDKKJLPMFKULHQZC3XD get_reserve CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR
+# its price, from the oracle that get_config names
+node scripts/read.mjs CDN7JD6SP32RZHB3DHK4S4AWCCQF6GYIUO455UCR4RGRZILZDRD24N36 lastprice @CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR
+```
+
+Supplied is `b_supply * b_rate / 10^12` and debt is `d_supply * d_rate / 10^12`, both divided by 10 to the power of the asset's `decimals`. `c_factor` has seven decimals.
+
+**The same code as our three pools.** The [three testnet pools](#three-pools) run Wasm `a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e`. So do three of the mainnet pools: Etherfuse `CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI`, Orbit `CAE7QVOMBLZ53CDRGK3UNRRHG5EZ5NQA7HHTFASEMYBWHG6MDFZTYHXC` and YieldBlox `CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS`. We downloaded the code of all six and hashed it. The settings and the oracles differ. To repeat it, save this as `scripts/code-hash.mjs` and run `node scripts/code-hash.mjs mainnet <contract>` or `testnet`.
+
+```js
+import * as S from "@stellar/stellar-sdk";
+import { createHash } from "node:crypto";
+const [net, ...ids] = process.argv.slice(2);
+const server = new S.rpc.Server(net === "mainnet" ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org");
+for (const id of ids) console.log(createHash("sha256").update(await server.getContractWasmByContractId(id)).digest("hex"), id);
+```
+
+### Price jump limits
+
+Five of the seven pools read an oracle that refuses a large step between two prices. For USTRY, YieldBlox, Etherfuse and the Blent pools store it as `max_dev`, in percent, which `asset_configs` shows.
+
+| Pool | Limit per step | What it limits | How we know |
+| --- | ---: | --- | --- |
+| YieldBlox | 10% | Market price, Stellar DEX | Setting read, deployed code run |
+| Blent Covered, YieldBlent | 2% | Market price, Stellar DEX | Setting read, deployed code run |
+| Etherfuse | 5% | Published value, from the issuer | Setting read, deployed code run |
+| Precept deJAAA/USDC | 2% | Published value | Decoded only, not run |
+| Orbit, Precept USPC/USDC | none found | | Storage and settings read |
+
+Etherfuse's price contract has a limit of its own. In a run of its deployed code with the mainnet setting, 5%, it refused updates of +6% and -6% and kept the old value. The deJAAA limit is a circuit breaker in the pool's source list. Its stored entry ends with rule 0, the number 0.02 and "enforced". In the [published code](https://github.com/Templar-Protocol/contracts/blob/eea0060d4eda3459599031722d88201fb1139d6a/contract/proxy-oracle/kernel/src/proxy/circuit_breaker/rule.rs) rule 0 is `StepwiseChange`, which trips when two neighbouring prices differ by more than that share. We did not compare that code with the deployed one.
+
+For the `max_dev` limits, the [published code](https://github.com/blend-capital/oracle-aggregator/blob/v2.0.0/src/price_data.rs) compares the newest price with the one before it, usually five minutes older. If the difference is above the limit it returns no price. This script applies that rule:
+
+```js
+const served = (prices, limit) => prices.map((p, i) => i && Math.abs(p - prices[i - 1]) <= prices[i - 1] * limit / 100 ? p : null);
+console.log("jump", served([1, 1, 107, 107], 10));
+for (const [limit, step] of [[10, 9], [5, 4], [2, 1.9]]) {
+  const prices = [1, 1];
+  while (prices.at(-1) < 10) prices.push(prices.at(-1) * (1 + step / 100));
+  const steps = prices.length - 2, refused = served(prices, limit).slice(1).filter(p => p === null).length;
+  console.log(`limit ${limit}%: ${steps} steps of ${step}%, ${steps * 5} minutes, ${refused} refused`);
+}
+```
+
+```text
+jump [ null, 1, null, 107 ]
+limit 10%: 27 steps of 9%, 135 minutes, 0 refused
+limit 5%: 59 steps of 4%, 295 minutes, 0 refused
+limit 2%: 123 steps of 1.9%, 615 minutes, 0 refused
+```
+
+So small steps reach ten times the price without one refusal, and a jump is refused only once if the feed repeats the new price. The Etherfuse and YieldBlox oracles run other builds than the published release, so we did not rely on its source alone. We ran the deployed code of the Etherfuse, YieldBlox and Blent oracles, downloaded from mainnet or, for Blent, the [released file](https://github.com/blend-capital/oracle-aggregator/releases/tag/v2.0.0_oracle-aggregator_cli22.0.1) with the same hash, on this computer with a mock feed. All three gave the same results as the script. That test program is not in this repository. The calculation says nothing about cost, and it applies only where the oracle reads a market: an attacker must hold every step on the market, and sellers can make that expensive. A limit that compares with an older price or an average is slower to move, but it still follows the market.
+
+**February.** The settings of the YieldBlox oracle are stored in its contract instance, last changed in ledger 59817248, before the incident. So the 10% limit was in place. The false trade closed at 00:10:21 UTC and the loans went out at 00:22:09 and 00:24:27. Both loan transactions list Reflector's USTRY prices of 00:15 and 00:20 among the entries they read. Reflector had stored $106.7373 for [00:15](https://horizon.stellar.org/transactions/56466ad66cd5c49a251b9f1c7c0cf6b1b2f62d121b58ff856e2b43673b22be51) and the same for [00:20](https://horizon.stellar.org/transactions/a37492555ca2d6c9803718665dba28b2f72a4236277c8dfcb36bf508880d96b3). USTRY is asset 13 in these calls, counted from 0. By the rule above the second price passes.
+
+**Our guard.** It has no limit on jumps of the market price while the market is open. While the market is closed, a price more than 0.5% from the last open one gives `CAUTION`. For the tokens with an issuer's value it compares every price with that value: more than 0.5% away gives `CAUTION`, more than 3% gives `HALT`, no matter how small the steps were. The issuer's value itself may move by 0.2% plus 0.01% per day at once, and a larger step waits as `NAV_JUMP`. Small false votes can still add up if the publishers copy the guard, as the [limits](../README.md#limits) say. The second pool in the [comparison](#three-pools) had neither the issuer's value nor a jump limit, so the run does not show what a jump limit would have done.
+
+### Background
 
 **February 2026.** The configuration of the YieldBlox oracle has not changed since before the incident, so USTRY had one source then too. The [trade](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) of 0.0501 USTRY for 5.35 USDC closed on 2026-02-22 at 00:10:21 UTC. The day before, USTRY had 93 trades against USDC worth $182 on the Stellar DEX. The pool then paid out [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) at 00:22:09 and [61,249,278 XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) at 00:24:27 to one account.
 
@@ -192,7 +289,7 @@ Four calls on 2026-12-22, each from a new account funded by Friendbot. The first
 | 0.50 | 0.50, would lend 0.45 | `NORMAL` 0.50, would lend 0.45 | `HALT`, no price, would lend 0 | [9108f635](https://stellar.expert/explorer/testnet/tx/9108f635cdf89e6e1f5e0ab858b432776f70bb4f3de51573c8dbef7c36503cd9) |
 | 1.00 (honest) | 1.00, would lend 0.90 | `NORMAL` 1.00, would lend 0.90 | `NORMAL` 1.00, would lend 0.90 | [bbcdf7dc](https://stellar.expert/explorer/testnet/tx/bbcdf7dc2870d3b60dc4dd3358ef01aa8ff22aea9192db8e9d0864b6bd4c26f0) |
 
-For a price of 10.00 the page shows 8.10 where the contract stores 9.00, because the page also applies the second 0.90 of the recorded pools, the liability factor of CETES, which the contract leaves out.
+For a price of 10.00 the page and the terminal command show 8.10 where the contract stores 9.00, because they also apply the second 0.90 of the recorded pools, the liability factor of CETES, which the contract leaves out.
 
 An earlier deployment, [`CC6TTYYEFBXW24HAQ5ICXRHVJNKPAITAVTHYSU3PYQLS2JDUOGEA4SSE`](https://stellar.expert/explorer/testnet/contract/CC6TTYYEFBXW24HAQ5ICXRHVJNKPAITAVTHYSU3PYQLS2JDUOGEA4SSE), is replaced because a call after a long pause could have cost more rent than one transaction can pay. Its transactions are not listed here.
 
