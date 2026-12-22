@@ -4,8 +4,10 @@ import { token, usd } from "../data/format";
 import type { GuardState } from "../data/live";
 import { replays, unusable, type Replay } from "../data/replay";
 import type { GuardReport, WatcherEvent } from "../data/runs";
+import { isNavReplay } from "../data/navReplay";
 import { blendHero } from "./blend";
 import { badge, day, dayHm, dayYear, esc, hm, hms, money, proof, raw, txLink } from "./html";
+import { navHero } from "./nav";
 import { pumpHero } from "./pump";
 import { say } from "./reasons";
 
@@ -34,8 +36,10 @@ const loans: Key[] = [
 ];
 
 export const runCopy: RunCopy[] = [
+  // Its title and text are the page's first screen, see ui/pools.ts.
+  { id: "blend-nav", name: "Three pools", title: "", sub: "", keys: [] },
   {
-    id: "blend-pool", makerAssisted: false, name: "Blend pool", title: "One pool paid out 95 of 100 CETES on a false price. The guarded pool, none.",
+    id: "blend-pool", makerAssisted: false, name: "Two pools", title: "One pool paid out 95 of 100 CETES on a false price. The guarded pool, none.",
     sub: "Both pools run on our own instance of Blend's published, unmodified code, collateral factor 0.90. Only the oracle differs. Our accounts play attacker, lender and market maker.",
     keys: [],
   },
@@ -45,7 +49,7 @@ export const runCopy: RunCopy[] = [
     keys: [],
   },
   {
-    id: "blend-pool-maker-assisted", scenario: "blend-pool", makerAssisted: true, name: "Blend pool, maker-assisted",
+    id: "blend-pool-maker-assisted", scenario: "blend-pool", makerAssisted: true, name: "Maker-assisted",
     title: "The earlier Blend run: our market maker helped.",
     sub: "Here our market maker raised its own offers for the attacker's trade. One Blend pool reads the market feed, its twin reads the guard.",
     keys: [...collateral, ["thin-pump", "Our two accounts trade at the false price"], ...loans],
@@ -97,7 +101,7 @@ export const tells = (copy: RunCopy, replay: Replay) => replay.scenario === (cop
   (!isBlendReplay(replay) || replay.outcome.blend.makerAssisted === copy.makerAssisted);
 
 const fullReplay = (copy: RunCopy, replay: Replay) => copy.id === "thin-pump" ? pumpHero(replay)
-  : copy.id === "blend-pool" && isBlendReplay(replay) ? blendHero(replay) : null;
+  : copy.id === "blend-pool" && isBlendReplay(replay) ? blendHero(replay) : isNavReplay(replay) ? navHero(replay) : null;
 
 // The entries of the picker, each with its newest record that can be used.
 export const shownRuns = runCopy.flatMap(copy => {
@@ -194,8 +198,8 @@ export function renderRun(root: HTMLElement, copy: RunCopy, replay: Replay) {
     const clock = (name: string) => `<span class="num">${time(name).slice(0, 8)}</span>`;
     const inReveal = (finalize ?? outcome) === reveal;
     outs.push(`<article class="box out won"><h3>The watcher <small>an agent that challenges bad prices</small></h3><p class="flow num">${token(bond!)} → ${token(BigInt(bond!) + BigInt(reward!))} <small>tUSDC</small></p><p class="says">Bond returned, plus a ${token(reward!)} tUSDC reward.</p>${
-      list([["Committed", clock("agent commit")], ...(inReveal ? [["Revealed and accepted", clock("agent reveal")]]
-        : [["Revealed", clock("agent reveal")], ["Accepted", clock("agent finalize")]]) as [string, string][]])}</article>`);
+      list([["Committed", clock("agent commit")], ...(inReveal ? [["Revealed and upheld", clock("agent reveal")]]
+        : [["Revealed", clock("agent reveal")], ["Upheld", clock("agent finalize")]]) as [string, string][]])}</article>`);
   }
 
   const span = `${dayYear(startedAt)}, ${hm(startedAt)}${copy.keys.length ? ` to ${hm(Date.parse(record.finishedAt) / 1000)}` : ""} UTC`;
@@ -215,7 +219,7 @@ const actions: Record<string, string | ((e: WatcherEvent) => string)> = {
   post_snapshot: "reported market depth", refresh: "refreshed the guard", observe_nav: "read the NAV",
   expiry_round: "read the round at expiry", commit: e => `committed a sealed claim, ${token(e.bond!)} tUSDC bond`,
   reveal: e => `revealed the claim: ${(claims[e.kind!] ?? e.kind!).toLowerCase()}`, finalize: "closed the dispute window",
-  outcome: e => `claim accepted, ${token(e.reward!)} tUSDC reward`, withdraw: e => `withdrew ${token(e.amount!)} tUSDC`,
+  outcome: e => `challenge upheld, ${token(e.reward!)} tUSDC reward`, withdraw: e => `withdrew ${token(e.amount!)} tUSDC`,
 };
 const routine = new Set(["set_sdex", "set_mock_secondary", "post_snapshot", "refresh", "observe_nav", "expiry_round"]);
 

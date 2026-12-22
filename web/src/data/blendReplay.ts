@@ -55,7 +55,7 @@ const plain = (text: string) => exact(text).replace(/^-/, "");
 const loss = ({ lenderLossCETES, lenderLossUsd }: Loss) =>
   ({ amount: plain(lenderLossCETES), token: "CETES", usd: plain(lenderLossUsd) });
 
-function view(r: GuardReport): GuardView {
+export function view(r: GuardReport): GuardView {
   return {
     state: r.state as GuardState, reasons: r.reasonNames, price: usd(r.price),
     nav: r.nav_usd === null ? null : usd(r.nav_usd), median: r.median === null ? null : usd(r.median),
@@ -63,8 +63,8 @@ function view(r: GuardReport): GuardView {
   };
 }
 
-function timed(hash: string) {
-  const time = (times as Record<string, { ledger: number; ts: number }>)[hash];
+export function timed(hash: string) {
+  const time = (times as Record<string, { ledger: number; ts: number; failed?: true }>)[hash];
   if (!time) throw new Error(`No ledger time for ${hash}. Run npm --prefix web run tx-times`);
   return { ...time, tx: hash };
 }

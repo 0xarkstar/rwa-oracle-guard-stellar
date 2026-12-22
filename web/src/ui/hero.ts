@@ -28,7 +28,13 @@ export type Card = {
   // Each change holds from its time on.
   changes: ({ ts: number } & Partial<CardFace>)[];
 };
-export type Hero = { steps: HeroStep[]; chart: Chart; cards: Card[] };
+// Two feeds that rise from `low` to `high` and later fall back, each at its times, against the issuer's value.
+export type LoanChart = {
+  segments: Chart["segments"]; low: number; high: number;
+  feeds: { up: number; down: number }[]; loans: [first: number, last: number];
+};
+// `open` is the step to start on, counted from 0. Without it that is the last one.
+export type Hero<C = Chart | LoanChart> = { steps: HeroStep[]; chart: C; cards: Card[]; open?: number };
 
 // The step to open for a `?step` text, counted from 0. Without a usable number it is the ending.
 export function stepIndex(text: string | null, count: number) {

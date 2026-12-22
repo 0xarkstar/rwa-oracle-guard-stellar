@@ -1,10 +1,10 @@
 import type { BlendReplay } from "../data/blendReplay";
 import { chainEvents } from "../data/chainEvents";
 import { lasting, token, usd } from "../data/format";
-import type { Hero, HeroStep } from "./hero";
+import type { Chart, Hero, HeroStep } from "./hero";
 import { hms } from "./html";
 
-export function blendHero({ steps, record, outcome }: BlendReplay): Hero {
+export function blendHero({ steps, record, outcome }: BlendReplay): Hero<Chart> {
   const find = (name: string) => {
     const step = steps.find(s => s.name === name);
     if (!step?.tx) throw new Error("The record has no step " + name);

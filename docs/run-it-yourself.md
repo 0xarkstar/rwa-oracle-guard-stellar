@@ -31,7 +31,7 @@ It ends with `deployments/testnet.json deployed`. Your ten role keys are now in 
 To go back to the published addresses later, keep a copy of your version and run `git checkout deployments/testnet.json`. Do not commit your version. Some tests need the published file and fail while yours is in place:
 
 - `scripts/test/blend.test.ts`
-- `web/test/blendHero.test.ts`, `web/test/blendReplay.test.ts`, `web/test/brokenHero.test.ts`, `web/test/brokenRecord.test.ts`, `web/test/hero.test.ts`, `web/test/live.test.ts` and `web/test/replay.test.ts`
+- `web/test/blendHero.test.ts`, `web/test/blendReplay.test.ts`, `web/test/brokenHero.test.ts`, `web/test/brokenRecord.test.ts`, `web/test/hero.test.ts`, `web/test/live.test.ts`, `web/test/navReplay.test.ts` and `web/test/replay.test.ts`
 - `agent/test/agent.test.ts` and `agent/test/guard.test.ts`, only until you have finished step 3
 
 ## 3. Deploy the contracts

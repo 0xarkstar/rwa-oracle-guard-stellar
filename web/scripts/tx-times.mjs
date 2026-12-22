@@ -27,6 +27,6 @@ async function lookup(hash) {
   // A hash is saved before its transaction is sent, so it may never have reached the network.
   if (response.status === 404) return;
   if (!response.ok) throw new Error(`Horizon answered ${response.status} for ${hash}`);
-  const { ledger, created_at } = await response.json();
-  return { ledger, ts: Date.parse(created_at) / 1000 };
+  const { ledger, created_at, successful } = await response.json();
+  return { ledger, ts: Date.parse(created_at) / 1000, ...(successful === false && { failed: true }) };
 }

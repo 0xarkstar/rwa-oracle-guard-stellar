@@ -1,6 +1,5 @@
 import { span } from "../data/format";
 import type { BoardAsset } from "../data/live";
-import { pct } from "./html";
 
 type Context = Partial<Pick<BoardAsset, "median" | "nav" | "bandBps" | "navTs" | "navMaxAgeSecs" | "dispersionBps">>;
 
@@ -9,9 +8,13 @@ const text: Record<string, (a: Context, now: number) => string> = {
   NO_SOURCES: () => "No price source is fresh.",
   SOURCES_LOW: () => "Too few price sources are fresh.",
   DISPERSION: a => a.dispersionBps ? `The price sources disagree by more than ${a.dispersionBps / 100}%.` : "The price sources disagree.",
-  NAV_DEVIATION: a => a.median && a.nav && a.bandBps
-    ? `The sources' median is ${pct(Number(a.median) / Number(a.nav) - 1, 1)} from the issuer's NAV. The guard halts beyond ${a.bandBps.halt / 100}%.`
-    : "The market price is too far from the issuer's NAV.",
+  NAV_DEVIATION: a => {
+    const off = a.median && a.nav ? Number(a.median) / Number(a.nav) - 1 : 0, bps = Math.abs(off) * 1e4;
+    // The limits may have changed since the round, so they are told only where they explain it.
+    if (!a.bandBps || bps <= a.bandBps.caution) return "The market price is too far from the issuer's NAV.";
+    const [word, limit] = bps > a.bandBps.halt ? ["Halt", a.bandBps.halt] : ["Caution", a.bandBps.caution];
+    return `The market price is ${(bps / 100).toFixed(2)}% ${off > 0 ? "above" : "below"} the issuer's NAV. ${word} starts at ${limit / 100}%.`;
+  },
   // The limit may have changed since the round, so the numbers are told only where they explain it.
   NAV_STALE: (a, now) => a.navTs && a.navMaxAgeSecs && now - a.navTs > a.navMaxAgeSecs
     ? `The issuer's NAV is ${span(now - a.navTs)} old. The limit is ${span(a.navMaxAgeSecs)}.`

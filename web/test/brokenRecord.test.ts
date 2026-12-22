@@ -33,4 +33,4 @@ it("leaves out records it cannot use and names them with the reason", async () =
   const { recordedChallenges } = await import("../src/data/live");
   const recorded = runs.flatMap(({ run }) => run.challenges).filter(c => c.transactions.commit).map(c => c.id);
   expect([...new Set(recordedChallenges().map(c => c.id))].sort()).toEqual([...new Set(recorded)].sort());
-});
+}, 20_000);

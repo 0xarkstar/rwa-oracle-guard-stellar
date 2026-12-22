@@ -2,6 +2,8 @@ import "./css/base.css";
 import "./css/replay.css";
 import "./css/board.css";
 import "./css/attack.css";
+import "./css/pools.css";
+import { isNavReplay } from "./data/navReplay";
 import { loadLive, recordedChallenges } from "./data/live";
 import { unusable } from "./data/replay";
 import { mountAttack } from "./ui/attack";
@@ -9,6 +11,7 @@ import { mountBoard } from "./ui/board";
 import { day, dayYear, esc } from "./ui/html";
 import { renderChallenges, renderFoot, renderProtocols } from "./ui/lists";
 import { answered, emptyPage, headline, later, refreshSecs } from "./ui/page";
+import { renderPools } from "./ui/pools";
 import { mountReplay } from "./ui/replay";
 import { renderAgents, renderRun, shownRuns as shown } from "./ui/runs";
 
@@ -17,11 +20,24 @@ const query = new URLSearchParams(location.search);
 const $ = (id: string) => document.getElementById(id)!;
 
 /* Recorded runs. They come with the page and need no network. */
-const hero = $("replay");
-hero.innerHTML = `<h2 class="rp-title" id="rp-title"></h2><p class="rp-sub"></p><p class="rp-date"></p>
+const hero = $("replay"), told = shown[0].replay, three = isNavReplay(told);
+// With a usable three-pool run its result is the first screen, and the replay moves below "Try the attack".
+if (isNavReplay(told)) {
+  $("top").classList.add("three");
+  document.querySelector(".thesis")!.innerHTML = `<h1><b>A price guard for lending pools that accept tokenised real-world assets.</b></h1>
+    <p>Stellar testnet. Every account is ours. Both price feeds are mocks.</p>`;
+  const skip = document.querySelector<HTMLAnchorElement>(".skip")!;
+  skip.href = "#pools";
+  skip.textContent = "Skip to the result";
+  $("pools").hidden = false;
+  renderPools($("pools"), told);
+  $("try").after(hero);
+}
+const date = '<p class="rp-date"></p>', words = (tag: string, id = "") => `<${tag} class="rp-title"${id}></${tag}><p class="rp-sub"></p>`;
+hero.innerHTML = `${three ? `<h2 class="sect" id="rp-title">Step by step</h2>${date}` : `${words("h2", ' id="rp-title"')}${date}`}
   <div class="runs" role="group" aria-label="Recorded runs"><span id="runs-l">Recorded runs</span>${
     shown.map(({ copy }) => `<button data-run="${copy.id}">${copy.name}</button>`).join("")}<select aria-labelledby="runs-l">${
-    shown.map(({ copy }) => `<option value="${copy.id}">${copy.name}</option>`).join("")}</select></div>
+    shown.map(({ copy }) => `<option value="${copy.id}">${copy.name}</option>`).join("")}</select></div>${three ? words("h3") : ""}
   ${unusable.map(u => `<p class="said">${esc(u.path)} could not be used: ${esc(u.reason)}</p>`).join("")}<div></div>`;
 const stage = hero.lastElementChild as HTMLElement, select = hero.querySelector("select")!;
 let leave: (() => void) | undefined;
@@ -30,9 +46,11 @@ function openRun(id: string | null, options: { step?: string | null; autoplay?: 
   const { copy, replay, hero: full } = shown.find(r => r.copy.id === id) ?? shown[0];
   leave?.();
   leave = undefined;
-  hero.querySelector(".rp-title")!.textContent = copy.title;
+  const heading = hero.querySelector<HTMLElement>(".rp-title")!, sub = hero.querySelector<HTMLElement>(".rp-sub")!;
+  heading.textContent = copy.title;
+  sub.textContent = copy.sub;
+  heading.hidden = sub.hidden = !copy.title;
   hero.querySelector(".rp-date")!.innerHTML = `<span>${dayYear(replay.startedAt)}, recorded run</span><span>Recorded ${day(replay.startedAt)}</span>`;
-  hero.querySelector(".rp-sub")!.textContent = copy.sub;
   hero.querySelectorAll<HTMLElement>("[data-run]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.run === copy.id)));
   select.value = copy.id;
   if (full) leave = mountReplay(stage, full, replay.steps, options);
@@ -93,6 +111,8 @@ $("assets").addEventListener("click", e => {
 });
 
 openRun(query.get("run"), { step: query.get("step"), autoplay: query.get("play") === "1" });
+// A link to a run, a step or the replay goes to the replay, wherever it stands.
+if (three && ["run", "step", "play"].some(key => query.has(key))) hero.scrollIntoView();
 renderAgents($("agents"), shown);
 renderFoot($("foot"));
 void refresh();

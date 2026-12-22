@@ -1,22 +1,35 @@
 // Opens the built page in the system's Chrome or Chromium and measures it.
 // Testnet is answered from test/fixtures, so the result does not depend on the network or the time of day.
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { availableParallelism } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { build } from "vite";
 import { isAttack, testnet } from "../test/fixtures/attack.mjs";
 import { answer, rpcUrl, states } from "../test/fixtures/states.mjs";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
 if (!existsSync(join(root, "index.html"))) throw new Error("web/dist is missing. Run npm --prefix web run build");
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".txt": "text/plain", ".md": "text/plain" };
+
+// The built page opens on the three-pool run. Without a usable record of it the two-pool run opens the page,
+// so that page is built here too.
+const other = await mkdtemp(join(tmpdir(), "render-"));
+await build({
+  root: fileURLToPath(new URL("..", import.meta.url)), logLevel: "warn", build: { outDir: other, emptyOutDir: true },
+  plugins: [{
+    name: "without-the-three-pool-run", enforce: "pre",
+    transform: (code, id) => id.endsWith("/src/data/runs.ts") ? `${code}\nruns.splice(0, runs.length, ...runs.filter(r => r.run?.scenario !== "blend-nav"));` : undefined,
+  }],
+});
+const sites = { three: root, two: other };
 const files = createServer(async (request, response) => {
-  const path = normalize(new URL(request.url, "http://x").pathname);
+  const [, site, ...rest] = normalize(new URL(request.url, "http://x").pathname).split("/"), path = "/" + rest.join("/");
   try {
-    const body = await readFile(join(root, path === "/" ? "index.html" : path));
+    const body = await readFile(join(sites[site], path === "/" ? "index.html" : path));
     response.writeHead(200, { "content-type": types[extname(path) || ".html"] ?? "application/octet-stream" }).end(body);
   } catch {
     response.writeHead(404).end();
@@ -52,11 +65,11 @@ const waiting = [];
 const take = () => free > 0 ? void free-- : new Promise(go => waiting.push(go));
 const give = () => { const next = waiting.shift(); if (next) next(); else free++; };
 
-async function open({ query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false, attack }) {
+async function open({ site = "two", query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false, attack }) {
   await take();
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
   page.once("close", give);
-  const name = `${live} ?${query}`;
+  const name = `${site} pools, ${live} ?${query}`;
   // `attack` is how testnet treats a visitor's own transaction, see testnet() in test/fixtures/attack.mjs.
   const control = { live, testnet: attack && testnet((states[live] ?? states.now).now, attack.mode) };
   await page.clock.setFixedTime((states[live] ?? states.now).now * 1000);
@@ -86,7 +99,7 @@ async function open({ query = "", live = "now", width = 1280, height = 720, moti
       headers: { "access-control-allow-origin": "*" },
     });
   });
-  await page.goto(`${base}?${query}`);
+  await page.goto(`${base}${site}/?${query}`);
   await page.waitForSelector("html[data-ready]", { timeout: 10_000 });
   if (live !== "silent") await page.waitForFunction(() => document.querySelector("#feed").textContent !== "Reading testnet", null, { timeout: 10_000 });
   if (rest) await page.evaluate(() => document.querySelectorAll("details").forEach(e => { e.open = true; }));
@@ -118,14 +131,17 @@ const views = [
   ...runs.map(run => ({ query: `run=${run}` })),
   ...["", "run=thin-pump&"].flatMap(run => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(step => ({ query: `${run}step=${step}` }))),
   { rest: true },
+  ...["now", "down"].map(live => ({ site: "three", live })), { site: "three", rest: true },
+  ...[1, 2, 3, 4, 5, 6, 8, 11].map(step => ({ site: "three", query: `step=${step}` })),
+  ...["blend-pool", "stale-nav", "live-mismatch"].map(run => ({ site: "three", query: `run=${run}` })),
   { query: "asset=XLM" }, { query: "asset=CETES" },
   ...["10.00", "1.004", "1.01", "0.5", "0.00000000000001", "999.12345678901234"].map(price => ({ attack: { price } })),
   { attack: { price: "0", until: "pick" } },
   { attack: { price: "10", mode: "faucet-waits", until: "running" } }, { attack: { price: "10", mode: "ledger-waits", until: "sent" } },
   { attack: { price: "10", mode: "faucet-limit", until: "failed" } }, { attack: { price: "10", mode: "late", until: "failed" } },
 ];
-const label = ({ live = "now", query = "", rest, attack }) =>
-  `${live} ?${query}${rest ? " with all details open" : ""}${attack ? ` attacked with ${attack.price}, ${attack.mode ?? "answered"}` : ""}`;
+const label = ({ site = "two", live = "now", query = "", rest, attack }) =>
+  `${site} pools, ${live} ?${query}${rest ? " with all details open" : ""}${attack ? ` attacked with ${attack.price}, ${attack.mode ?? "answered"}` : ""}`;
 
 async function layout() {
   const widths = [320, 360, 390, 430, 600, 760, 761, 820, 861, 981, 1024, 1064, 1280, 1440, 1536, 1620, 1680, 1728, 1920], found = [];
@@ -140,7 +156,8 @@ async function layout() {
         const name = e => `${e.tagName}.${e.className.baseVal ?? e.className}`;
         if (document.documentElement.scrollWidth > room) out.push(`document ${document.documentElement.scrollWidth}`);
         for (const e of document.body.querySelectorAll("*")) {
-          if (e.closest(".vh, .skip, defs")) continue;
+          // On a phone the row names of the first screen are for screen readers only.
+          if (e.closest(".vh, .skip, defs") || getComputedStyle(e).clipPath === "inset(50%)") continue;
           const box = e.getBoundingClientRect();
           if (box.width && (box.right > room + 0.5 || box.left < -0.5)) out.push(`${name(e)} ends at ${Math.round(box.right)}`);
           if (!(e instanceof SVGElement) && e.clientWidth && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 1) {
@@ -149,8 +166,10 @@ async function layout() {
         }
         // The date stands beside the title and must not lie on its text.
         const words = document.createRange(), date = document.querySelector(".rp-date").getBoundingClientRect();
-        words.selectNodeContents(document.querySelector(".rp-title"));
-        if ([...words.getClientRects()].some(r => r.right > date.left && r.left < date.right && r.bottom > date.top && r.top < date.bottom)) out.push("the date covers the title");
+        for (const title of document.querySelectorAll(".rp-title, .sect")) {
+          words.selectNodeContents(title);
+          if ([...words.getClientRects()].some(r => r.right > date.left && r.left < date.right && r.bottom > date.top && r.top < date.bottom)) out.push("the date covers the title");
+        }
         for (const badge of document.querySelectorAll(".out > .state")) {
           const b = badge.getBoundingClientRect();
           words.selectNodeContents(badge.parentElement.querySelector("h3").firstChild);
@@ -248,6 +267,64 @@ async function firstScreen() {
     check(picker[0] <= picker[1], `${name} shows every run name in full in the phone's picker`, picker.join(" of "));
     await phone.close();
   }));
+}
+
+async function threePools() {
+  const page = await open({ site: "three" }), clean = async place => (await place.innerText()).replace(/\s+/g, " ");
+  const first = page.locator("#pools"), text = await clean(first);
+  check(/^Two feeds agreed on a false price\. Only the issuer's value stopped the loan\./.test(text), "the three-pool run opens the page with its result");
+  const rows = await Promise.all((await first.locator(".row").all()).map(async row => (await row.locator(":scope > div").allInnerTexts()).map(t => t.replace(/\s+/g, " "))));
+  check(/Market feed 10\.00 Second feed not read Issuer's value not read/.test(rows[1][1]) && /Second feed 10\.00 Issuer's value not read/.test(rows[1][2])
+    && /Second feed 10\.00 Issuer's value 1\.00/.test(rows[1][3]), "each pool names what its oracle reads", rows[1].join(" | "));
+  check(/^10\.00 /.test(rows[2][1]) && /^10\.00 /.test(rows[2][2]) && /^none HALT$/.test(rows[2][3]), "the price at the loan is the one served then", rows[2].join(" | "));
+  check(/^100 → 5 Paid out 95/.test(rows[4][1]) && /^100 → 5 Paid out 95/.test(rows[4][2]) && /^100 → 100 Refused, failed on chain/.test(rows[4][3]), "two pools paid out and the third refused", rows[4].join(" | "));
+  check(["Staged by us", "All accounts are ours", "both feeds are mocks", "inside the token's market hours", "stops this price too"].every(t => text.includes(t)), "the first screen says who staged it and when it holds");
+  const folder = new URL("../../runs/", import.meta.url), name = (await readdir(folder)).filter(f => f.startsWith("blend-nav-")).sort().at(-1);
+  const { summary } = JSON.parse(await readFile(new URL(name, folder), "utf8"));
+  const links = await first.locator("a.tx").evaluateAll(all => all.map(a => a.href.split("/").at(-1)));
+  check(links.join() === [...summary.pools.map(p => p.loan.transaction), summary.honestLoan.transaction].join(), "its four links are the loan requests and the honest loan of the record", links.map(l => l.slice(0, 8)).join(" "));
+  const bottom = await first.evaluate(e => Math.round(e.getBoundingClientRect().bottom));
+  check(bottom <= 720, "the first screen ends within 1280x720", String(bottom));
+  const order = await page.evaluate(() => ["pools", "try", "replay", "assets"].map(id => document.getElementById(id).getBoundingClientRect().top));
+  check(order.every((top, i) => !i || top > order[i - 1]), "Try the attack stands directly below it, then the replay");
+  await first.locator('a[href="#try"]').click();
+  await page.waitForFunction(() => Math.abs(document.querySelector("#try").getBoundingClientRect().top) < 120, null, { timeout: 5000 }).catch(() => {});
+  check(await page.locator(".chips").evaluate(e => e.getBoundingClientRect().bottom < innerHeight), "its first button leads to the picker");
+
+  const replay = page.locator("#replay");
+  check(/^Step 7 of \d+$/.test(await page.locator(".ctl span").innerText()) && /Third pool refuses/.test(await page.locator(".cap").innerText()), "the replay opens at the refused loan");
+  const labels = () => page.locator(".plot .lab").allTextContents(), atLoan = await labels();
+  check(["Both feeds, 10.00", "Issuer's value, 1.00", "Loan requests"].every(l => atLoan.includes(l)) && atLoan.length <= 4, "the chart shows the price at the loan with few labels", atLoan.join(", "));
+  while (await page.locator(".next").getAttribute("aria-disabled") === "false") await page.locator(".next").click();
+  const atEnd = await labels(), says = await page.locator(".plot svg").getAttribute("aria-label");
+  check(/Honest loan/.test(await page.locator(".cap").innerText()) && atEnd.includes("Both feeds, 1.00") && !atEnd.includes("Both feeds, 10.00") && /Both feeds are at 1\.00/.test(says),
+    "at the last step both feeds are back at 1.00", atEnd.join(", "));
+  await page.locator('[data-run="blend-pool"]').click();
+  check(/One pool paid out 95 of 100 CETES/.test(await replay.innerText()) && await page.locator(".outs > *").count() === 3, "the two-pool run stays available");
+  await page.close();
+
+  const early = await open({ site: "three", query: "step=1" });
+  check(await early.locator("#replay").evaluate(e => e.getBoundingClientRect().top < 120), "a link to a step opens at the replay");
+  check(!/10\.00|halts|lend|refuse/.test(await early.locator("#replay .side").innerText()) && !(await early.locator(".plot .lab").allTextContents()).includes("Both feeds, 10.00"), "its first step does not tell the ending");
+  await early.close();
+  const phone = await open({ site: "three", width: 390, height: 844 });
+  const ends = await phone.locator("#pools .end").evaluateAll(all => all.map(e => Math.round(e.getBoundingClientRect().bottom)));
+  const buttons = await phone.locator("#pools .btn").evaluateAll(all => all.map(e => Math.round(e.getBoundingClientRect().bottom)));
+  check(Math.max(...ends, ...buttons) <= 844, "a 390x844 phone shows all three pools and both buttons", [...ends, ...buttons].join(" "));
+  await phone.close();
+  for (const width of [390, 1280]) {
+    const steady = await open({ site: "three", query: "step=1", width }), sizes = new Set();
+    for (let more = true; more;) {
+      sizes.add(await steady.locator("#replay").evaluate(e => `${e.querySelector(".chartbox").offsetHeight}/${e.querySelector(".steps").offsetTop}`));
+      more = await steady.locator(".next").getAttribute("aria-disabled") === "false";
+      if (more) await steady.locator(".next").click();
+    }
+    check(sizes.size === 1, `its chart and list stay in place between steps at ${width} wide`, [...sizes].join(" "));
+    await steady.close();
+  }
+  const fallback = await open({});
+  check(await fallback.locator("#pools").isHidden() && /One pool paid out 95/.test(await fallback.locator(".rp-title").innerText()), "without a usable record the two-pool run opens the page");
+  await fallback.close();
 }
 
 async function fonts() {
@@ -450,14 +527,16 @@ async function tryAttack() {
   await limit.close();
 
   const eager = await open({}), taken = eager.control.testnet = testnet(states.now.now), button = eager.locator(".try .main");
+  // Five presses while testnet is still busy, four from the answer on.
+  taken.mode = "ledger-waits";
   await button.focus();
-  for (let i = 0; i < 9; i++) {
-    await eager.keyboard.press("Enter");
-    await eager.waitForTimeout(300);
-  }
-  await until(eager, "answered").catch(() => {});
+  for (let i = 0; i < 5; i++) await eager.keyboard.press("Enter");
+  await pressAtAnswer(eager);
+  taken.mode = "answers";
+  await eager.waitForFunction(() => window.answer, null, { timeout: 20_000 });
   check(await eager.locator(".pick").getAttribute("data-kind") === "answered" && taken.sent.length === 1, "nine rapid presses during a run send once and keep the answer", `${taken.sent.length} sent`);
-  await eager.waitForTimeout(quiet);
+  // The last of the four came 2.7 s after the answer by the page's clock.
+  await eager.waitForTimeout(quiet + 2700);
   await button.click();
   await button.click();
   await until(eager, "answered").catch(() => {});
@@ -476,7 +555,7 @@ async function resizing() {
 }
 
 try {
-  const parts = { firstScreen, fonts, replay, liveBoard, tryAttack, resizing, contrast, layout };
+  const parts = { threePools, firstScreen, fonts, replay, liveBoard, tryAttack, resizing, contrast, layout };
   // Named parts only, for example: node scripts/render.mjs layout
   await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => parts[name]()));
   check(!errors.length, "no console or page errors", errors.slice(0, 5).join(" | "));
@@ -484,5 +563,6 @@ try {
 } finally {
   await browser.close();
   files.close();
+  await rm(other, { recursive: true });
 }
 process.exitCode = failures ? 1 : 0;

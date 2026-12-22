@@ -92,7 +92,7 @@ it("names only steps that the records have", () => {
 
 it("tells every record with exactly one copy, and shows the newest record of each", () => {
   for (const replay of replays) expect(runCopy.filter(c => tells(c, replay)), replay.path).toHaveLength(1);
-  expect(shownRuns.map(s => s.copy.id)).toEqual(runCopy.map(c => c.id));
+  expect(shownRuns.map(s => s.copy.id)).toEqual(runCopy.filter(c => c.id !== "blend-nav" || replays.some(r => r.scenario === c.id)).map(c => c.id));
   for (const { copy, replay } of shownRuns) {
     expect(replay.startedAt).toBe(Math.max(...replays.filter(r => tells(copy, r)).map(r => r.startedAt)));
   }
@@ -102,7 +102,7 @@ it("tells every record with exactly one copy, and shows the newest record of eac
 it("lists both Blend runs, the attacker's own first", () => {
   const blend = shownRuns.filter(s => isBlendReplay(s.replay));
   expect(blend.map(s => [s.copy.id, s.copy.name])).toEqual([
-    ["blend-pool", "Blend pool"], ["blend-pool-maker-assisted", "Blend pool, maker-assisted"]]);
+    ["blend-pool", "Two pools"], ["blend-pool-maker-assisted", "Maker-assisted"]]);
   expect(blend[0].replay.startedAt).toBeGreaterThan(blend[1].replay.startedAt);
   expect(page(blend[1].copy, blend[1].replay)).toMatch(/our market maker raised its offers to <span class="num">10\.00/);
 });

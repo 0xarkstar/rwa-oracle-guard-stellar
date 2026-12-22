@@ -5,7 +5,9 @@ import { draw, scale } from "../src/ui/chart";
 import { face } from "../src/ui/hero";
 import { shownRuns } from "../src/ui/runs";
 
-const { copy, replay } = shownRuns[0];
+// The three-pool run comes before it once its record is there.
+const own = shownRuns.filter(s => s.copy.id !== "blend-nav");
+const { copy, replay } = own[0];
 if (!isBlendReplay(replay)) throw new Error("The first run is not a Blend run");
 const hero = blendHero(replay), { steps, chart, cards } = hero;
 const end = steps.at(-1)!.ts, picture = (ts: number, w = 770) => {
@@ -14,7 +16,7 @@ const end = steps.at(-1)!.ts, picture = (ts: number, w = 770) => {
 };
 
 it("opens the page, with the thin-market run second", () => {
-  expect(shownRuns.map(s => s.copy.id).slice(0, 2)).toEqual(["blend-pool", "thin-pump"]);
+  expect(own.map(s => s.copy.id).slice(0, 2)).toEqual(["blend-pool", "thin-pump"]);
   expect(copy.sub).toMatch(/our own instance of Blend's published, unmodified code/i);
   expect(copy.sub).toMatch(/0\.90/);
   expect(copy.sub).toMatch(/our accounts play attacker, lender and market maker/i);
@@ -47,7 +49,7 @@ it("states the attacker's gain and capital once, from the record", () => {
 });
 
 it("never leaves open whether the loan or the challenge was refused or upheld", () => {
-  const names = shownRuns.flatMap(r => [...r.copy.keys.map(k => k[1]), ...(r.hero ? [...r.hero.steps.map(s => s.title), ...r.hero.chart.marks.map(m => m.label)] : [])]);
+  const names = shownRuns.flatMap(r => [...r.copy.keys.map(k => k[1]), ...(r.hero ? [...r.hero.steps.map(s => s.title), ...("marks" in r.hero.chart ? r.hero.chart.marks.map(m => m.label) : [])] : [])]);
   for (const name of names) {
     expect(name).not.toMatch(/^(accepted|refused|committed|revealed|commit|reveal|challenge)\b(?! (filed|upheld))/i);
     if (/accept|refuse|upheld/i.test(name)) expect(name).toMatch(/loan|challenge|liquidat|report/i);

@@ -56,10 +56,11 @@ function gauge(a: BoardAsset, old: boolean) {
 function recheck(a: BoardAsset, readAt: number) {
   const c = a.check;
   if (!c) return `<p class="recheck">The live check did not answer, so only the stored round is shown.</p>`;
-  const d = distance(c), causes = c.reasons.filter(r => r !== "FALLBACK_PRICE");
+  const d = distance(c), causes = c.reasons.filter(r => r !== "FALLBACK_PRICE"), off = causes.includes("NAV_DEVIATION");
+  const limit = off && a.bandBps ? `, allowed ±${(c.state === "Halt" ? a.bandBps.halt : a.bandBps.caution) / 100}%` : "";
   const why = causes.length ? say([causes.includes("NO_SOURCES") ? "NO_SOURCES" : causes[0]])[0] : "All checks pass.";
-  const numbers = c.median === null ? "" : ` Median <span class="num">${price(c.median)}</span>${d === null ? "" : `, <b class="num">${pct(d, 3)}</b> from NAV`}.`;
-  return `<p class="recheck">Checked again at ${hm(readAt)} UTC on ${day(readAt)}: ${badge(c.state)} ${d !== null && causes.includes("NAV_DEVIATION") ? "" : esc(why)}${numbers}</p>`;
+  const numbers = c.median === null ? "" : ` Median <span class="num">${price(c.median)}</span>${d === null ? "" : `, <b class="num">${pct(d, 3)}</b> from NAV${limit}`}.`;
+  return `<p class="recheck">Checked again at ${hm(readAt)} UTC on ${day(readAt)}: ${badge(c.state)} ${d !== null && off ? "" : esc(why)}${numbers}</p>`;
 }
 
 function card(a: BoardAsset, page: Page, selected: string) {
@@ -141,7 +142,7 @@ function detailHtml(a: BoardAsset, { assets }: Board) {
   if (a.reasons.length) rows.push(["Contract flags", `<span class="num flags">${a.reasons.join(", ")}</span>`]);
   const from = day(firstSlot(a)), to = day(a.roundTs);
   return `<div class="dleft"><div class="dhead"><h3 id="h-detail">${a.code}, ${band ? "distance from the latest NAV, in percent" : "price in USD at each round"}</h3><div class="switch" role="group" aria-label="Asset">${assets.map(x => `<button data-asset="${x.code}" aria-pressed="${x === a}">${x.code}</button>`).join("")}</div></div>
-    <div class="dplot"></div><p class="key">${states.map(x => `<span>${glyph(x)} ${x.toLowerCase()}</span>`).join("")}<span>${from === to ? to : `${from} to ${to}`}, one slot is 5 minutes, gaps had no round</span></p></div>
+    <div class="dplot"></div><p class="key">${states.map(x => `<span>${glyph(x)} ${x.toLowerCase()}</span>`).join("")}<span>${from === to ? to : `${from} to ${to}`}, one slot is 5 minutes and keeps its last check, gaps had no round</span></p></div>
     <div><h3>Market depth</h3>${s ? `<p class="small">Reported ${dayHm(s.ts)} UTC, for the 24 hours before.</p><div class="stats"><div><b class="num">${money(s.volume24hUsd)}</b>traded</div><div><b class="num">${s.trades24h}</b>trades</div><div><b class="num">${s.uniqueTraders24h}</b>traders</div><div><b class="num">${money(s.depthUsd)}</b>in the order book</div></div><p class="small">With this little trading, one small trade sets the average price that the feed copies. In the replay, two of our own accounts made that trade.</p>`
       : `<p class="small">Not reported for ${a.code}. The guard relies on its price sources${band ? " and the NAV" : ""}.</p>`}
       <dl class="kv">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>`;

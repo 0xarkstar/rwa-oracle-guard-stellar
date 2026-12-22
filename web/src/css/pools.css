@@ -1,0 +1,55 @@
+/* The first screen of the three-pool run, and the replay below it. */
+#pools { padding-top: 16px; }
+.lead { text-wrap: balance; font-size: clamp(26px, 2.25vw, 38px); font-weight: 800; font-stretch: 108%; line-height: 1.12; letter-spacing: -.015em; }
+.leadsub { text-wrap: pretty; font-size: 15px; line-height: 1.4; color: var(--chalk-2); margin-top: 6px; } .leadsub b { color: var(--chalk); }
+.mx { display: grid; grid-template-columns: 132px repeat(3, minmax(0, 1fr)); column-gap: 12px; margin-top: 14px; }
+.mx .row { display: contents; }
+.row > div { padding: 9px 16px; min-width: 0; border: solid var(--night-rule); border-width: 0 1.5px; }
+.row > .lb { padding: 11px 0 0; border: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--chalk-2); } .row > .lb.pr { padding-top: 20px; } .row > .lb.ft { padding-top: 22px; } .row > .lb.rq { padding-top: 7px; }
+.row > .bad { background: #3a1711; border-color: var(--bad); } .row > .good { background: #10291e; border-color: #3fbf8a; }
+.row > .hd { border-top-width: 1.5px; border-radius: 6px 6px 0 0; padding-top: 12px; padding-bottom: 4px; } .hd h3 { font-size: 18px; font-weight: 800; line-height: 1.2; }
+.row > .ft:not(.lb) { border-bottom-width: 1.5px; border-radius: 0 0 6px 6px; padding-bottom: 13px; }
+.src li { display: flex; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 600; line-height: 1.75; } .src .num { font-weight: 700; } .src .off { color: var(--chalk-3); font-weight: 400; } .src .hi { color: var(--bad); } .src .ok { color: var(--good); }
+.got { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 54px; padding-top: 9px; border-top: 1px solid #6b3226; font-size: 13.5px; line-height: 1.3; color: var(--chalk-2); } .good .got { border-color: #2a5c46; }
+.got b { font-size: 34px; line-height: 1.1; letter-spacing: -.04em; } .bad .got b, .bad .end { color: var(--bad); } .good .got b, .good .end { color: var(--good); }
+.row > .ask { grid-column: 2 / -1; border: 0; padding: 7px 16px; background: var(--chalk); color: var(--night); font-size: 14.5px; font-weight: 700; text-align: center; text-wrap: balance; }
+.end { font-size: clamp(26px, 3.9vw, 50px); font-weight: 700; letter-spacing: -.05em; word-spacing: -.28em; line-height: 1.05; white-space: nowrap; }
+.endsay { margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.35; } .endsay .tx { font-size: 12.5px; font-weight: 500; }
+.act { display: flex; align-items: center; gap: 10px 12px; margin-top: 14px; } .act p { margin-left: auto; font-size: 13.5px; line-height: 1.35; color: var(--chalk-2); text-align: right; }
+.hero a.btn { background: none; border-color: var(--chalk-3); color: var(--chalk); } .hero a.btn.main { background: var(--chalk); border-color: var(--chalk); color: var(--night); }
+.staged { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--chalk-2); text-wrap: pretty; } .staged b { color: var(--chalk); }
+.three .tx { white-space: nowrap; }
+.ph { display: none; }
+
+.three .thesis { padding-top: 7px; padding-bottom: 7px; }
+.three .try { margin-top: 0; padding-top: 18px; padding-bottom: 26px; } .three .try > header { margin-bottom: 12px; }
+.three #replay { padding-top: 20px; }
+.sect { font-size: 20px; font-weight: 800; font-stretch: 108%; line-height: 1.25; }
+.three .rp-title { font-size: 18px; } .three .rp-sub { margin-bottom: 10px; }
+/* Without outcome cards the chart is as high as the list of steps beside it. */
+.rp.solo { grid-template-areas: "chart side" "rest rest"; }
+.solo .chartbox { display: flex; flex-direction: column; } .solo .plot { position: relative; flex: 1; height: auto; min-height: 260px; } .solo .plot svg { position: absolute; }
+
+@media (max-width: 980px) {
+  .rp.solo { grid-template-areas: "ctl" "chart" "list" "rest"; }
+  .act { flex-wrap: wrap; } .act p { flex-basis: 100%; margin: 0; text-align: left; } .act br { display: none; }
+}
+@media (min-width: 761px) and (max-width: 980px) { .mx { grid-template-columns: 96px repeat(3, minmax(0, 1fr)); } .row > div { padding-left: 11px; padding-right: 11px; } .src li { font-size: 13px; } .hd h3 { font-size: 16px; } }
+@media (max-width: 760px) {
+  .dk { display: none; } .ph { display: revert; }
+  .three .thesis { padding-top: 5px; padding-bottom: 5px; } .three .thesis h1 { font-size: 14.5px; }
+  #pools { padding-top: 10px; } .lead { font-size: min(22px, 5.4vw); font-stretch: 100%; line-height: 1.14; } .leadsub { margin-top: 5px; font-size: 13.5px; line-height: 1.36; }
+  .mx { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 6px; margin-top: 10px; }
+  .row > div { padding: 6px 8px; }
+  .row > .lb { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .row > .hd { min-height: 42px; padding-top: 8px; padding-bottom: 2px; } .hd h3 { font-size: min(14px, 3.6vw); }
+  .src li { font-size: min(12.5px, 3.2vw); line-height: 1.7; gap: 3px; }
+  .got { display: block; min-height: 76px; padding-top: 6px; font-size: 12.5px; } .got b { display: block; font-size: 25px; } .got .state { margin-top: 3px; padding: 1px 6px 1px 5px; gap: 5px; font-size: 11.5px; }
+  .row > .ask { grid-column: 1 / -1; padding: 6px 8px; font-size: 13px; }
+  .end { font-size: 40px; } .endsay { font-size: 12.5px; line-height: 1.3; } .endsay .tx { display: block; margin-top: 2px; font-size: 12px; }
+  .act { gap: 8px; margin-top: 10px; } .act .btn { flex: 1; min-height: 44px; padding: 0 10px; font-size: min(14.5px, 3.8vw); } .act p { font-size: 13px; }
+  .staged { margin-top: 8px; font-size: 12.5px; line-height: 1.36; }
+  .three .try { padding-top: 12px; } .three #replay { padding-top: 12px; }
+  .solo .cap { min-height: 81px; }
+  .solo .plot { flex: none; height: 200px; min-height: 0; }
+}

@@ -6,9 +6,9 @@ const night = "#1d2027", dim = "#a3a9b5", grid = "#30343d", soft = "#c3c8d1";
 const halo = `stroke:${night};stroke-width:4px;paint-order:stroke;`;
 
 // Real time on the x axis at one scale. The quiet stretches between the segments are cut out.
-export function scale({ segments, range: [low, high], cut }: Chart, w: number, h: number) {
+export function scale({ segments, range: [low, high], cut }: Pick<Chart, "segments" | "range" | "cut">, w: number, h: number, room = w < 480 ? 66 : 104) {
   const narrow = w < 480, compact = w < 745;
-  const m = { l: 40, r: narrow ? 66 : 104, t: 12, b: 46 }, gap = narrow ? 40 : 54;
+  const m = { l: 40, r: room, t: 12, b: 46 }, gap = narrow ? 40 : 54;
   const secs = segments.reduce((n, [a, b]) => n + b - a, 0);
   const perSec = Math.max(0, w - m.l - m.r - gap * (segments.length - 1)) / secs;
   let left = m.l;
@@ -29,6 +29,8 @@ export function scale({ segments, range: [low, high], cut }: Chart, w: number, h
   return { narrow, compact, m, gap, parts, x, y, down, w, h, bottom: h - m.b, right: w - m.r };
 }
 export type Scale = ReturnType<typeof scale>;
+// A chart at one size: where a time lies, and the drawing up to a time.
+export type Picture = { x: (ts: number) => number; draw: (ts: number, cut: number) => string };
 
 type Box = [left: number, top: number, right: number, bottom: number];
 const meets = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];

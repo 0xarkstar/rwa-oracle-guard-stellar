@@ -1,7 +1,8 @@
 import type { Step } from "../data/replay";
-import { draw, scale, type Scale } from "./chart";
+import { draw, scale, type Picture } from "./chart";
 import { face, stepIndex, type Card, type Hero } from "./hero";
 import { badge, esc, hms, proof, put, txLink } from "./html";
+import { loanPicture } from "./loanChart";
 
 const stepMs = 2050; // 12 steps take about 23 s from Play to the reward.
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -27,12 +28,12 @@ function measure(label: string) {
 }
 
 // Mounts the stepped replay once. Steps only change text, classes and the chart, so the focus never moves.
-export function mountReplay(root: HTMLElement, { steps, chart, cards }: Hero, all: Step[], { step, autoplay }: { step?: string | null; autoplay?: boolean }) {
+export function mountReplay(root: HTMLElement, { steps, chart, cards, open }: Hero, all: Step[], { step, autoplay }: { step?: string | null; autoplay?: boolean }) {
   const told = new Set(steps.flatMap(s => [s.tx, s.also?.tx])), rest = all.filter(s => s.tx === null || !told.has(s.tx));
-  root.className = "rp";
+  root.className = cards.length ? "rp" : "rp solo";
   root.innerHTML = `
     <div class="box chartbox"><div class="cap" aria-live="polite"><time class="num"></time><p></p></div><div class="plot"></div></div>
-    <div class="outs">${cards.map(() => '<article class="box out"></article>').join("")}</div>
+    ${cards.length ? `<div class="outs">${cards.map(() => '<article class="box out"></article>').join("")}</div>` : ""}
     <div class="side">
       <div class="ctl"><button class="prev">Back</button><button class="play"></button><button class="next">Next</button><span></span></div>
       <div class="list"><div class="bar"><i></i></div>
@@ -44,14 +45,19 @@ export function mountReplay(root: HTMLElement, { steps, chart, cards }: Hero, al
   const plot = $(".plot"), play = $(".play"), outs = [...root.querySelectorAll<HTMLElement>(".out")];
   const items = [...root.querySelectorAll<HTMLElement>(".steps li")];
   const last = steps.length - 1;
-  let i = 0, timer = 0, frame = 0, cut = 0, geo: Scale | undefined;
+  let i = 0, timer = 0, frame = 0, cut = 0, geo: Picture | undefined;
 
-  const paint = () => { if (geo) plot.innerHTML = draw(geo, chart, steps[i].ts, cut, measure); };
+  const paint = () => { if (geo) plot.innerHTML = geo.draw(steps[i].ts, cut); };
+  function picture(w: number, h: number): Picture {
+    if ("loans" in chart) return loanPicture(chart, w, h, measure);
+    const s = scale(chart, w, h);
+    return { x: s.x, draw: (ts, edge) => draw(s, chart, ts, edge, measure) };
+  }
   function resize() {
     // A hidden or collapsed plot has no size to draw into.
     if (plot.clientWidth < 200) return;
     cancelAnimationFrame(frame);
-    geo = scale(chart, plot.clientWidth, plot.clientHeight);
+    geo = picture(plot.clientWidth, plot.clientHeight);
     cut = geo.x(steps[i].ts);
     paint();
   }
@@ -126,7 +132,7 @@ export function mountReplay(root: HTMLElement, { steps, chart, cards }: Hero, al
     if (button) jump(Number(button.dataset.i));
   };
 
-  show(autoplay ? 0 : stepIndex(step ?? null, steps.length));
+  show(autoplay ? 0 : step ? stepIndex(step, steps.length) : open ?? last);
   setPlaying(Boolean(autoplay));
   const observer = new ResizeObserver(resize);
   observer.observe(plot);

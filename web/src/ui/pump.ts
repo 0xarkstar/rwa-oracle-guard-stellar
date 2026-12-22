@@ -1,14 +1,14 @@
 import { chainEvents } from "../data/chainEvents";
 import { bucketSecs, token, usd } from "../data/format";
 import type { Replay } from "../data/replay";
-import type { Hero, HeroStep } from "./hero";
+import type { Chart, Hero, HeroStep } from "./hero";
 import { hms, pct } from "./html";
 
 // Terms of the call series and the twin markets of this run, as stored in their contracts.
 // The series sold 10 calls with a cap of 0.1 tUSDC each.
 const strike = "1.01";
 
-export function pumpHero({ steps, record, outcome }: Replay): Hero {
+export function pumpHero({ steps, record, outcome }: Replay): Hero<Chart> {
   const markets = record.markets!, challenge = record.challenges[0], report = record.guard.after!;
   const find = (name: string, tx?: string) => {
     const step = steps.find(s => s.name === name && (tx === undefined || s.tx === tx));

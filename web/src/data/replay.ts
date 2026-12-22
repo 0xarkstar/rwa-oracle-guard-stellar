@@ -2,6 +2,7 @@ import { blendReplay } from "./blendReplay";
 import { chainEvents } from "./chainEvents";
 import { assetCode } from "./deployment";
 import { token, usd } from "./format";
+import { navReplay } from "./navReplay";
 import type { GuardState, Reaction } from "./live";
 import { runs, type ChallengeSummary, type GuardReport, type RawReaction, type Run, type WatcherEvent } from "./runs";
 import times from "./tx-times.json";
@@ -155,7 +156,7 @@ function agentStep(action: string, { run, hash, event, challenge }: Scene): Told
     case "reveal":
       // The contract judges a live mismatch itself, inside the reveal.
       if (challenge) return {
-        title: "Contract checks the claim and accepts it", lane: "watcher",
+        title: "Contract checks the claim and upholds the challenge", lane: "watcher",
         facts: { ...id, Claim: event.kind!, Result: challenge.outcome!, "Reward (tUSDC)": token(challenge.reward!) },
       };
       return {
@@ -299,6 +300,7 @@ function replay(path: string, run: Run): Replay {
     if (!Array.isArray(report.reasonNames)) throw new Error(`The guard report ${name} has no reasonNames`);
   }
   if (run.scenario === "blend-pool") return blendReplay(path, run);
+  if (run.scenario === "blend-nav") return navReplay(path, run);
   if (!scenarios.includes(run.scenario)) throw new Error("Unknown scenario: " + run.scenario);
   if (run.status !== "complete") throw new Error("The run is " + run.status);
   const { after, expiry, restored } = run.guard;

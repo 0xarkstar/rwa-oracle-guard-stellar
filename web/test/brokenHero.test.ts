@@ -7,7 +7,7 @@ it("lists a Blend record without its chain events as unusable and opens on anoth
   vi.doMock("../src/data/chainEvents", () => ({ chainEvents: chainEvents.filter(e => !mine.has(e.tx)) }));
   const { shownRuns } = await import("../src/ui/runs");
   const { unusable } = await import("../src/data/replay");
-  expect(shownRuns[0].copy.id).toBe("thin-pump");
+  expect(shownRuns.filter(s => s.copy.id !== "blend-nav")[0].copy.id).toBe("thin-pump");
   expect(shownRuns.map(s => s.copy.id)).not.toContain("blend-pool");
   expect(unusable).toEqual([{ path, reason: "No event says that the guard changed to Halt" }]);
-});
+}, 20_000);

@@ -14,7 +14,7 @@ function reading<T>({ value, readAt, failed, current }: Held<T>) {
 }
 
 const ended: Record<string, string> = {
-  Accepted: "Accepted", Rejected: "Rejected", Expired: "Expired", Refunded: "Refunded",
+  Accepted: "Upheld", Rejected: "Rejected", Expired: "Expired", Refunded: "Refunded",
 };
 const verdicts: Record<string, (c: Challenge) => string> = {
   Accepted: c => `The contract returned the watcher's ${c.bond} tUSDC bond${c.reward ? ", plus the reward" : ""}.`,
@@ -32,13 +32,13 @@ function challenge(c: Challenge, now: number) {
   const waiting = c.status === "Committed" ? `${left} min left to reveal the claim.`
     : c.status === "Disputed" ? "Somebody disputed it, and the arbiter decides." : `${left} min left to dispute it.`;
   const stages = [stage("Committed", c.openedTs, commit, "")];
-  if (inReveal) stages.push(stage("Revealed and accepted", c.revealedTs, reveal, ""));
+  if (inReveal) stages.push(stage("Revealed and upheld", c.revealedTs, reveal, ""));
   else {
     if (c.status !== "Expired") stages.push(stage("Revealed", c.revealedTs, reveal, `due by ${by}`));
-    stages.push(stage(ended[c.status] ?? "Accepted", c.closedTs, finalize,
+    stages.push(stage(ended[c.status] ?? "Upheld", c.closedTs, finalize,
       closed ? "time not known" : c.status === "Open" ? `if undisputed by ${by}` : "not yet"));
   }
-  const pay = !closed ? `${c.bond} at stake` : c.reward && c.status === "Accepted" ? `+${c.reward} tUSDC` : c.status;
+  const pay = !closed ? `${c.bond} at stake` : c.reward && c.status === "Accepted" ? `+${c.reward} tUSDC` : ended[c.status];
   return `<article class="ch${closed ? "" : " open"}"><div class="top"><h3>#${c.id} ${esc(c.kind === null ? "A sealed claim" : claims[c.kind] ?? c.kind)}</h3><span class="pay num">${pay}</span></div>
     <p class="small">${c.asset}, ${dayHm(c.openedTs)} UTC. ${closed ? verdicts[c.status](c) : `The challenger bonded ${c.bond} tUSDC. ${waiting}`}${
       inReveal ? ` The contract judged it itself, ${c.revealedTs! - c.openedTs} s after the commit. No dispute window.` : ""}</p>
@@ -49,9 +49,9 @@ function challenge(c: Challenge, now: number) {
 export function renderChallenges(root: HTMLElement, { now, challenges: held }: Page, records: Challenge[]) {
   const { value, failed } = held, fallback = failed && !value;
   const list = [...(value?.challenges ?? (fallback ? records : []))].sort((a, b) => Number(b.id) - Number(a.id));
-  const open = list.filter(c => !(c.status in ended)), accepted = list.filter(c => c.status === "Accepted").length;
+  const open = list.filter(c => !(c.status in ended)), upheld = list.filter(c => c.status === "Accepted").length;
   const count = !list.length ? "None filed yet."
-    : `${list.length} filed so far, ${accepted === list.length ? "all" : accepted} accepted.`;
+    : `${list.length} filed so far, ${upheld === list.length ? "all" : upheld} upheld.`;
   const missing = value?.missing.length ? `<p class="small">Not complete: ${esc(value.missing.map(m => m.what).join(", "))} could not be read.</p>` : "";
   put(root, `<header><h2 id="h-ch" tabindex="-1">Challenges</h2><p>${fallback ? "From the run records, not read live." : reading(held)}</p></header>
     <p class="small">Anyone can bond tUSDC on a claim that a guard input is wrong. A right claim gets the bond back and a reward. A wrong one loses the bond.${
