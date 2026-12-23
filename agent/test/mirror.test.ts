@@ -3,9 +3,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { nativeToScVal as sc, scValToNative, type Transaction, type xdr } from "@stellar/stellar-sdk";
+import { nativeToScVal as sc, Networks, scValToNative, SorobanDataBuilder, TransactionBuilder, type Transaction, type xdr } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sources, readSource, ustry, type Reading, type SourceKey } from "../../shared/ustry.js";
+import { mainnetRpcUrls, sources, readSource, ustry, type Reading, type SourceKey } from "../../shared/ustry.js";
 import { SubmitError, type Client } from "../src/client.js";
 import { deployment } from "../src/config.js";
 import { readMainnet, simulator } from "../src/mainnet.js";
@@ -162,6 +162,52 @@ it("asks for the USTRY token and scales the source's decimals to 14", async () =
 
 it("rejects a source without a price", async () => {
   await expect(read({ lastprice: sc(null), decimals: u32(14) }).value).rejects.toThrow("no price");
+});
+
+type Behaviour = { ms: number; reading?: Reading } | "hangs";
+function mainnetServers(...behaviours: Behaviour[]) {
+  vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit) => {
+    const behaviour = behaviours[mainnetRpcUrls.indexOf(String(input).replace(/\/$/, ""))];
+    if (behaviour === "hangs") {
+      return new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
+    }
+    await new Promise(done => setTimeout(done, behaviour.ms));
+    const { id, params } = JSON.parse(String(init.body));
+    if (!behaviour.reading) return Response.json({ jsonrpc: "2.0", id, error: { code: -32603, message: "down" } });
+    const [op] = TransactionBuilder.fromXDR(params.transaction, Networks.PUBLIC).operations;
+    if (op.type !== "invokeHostFunction" || op.func.type !== "hostFunctionTypeInvokeContract") throw Error();
+    const value = op.func.invokeContract.functionName.toString() === "decimals" ? u32(14) : encodePrice(behaviour.reading);
+    return Response.json({ jsonrpc: "2.0", id, result: { latestLedger: 1, minResourceFee: "1",
+      transactionData: new SorobanDataBuilder().build().toXDR("base64"), results: [{ auth: [], xdr: value.toXDR("base64") }] } });
+  });
+}
+const old = { price: market.price - 5n, timestamp: market.timestamp - 7_200n };
+
+it.each<[string, Behaviour, Behaviour]>([
+  ["the other server is stale but faster", { ms: 0, reading: old }, { ms: 300, reading: market }],
+  ["the other server is stale and slower", { ms: 0, reading: market }, { ms: 300, reading: old }],
+  ["the other server answers with an error", { ms: 0 }, { ms: 100, reading: market }],
+  ["the other server never answers", "hangs", { ms: 0, reading: market }],
+])("reads the newest price when %s", { timeout: 15_000 }, async (_, one, two) => {
+  try {
+    for (const order of [[one, two], [two, one]]) {
+      mainnetServers(...order);
+      const start = performance.now();
+      expect(await readMainnet("market")).toEqual(market);
+      expect(performance.now() - start).toBeLessThan(5_500);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("fails when every mainnet server fails", async () => {
+  mainnetServers({ ms: 0 }, { ms: 0 });
+  try {
+    await expect(readMainnet("market")).rejects.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 // MAINNET_LIVE=1 npm --prefix agent test -- mirror --disable-console-intercept

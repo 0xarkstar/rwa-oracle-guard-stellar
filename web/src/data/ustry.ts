@@ -32,7 +32,7 @@ const simulator = (server: Server): Call => async (contract, method, token) => {
 // A server whose ledger is this far behind the clock may have stopped. Ledgers close every few seconds.
 const maxLagSecs = 120;
 
-async function read(server: Server, source: Source): Promise<{ value: MainnetPrice; behind: boolean }> {
+async function read(server: Server, source: Source): Promise<{ value: MainnetPrice; ledger: number; behind: boolean }> {
   const { price, timestamp } = await readSource(source, simulator(server));
   // Read after the price, so that the ledger is not behind it.
   const ledger = await ledgerTime(server), clock = Math.floor(Date.now() / 1000);
@@ -41,7 +41,7 @@ async function read(server: Server, source: Source): Promise<{ value: MainnetPri
   const found = problem(source, { price, timestamp }, now);
   if (found && found !== "stale") throw new Error("The contract returned an unusable price");
   const { maxAgeSecs, ...shown } = source;
-  return { behind, value: {
+  return { ledger, behind, value: {
     ...shown, url: "https://stellar.expert/explorer/public/contract/" + source.contract,
     price: usd(price), raw: price, timestamp: Number(timestamp), ageSecs: Number(now - timestamp), stale: found === "stale",
   } };
@@ -49,21 +49,23 @@ async function read(server: Server, source: Source): Promise<{ value: MainnetPri
 
 const publicServers = () => mainnetRpcUrls.map(url => new rpc.Server(url, { timeout: 15_000 }));
 
+// How long the other servers get once one has given a price that is not old.
+const graceMs = 1_000;
+
+// Asks all servers at once and shows the newest price, because one whose ledger has stopped can be the fastest.
 // Never rejects. A source that no server could read says so and leaves the others alone.
 export async function loadUstry(servers: Server[] = publicServers()): Promise<MainnetUstry> {
   const load = async (source: Source): Promise<Section<MainnetPrice>> => {
-    let old: MainnetPrice | undefined;
-    for (const server of servers) {
-      try {
-        const { value, behind } = await read(server, source);
-        if (!behind) return { ok: true, value };
-        if (!old || value.timestamp > old.timestamp) old = value;
-      } catch {
-        // The next server may answer.
-      }
-    }
-    // Every ledger is behind the clock, or the visitor's clock is ahead. The age then counts to the clock.
-    if (old) return { ok: true, value: old };
+    let best: Awaited<ReturnType<typeof read>> | undefined;
+    const reads = servers.map(async server => {
+      const answer = await read(server, source);
+      // With the same price, the newer ledger gives the truer age.
+      if (!best || (answer.value.timestamp - best.value.timestamp || answer.ledger - best.ledger) > 0) best = answer;
+      if (answer.behind || answer.value.stale) throw new Error("Another server may have a newer price");
+    });
+    const all = Promise.allSettled(reads);
+    await Promise.race([all, Promise.any(reads).then(() => new Promise(done => setTimeout(done, graceMs)), () => all)]);
+    if (best) return { ok: true, value: best.value };
     return { ok: false, reason: `${source.name} is not available: no public mainnet server returned a usable price` };
   };
   const [market, redStone, publishedValue] = await Promise.all(

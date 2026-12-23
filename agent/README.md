@@ -102,7 +102,7 @@ The watcher submits these findings, `FalseSnapshot` and `NavMisreport` as optimi
 
 ## USTRY mirror
 
-When `deployments/testnet.json` has `mirror.market` and `mirror.publishedValue`, each loop pass also copies two mainnet prices of USTRY to these testnet feeds. `src/mirror.ts` reads them from [Reflector DEX and the published-value contract](../shared/ustry.ts) by simulation only. It asks two public servers at once and gives up after 5 seconds. The feeds answer SEP-40 `lastprice(Other("USTRY"))` with 14 decimals and the timestamp of the source.
+When `deployments/testnet.json` has `mirror.market` and `mirror.publishedValue`, each loop pass also copies two mainnet prices of USTRY to these testnet feeds. `src/mirror.ts` reads them from [Reflector DEX and the published-value contract](../shared/ustry.ts) by simulation only. It asks two public servers at once, waits up to 5 seconds for both and takes the reading with the newest timestamp. The feeds answer SEP-40 `lastprice(Other("USTRY"))` with 14 decimals and the timestamp of the source.
 
 The feeds are two instances of this project's own [mirror contract](../contracts/README.md#ustry-mirror). Its only writer is the account given at deployment, which must be the market maker. The mirror writes when the price differs by at least 1 bp or the source's timestamp has advanced by at least 300 seconds. It refuses a price that is not positive (`not_positive`), later than the testnet ledger (`future`), older than one hour (`stale`) or older than the stored one (`older`) and logs that word as the result. The feed then keeps its last timestamp and ages.
 

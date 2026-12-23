@@ -12,18 +12,21 @@ type Request = { id: number; method: string; params: { transaction: string } };
 let closeTime: string;
 let closeTimes: Record<string, string>;
 let reply: (url: string, contract: string, method: string) => object;
+let delay: (url: string, signal: AbortSignal) => Promise<unknown> | undefined;
 let sent: { url: string; method: string }[];
 
 beforeEach(() => {
   closeTime = fixture.closeTime;
   closeTimes = {};
   reply = (_, contract, method) => ({ result: answers[contract][method] });
+  delay = () => undefined;
   sent = [];
   vi.useFakeTimers({ now: Number(closeTime) * 1000, toFake: ["Date"] });
   vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit) => {
     const url = String(input).replace(/\/$/, "");
     const { id, method, params }: Request = JSON.parse(String(init.body));
     sent.push({ url, method });
+    await delay(url, init.signal!);
     if (method === "getTransaction") return Response.json({ jsonrpc: "2.0", id, result: { status: "NOT_FOUND",
       latestLedger: fixture.latestLedger, latestLedgerCloseTime: closeTimes[url] ?? closeTime, oldestLedger: 1, oldestLedgerCloseTime: "1" } });
     const op = decode(params.transaction);
@@ -53,14 +56,53 @@ it("reads the three sources with their own time, age and link", async () => {
   expect(redStone).toMatchObject({ ok: true, value: { price: "1.084406", raw: 108440600000000n, quote: "USD", ageSecs: 33917, stale: false } });
   expect(publishedValue).toMatchObject({ ok: true, value: { price: "1.08444800287126", ageSecs: 527, stale: false } });
   expect(new Set(sent.map(s => s.method))).toEqual(new Set(["simulateTransaction", "getTransaction"]));
-  expect(sent.every(s => s.url === first)).toBe(true);
 });
 
-it("asks the second server only for what the first could not give", async () => {
-  reply = (url, contract, method) => url === first && contract === sources.market.contract
-    ? { error: { code: -32600, message: "node is down" } } : { result: answers[contract][method] };
-  expect(await loadUstry()).toMatchObject({ market: { ok: true }, redStone: { ok: true }, publishedValue: { ok: true } });
-  expect(sent.filter(s => s.url === second)).toHaveLength(3);
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
+const hang = (signal: AbortSignal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+
+// This server answers every source with the RedStone price, which is nine hours older than the market price.
+const outdated = (server: string) => (url: string, contract: string, method: string) =>
+  ({ result: answers[url === server ? sources.redStone.contract : contract][method] });
+
+it.each([
+  ["stale and faster", 0, 300],
+  ["stale and slower", 300, 0],
+])("uses the newest price when the other server is %s", async (_, staleMs, freshMs) => {
+  for (const [stale, fresh] of [[first, second], [second, first]]) {
+    reply = outdated(stale);
+    delay = url => wait(url === fresh ? freshMs : staleMs);
+    expect((await loadUstry()).market).toMatchObject({ ok: true, value: { timestamp: 1797973500, stale: false } });
+  }
+});
+
+it("waits longer than usual for the other server while the only price is stale", { timeout: 10_000 }, async () => {
+  reply = outdated(first);
+  delay = url => url === second ? wait(1_500) : undefined;
+  expect((await loadUstry()).market).toMatchObject({ ok: true, value: { timestamp: 1797973500, stale: false } });
+});
+
+it("counts the age to the newest ledger when both servers have the same price and the clock is slow", async () => {
+  vi.setSystemTime((Number(fixture.closeTime) - 86_400) * 1000);
+  closeTimes = { [second]: String(Number(closeTime) + 600) };
+  expect((await loadUstry()).market).toMatchObject({ ok: true, value: { ageSecs: 827 } });
+});
+
+it("loses only a moment to a server that never answers", async () => {
+  for (const hanging of [first, second]) {
+    delay = (url, signal) => url === hanging ? hang(signal) : undefined;
+    const start = performance.now();
+    expect(await loadUstry()).toMatchObject({ market: { ok: true }, redStone: { ok: true }, publishedValue: { ok: true } });
+    expect(performance.now() - start).toBeLessThan(2_500);
+  }
+});
+
+it("needs only one server that works", async () => {
+  for (const down of [first, second]) {
+    reply = (url, contract, method) => url === down
+      ? { error: { code: -32600, message: "node is down" } } : { result: answers[contract][method] };
+    expect(await loadUstry()).toMatchObject({ market: { ok: true }, redStone: { ok: true }, publishedValue: { ok: true } });
+  }
 });
 
 it("says that a source is not available and keeps the others", async () => {

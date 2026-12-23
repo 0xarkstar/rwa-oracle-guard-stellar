@@ -19,7 +19,11 @@ export function simulator(server: Pick<rpc.Server, "simulateTransaction">): Call
 // The keeper waits for these reads, so a server that never answers must not hold it up for long.
 const calls = mainnetRpcUrls.map(url => simulator(new rpc.Server(url, { timeout: 5_000 })));
 
-// Asks all servers at once and takes the first good answer.
+// Asks all servers at once and waits for each to answer or time out, because one whose ledger
+// has stopped can be the fastest. The newest reading counts.
 export async function readMainnet(key: SourceKey): Promise<Reading> {
-  return Promise.any(calls.map(call => readSource(sources[key], call)));
+  const reads = calls.map(call => readSource(sources[key], call));
+  const answers = (await Promise.allSettled(reads)).flatMap(read => read.status === "fulfilled" ? [read.value] : []);
+  if (!answers.length) throw new Error("No mainnet server returned a price");
+  return answers.reduce((best, answer) => answer.timestamp > best.timestamp ? answer : best);
 }
