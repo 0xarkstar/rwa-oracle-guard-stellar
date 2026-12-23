@@ -18,6 +18,9 @@ export PATH="$PWD/.tools/bin:$PATH"
 stellar --version
 ```
 
+`npm --prefix scripts run replay` puts a year of real USTRY prices through the rules, offline and
+without a key. [docs/replay.md](../docs/replay.md) has the result and its conditions.
+
 ## Bootstrap and deploy
 
 Bootstrap once to create a dedicated testnet issuer, accounts, demo market and

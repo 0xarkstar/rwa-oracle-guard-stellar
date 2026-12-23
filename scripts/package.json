@@ -11,6 +11,7 @@
     "attack": "tsx src/attack/main.ts",
     "blend": "tsx src/blend/main.ts",
     "playground": "tsx src/playground/main.ts",
+    "replay": "tsx src/replay/main.ts",
     "readme": "tsx src/readme.ts",
     "test-counts": "tsx src/testCounts.ts",
     "status": "tsx src/status.ts",
