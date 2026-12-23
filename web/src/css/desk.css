@@ -3,8 +3,8 @@
 .topbar .where { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--caution); white-space: nowrap; } .topbar .where + .feed { margin-left: 0; }
 .ours { padding: 7px var(--pad); font-size: 13.5px; line-height: 1.35; color: var(--ink-2); } .ours b { color: var(--ink); }
 
-/* Borrow: the first screen, on paper. */
-#borrow { margin-top: 0; padding-top: 6px; padding-bottom: 22px; }
+/* Borrow, on paper. */
+#borrow { margin-top: 0; padding-top: 18px; padding-bottom: 22px; }
 #borrow .lead { font-size: clamp(26px, 2.5vw, 38px); }
 #borrow .leadsub { color: var(--ink-2); max-width: none; text-wrap: wrap; margin-bottom: 14px; }
 .deal { margin: 8px 0 0; font-size: 14.5px; line-height: 1.4; } .deal div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--rule); } .deal dt { color: var(--ink-2); } .deal dd { font-weight: 700; text-align: right; }
@@ -23,7 +23,8 @@
 .cost { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 6px 30px; align-items: start; margin-top: 12px; padding: 10px 16px; border: 1.5px solid var(--rule-2); border-radius: 6px; font-size: 14px; line-height: 1.42; } .cost a { display: inline-block; padding: 4px 0; margin: -4px 0; }
 
 /* Attack: the live page's table with one band across it. */
-#attack { padding: 16px var(--pad) 20px; } #attack .leadsub { max-width: 110ch; } .claim { font-size: 17px; font-weight: 700; line-height: 1.35; margin-top: 3px; } .fools { font-size: 14px; line-height: 1.42; color: var(--chalk-2); margin-top: 8px; }
+#attack { padding: 16px var(--pad) 20px; } #attack .leadsub { max-width: 110ch; } .claim { font-size: 17px; font-weight: 700; line-height: 1.35; margin-top: 3px; } .mock { font-size: 14px; line-height: 1.4; color: var(--chalk-2); margin: 3px 0 5px; } .mock b { color: var(--amber); }
+.fools { font-size: 14px; line-height: 1.42; color: var(--chalk-2); margin-top: 8px; }
 .hero a:not(.btn) { color: var(--blue); }
 .desk .row > .same { background: var(--night-2); border-color: var(--night-rule); }
 .desk .row > .hd { padding-bottom: 9px; } .desk .hd p { font-size: 14px; line-height: 1.35; color: var(--chalk-2); margin-top: 2px; }
@@ -49,6 +50,12 @@
 .band .prog { margin: 0; grid-column: 1 / 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .band .prog li { border: 0; padding: 4px 0; align-content: start; }
 .band .say { grid-column: 1 / 3; font-size: 14px; line-height: 1.4; align-self: center; } .band .say b { display: block; font-size: 16px; color: var(--halt); }
 
+.desk .row > .yours { padding: 9px 16px; border: 1.5px dashed var(--chalk-3); border-top: 0; margin-bottom: 10px; font-size: 14px; line-height: 1.38; color: var(--chalk-2); } .yours b { color: var(--chalk); }
+/* The recorded tries, before a visitor makes one. */
+.desk .row > .rec { padding-top: 9px; padding-bottom: 10px; } .rec .did { font-size: clamp(17px, 1.9vw, 25px); font-weight: 800; line-height: 1.2; letter-spacing: -.01em; } .rec .by { font-size: 14px; line-height: 1.38; color: var(--chalk-2); margin-top: 2px; }
+.bad .did { color: var(--bad); } .good .did { color: var(--good); }
+.hero button.btn[aria-disabled="true"] { border-color: var(--night-rule); color: var(--chalk-3); }
+
 /* One square is 10 dUSD of the pool. */
 .sq { display: grid; grid-template-columns: repeat(25, minmax(0, 1fr)); gap: 2px; margin: 4px 0 8px; } .sq i { aspect-ratio: 1; border: 1px solid currentColor; opacity: .5; } .sq i.on { background: currentColor; opacity: 1; }
 .bad .sq { color: var(--bad); } .good .sq { color: var(--good); } .plainly .sq { color: var(--chalk-2); }
@@ -57,6 +64,10 @@
 .desk .end { font-size: clamp(17px, 2.5vw - 5px, 31px); } .desk .endsay { min-height: 40px; } .desk .endsay span { font-weight: 400; color: var(--chalk-2); }
 .desk + .act { justify-content: space-between; } .desk + .act p { margin: 0; text-align: left; max-width: 88ch; font-size: 14px; line-height: 1.42; } .desk + .act p b { color: var(--chalk); font-size: 15.5px; } .act .go { display: flex; gap: 10px; flex: none; }
 .hero button.btn { background: none; border-color: var(--chalk-3); color: var(--chalk); } .hero .band .btn.main { background: var(--ink); border-color: var(--ink); color: var(--paper); } .hero .band .btn.main[aria-disabled="true"] { background: var(--paper-2); border-color: var(--rule-2); color: var(--ink-3); }
+
+/* Three steps for a new pool */
+.adopt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: step; } .adopt li { counter-increment: step; border: 1.5px solid var(--rule-2); border-radius: 6px; background: var(--card); padding: 13px 16px 14px; min-width: 0; }
+.adopt h3 { font-size: 16px; font-weight: 800; line-height: 1.3; } .adopt h3::before { content: counter(step) ". "; } .adopt p { font-size: 14px; line-height: 1.45; color: var(--ink-2); margin-top: 4px; } .adopt a { display: inline-block; padding: 4px 0; margin: -4px 8px -4px 0; } #adopt .after p { max-width: 125ch; } .adopt code { font: 500 13px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
 
 /* Real prices */
 .src4 { display: grid; grid-template-columns: 1fr 1fr 1.7fr 1fr; border: 1.5px solid var(--rule-2); border-radius: 6px; background: var(--card); overflow: hidden; } .src4 > div { padding: 13px 16px; min-width: 0; border-left: 1px solid var(--rule); } .src4 > div:first-child { border: 0; }
@@ -78,8 +89,9 @@
   .band form { grid-template-columns: minmax(0, 1fr) auto; } .band .what { grid-column: 1; } .band .much { grid-column: 1 / -1; grid-row: 2; } .band .btn { grid-column: 2; } .band .say { grid-column: 1; } .band .prog { grid-column: 1 / -1; }
 }
 @media (min-width: 761px) and (max-width: 800px) { .topbar .where span { display: none; } }
-@media (max-width: 1060px) { .topbar .feed { display: none; } }
+@media (max-width: 1100px) { .topbar .feed { display: none; } }
 @media (max-width: 1100px) { .src4 { grid-template-columns: 1fr 1fr 1fr; } .src4 > .gap { grid-column: 1 / -1; order: 4; border: 0; border-top: 1px solid var(--rule); } }
+@media (max-width: 860px) { .adopt { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 980px) { .desk + .act { flex-wrap: wrap; } .cost { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 761px) and (max-width: 980px) { .desk .end { font-size: 15.5px; } .mx.desk { grid-template-columns: 84px repeat(3, minmax(0, 1fr)); column-gap: 8px; } .sq { grid-template-columns: repeat(20, minmax(0, 1fr)); } .band .btn { min-width: 0; } .band .what label { font-size: 13.5px; } }
 @media (max-width: 760px) {
@@ -87,7 +99,7 @@
   .ours { font-size: 12.5px; line-height: 1.32; padding: 5px var(--pad); }
   #borrow { padding-top: 4px; } #borrow .lead { font-size: min(24px, 6vw); } #borrow .leadsub { margin-bottom: 10px; } .deal { font-size: 14px; } .deal div { padding: 5px 0; }
   .cost { margin-top: 9px; padding: 9px 12px; font-size: 13px; }
-  #attack { padding-top: 12px; }
+  #attack { padding-top: 10px; } #attack .claim { font-size: 15.5px; } #attack .leadsub, .mock { font-size: 13px; line-height: 1.35; } .desk .row > .yours { padding: 7px 10px; font-size: 13px; } .rec .by { font-size: 12px; line-height: 1.32; } .rec .did { font-size: min(17px, 4.3vw); }
   .desk .row > .wide { grid-column: 1 / -1; }
   .desk .row > .hd { min-height: 0; padding-bottom: 6px; } .desk .hd p { font-size: 12px; line-height: 1.28; }
   .desk .row > .band { padding: 8px 10px 9px; } .band form { grid-template-columns: minmax(0, 1fr); gap: 7px; } .band .what, .band .much, .band .btn, .band .say, .band .prog { grid-column: 1; grid-row: auto; }

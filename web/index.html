@@ -4,38 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RWA Oracle Guard</title>
-<meta name="description" content="Borrow demo dollars against a tokenised US treasury on Stellar's test network, then try to drain the pools with a false price. No wallet needed.">
+<meta name="description" content="One false price cost a Stellar lending pool about $10 million. Try the same price on three pools on Stellar's test network and see which one pays. No wallet needed.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="RWA Oracle Guard">
-<meta property="og:description" content="A price guard for lending against tokenised assets on Stellar. Borrow on testnet, then try to drain the pools with a false price.">
+<meta property="og:description" content="One false price cost a Stellar lending pool about $10 million. Try the same price on three testnet pools.">
 <meta property="og:url" content="https://0xarkstar.github.io/rwa-oracle-guard-stellar/">
 <meta property="og:image" content="https://0xarkstar.github.io/rwa-oracle-guard-stellar/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The first screen of the page: borrow against a tokenised US treasury without trusting any single price.">
+<meta property="og:image:alt" content="The first screen of the page: one false price cost a Stellar lending pool about $10 million. Would your pool survive it?">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jbmono-500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
 <body>
-<a class="skip" href="#borrow">Skip to the loan</a>
+<a class="skip" href="#attack">Skip to the attack</a>
 <header class="topbar">
   <a class="brand" href="#top">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5 12.6 12 15 7-2.4 12-7.5 12-15V7L16 2Z"/><path d="M9 17h4l2-5 3 9 2-4h3"/></svg>
     <span>RWA Oracle Guard</span>
   </a>
   <nav aria-label="Sections">
-    <a href="#borrow">Borrow</a><a href="#attack">Attack</a><a href="#prices">Real prices</a><a href="#evidence">Recorded run</a><a href="#also">Also built</a>
+    <a href="#attack">Attack</a><a href="#borrow">Borrow</a><a href="#adopt">Adopt</a><a href="#prices">Real prices</a><a href="#evidence">Recorded run</a><a class="wide" href="#also">Also built</a>
   </nav>
   <p class="where">Testnet<span>, demo tokens</span></p>
   <p class="feed" id="feed" role="status"></p>
 </header>
 <main id="top">
-  <p class="ours"><b>RWA Oracle Guard: a price guard (SEP-40 oracle) for products that lend against tokenised assets.</b> It needs a market price and a published value on chain. Of Blend's pools only new ones can use it. Stellar's test network, no real money. The pools, tokens and accounts are ours. They run Blend's published code but are not Blend's pools.</p>
-  <noscript><p class="ours"><b>This page needs JavaScript.</b> RWA Oracle Guard compares a tokenised asset's market price with its published value before a lending pool on Stellar uses it, so that one false price does not empty the pool. The page lets you borrow on the test network and attack three pools. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar">Source code, records and documents</a></p></noscript>
-  <section id="borrow" class="block try" aria-labelledby="h-borrow"></section>
+  <noscript><p class="ours"><b>This page needs JavaScript.</b> RWA Oracle Guard compares a tokenised asset's market price with its published value before a lending pool on Stellar uses it, so that one false price does not empty the pool. The page lets you attack three pools on the test network and borrow from one of them. The pools and tokens are ours and hold no real money. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar">Source code, records and documents</a></p></noscript>
   <section id="attack" class="hero" aria-labelledby="h-attack"></section>
+  <section id="borrow" class="block try" aria-labelledby="h-borrow"></section>
+  <section id="adopt" class="block" aria-labelledby="h-adopt">
+    <header><h2 id="h-adopt">Opening a pool? Three steps</h2><p>An unaudited prototype. Our own pools are on testnet.</p></header>
+    <ol class="adopt">
+      <li><h3>Deploy the comparing oracle</h3><p>First the guard, with two publishers of your token's value and a copy of its market feed (<code>min_sources</code> 1 for a single feed). Register the token you lend as well, with feeds of its own. Then the contract that answers your pool. Its settings are final. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/contracts/README.md#deployment-order">The guard</a> <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/contracts/README.md#lending-at-the-lower-price">The pool's oracle</a></p></li>
+      <li><h3>Check it against the two prices</h3><p>Read its <code>lastprice</code> beside the market price and the published value. Then make one false and let the other go old, as above. Our tests do both with Blend's published pool code. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/contracts/collateral_price/src/test/pool.rs">The tests</a> <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/docs/evidence.md#the-lending-desk">Our testnet pools</a></p></li>
+      <li><h3>Name its address when you create the pool</h3><p>A Blend pool takes its oracle at creation and cannot change it later. Do not let the pool lend out the treasury token itself. From then on a keeper has to publish the value, update the price copy and call <code>observe</code>, every five minutes. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/docs/evidence.md#a-pools-oracle-address-is-fixed">Why it is fixed</a></p></li>
+    </ol>
+    <div class="after"><p><b>For USTRY, the prices a new pool needs are on the main network today: one market feed and a published value.</b> Still needed: an audit, a price copy and a keeper. <b>The weakness of a single feed:</b> a false low price that nobody trades against can liquidate borrowers after the wait. A second independent feed would be better, but we found none. This demo has two feeds with the same copy in both. Two feeds that are far apart would give the pool no price at all, not the published value. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/contracts/README.md#lending-at-the-lower-price">Rules and settings</a></p></div>
+    <p class="under"><b>This is for new pools.</b> Five pools on Stellar's main network list USTRY. Etherfuse's reads the published value, Orbit, YieldBlox and the two Blent pools read the market price, and none compares the two. On 22 December 2026 they held less than $10,000 of USTRY, CETES and TESOURO together, and four of the five refused new loans. <a href="https://github.com/0xarkstar/rwa-oracle-guard-stellar/blob/main/docs/evidence.md#state-of-the-seven-pools">State of the pools</a></p>
+    <p class="under"><b>RWA Oracle Guard is a price guard (SEP-40 oracle) for products that lend against tokenised assets.</b> It needs a market price and a published value on chain.</p>
+  </section>
   <section id="prices" class="block" aria-labelledby="h-prices"></section>
   <section id="evidence" class="hero" aria-labelledby="h-evidence" hidden></section>
   <section id="replay" class="hero" aria-labelledby="rp-title"></section>

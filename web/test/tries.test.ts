@@ -1,7 +1,7 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { causeOf, decodeOutcome, type Board, type StoredOutcome, type Try } from "../src/data/desk";
-import { answerCells, lesson, spoken, waitingCells } from "../src/ui/tries";
-import { afterFall, basisOf, depth, four, long, percent, tooOld, typedPrice } from "../src/ui/words";
+import { answerCells, lesson, recordedCells, spoken, waitingCells } from "../src/ui/tries";
+import { afterFall, basisOf, depth, four, long, percent, quiet, tooOld, typedPrice } from "../src/ui/words";
 import { outcome, token, unit } from "./fixtures/desk.mjs";
 
 const board = { waitSecs: 7_200, market: { price: 108297600000000n }, value: { price: 108437500000000n } } as Board;
@@ -54,7 +54,7 @@ it("claims no loss while the fallen collateral still covers the loan", () => {
 it("goes on lending in a small fall", () => {
   const { price, rest } = told(1.06);
   expect(price[2]).toBe("1.0790 Held 0.50% below the published value.");
-  expect(rest[2]).toMatch(/Refused\. Its limit is 104,873\. Honest loan of 103,0\d\d: paid\.$/);
+  expect(rest[2]).toMatch(/Refused\. Its limit is 104,873, nearly as much\. Honest loan of 103,0\d\d: paid\.$/);
 });
 
 it("admits that a small error gets through", () => {
@@ -73,7 +73,46 @@ it("names the limit when a slightly high price is refused", () => {
   const { tones, price, after } = told(1.1);
   expect(tones).toEqual(["plainly", "good", "good"]);
   expect(price[2]).toBe("1.0898 Held 0.50% above the published value.");
-  expect(after).toBe("The comparing pool refused this request. Its limit is 105,927.");
+  expect(after).toBe("The comparing pool refused 106,919 but would lend 105,927, nearly as much. At a price this close to the real one it goes on lending.");
+});
+
+it("says that the refusal at a price near the real one is a matter of a few dollars", () => {
+  const { rest, after } = told(1.09);
+  expect(rest[2]).toMatch(/Refused\. Its limit is 105,927, nearly as much\. Honest loan of 105,264: paid\.$/);
+  expect(after).toMatch(/^The comparing pool refused 105,947 but would lend 105,927, nearly as much\./);
+  // At the edge of the rule the two amounts speak for themselves.
+  expect(told(1.14).after).toMatch(/refused 110,8\d\d but would lend 105,4\d\d, nearly as much\. At a price this close to the real one it goes on lending\.$/);
+  // Not at a price far away, and not without a price.
+  expect(told(10).rest[2]).not.toMatch(/nearly/);
+  expect(told(0.5).after).not.toMatch(/nearly/);
+});
+
+it("shows a recorded try in short with its own price", () => {
+  const cells = (price: number) => { const { happened, tones, cells } = recordedCells(made(price)); return { happened: plain(happened), tones, cells: cells.map(plain) }; };
+  expect(cells(10)).toEqual({
+    happened: "Earlier try, recorded 22 Dec 2026: a false market price, 10.00 One transaction, all three pools: abab…abab", tones: ["bad", "good", "good"],
+    cells: ["Paid out 971,990 Price used: 10.00. The collateral is worth 129,957.", "Refused Price used: 1.0844.", "Refused Price used: 1.0844. Honest loan of 105,264: paid."],
+  });
+  expect(cells(0.5)).toMatchObject({ tones: ["good", "bad", "good"], cells: ["Refused Price used: 0.50.", "Paid out 105,400 Price used: 1.0844. The collateral is worth 60,000.", "Refused No price. Honest loan of 48,600: paused."] });
+});
+
+afterEach(() => void vi.useRealTimers());
+it("ignores presses for exactly as long as the button looks like it", () => {
+  vi.useFakeTimers();
+  const button = { off: false, setAttribute() { this.off = true; }, removeAttribute() { this.off = false; } };
+  const calm = quiet(() => [button as unknown as Element]);
+  expect([calm.pressed(), button.off]).toEqual([false, false]);
+  calm.start();
+  vi.advanceTimersByTime(1_000);
+  // Each press starts the time again.
+  expect([calm.pressed(), button.off]).toEqual([true, true]);
+  vi.advanceTimersByTime(1_499);
+  // A button that was drawn meanwhile learns that it rests.
+  button.off = false;
+  calm.show();
+  expect(button.off).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect([calm.pressed(), button.off]).toEqual([false, false]);
 });
 
 it("follows the answer and not the expectation", () => {

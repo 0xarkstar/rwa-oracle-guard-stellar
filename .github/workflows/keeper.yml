@@ -7,14 +7,18 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# One run at a time. The next scheduled run waits for the current one to end.
+# One keeper at a time: a run started while another one works waits for its end.
+# The hourly schedule keeps nothing itself. It only looks whether a keeper is there, so it must not wait.
 concurrency:
-  group: testnet-keeper
+  group: ${{ github.event_name == 'schedule' && 'testnet-keeper-watchdog' || 'testnet-keeper' }}
   cancel-in-progress: false
 jobs:
   keep:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    outputs:
+      started: ${{ steps.clock.outputs.started }}
     steps:
       - id: secret
         env:
@@ -51,9 +55,14 @@ jobs:
           umask 077
           mkdir .keys
           printf '%s' "$ROLE_KEYS" > .keys/testnet.json
+      - id: clock
+        if: steps.secret.outputs.present == 'true'
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
       # Stops itself before the job limit so that the state is always saved.
+      # A step over its limit fails, a job over its limit counts as cancelled. Only a cancel by hand may look like one.
       - id: loop
         if: steps.secret.outputs.present == 'true'
+        timeout-minutes: 335
         run: npm --prefix agent run demo:loop -- --minutes 320
       - if: always() && steps.loop.outcome != 'skipped'
         run: |
@@ -67,3 +76,37 @@ jobs:
             agent/state
             agent/evidence
           key: testnet-keeper-${{ github.run_id }}-${{ github.run_attempt }}
+  # Starts the next keeper, because the schedule can come hours late. To stop the keeper, cancel its run:
+  # then neither this job nor the schedule starts another one until somebody runs the workflow by hand.
+  next:
+    needs: keep
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          HAS_KEYS: ${{ secrets.STELLAR_TESTNET_ROLE_KEYS != '' }}
+          STARTED: ${{ needs.keep.outputs.started }}
+        run: |
+          stop() { echo "::notice::No new keeper: $1"; exit 0; }
+          workflow="repos/$GH_REPO/actions/workflows/keeper.yml"
+          [ "$HAS_KEYS" = true ] || stop "the secret STELLAR_TESTNET_ROLE_KEYS is not set."
+          state=$(gh api "$workflow" --jq .state)
+          [ "$state" = active ] || stop "the workflow is $state."
+          if [ "$EVENT" = schedule ]; then
+            last=$(gh api "$workflow/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0] // {} | "\(.status) \(.conclusion)"')
+            case "$last" in
+              "completed cancelled") stop "the last one was cancelled. Run the workflow by hand to start again." ;;
+              "completed "* | "null null") ;;
+              *) stop "one is there already ($last)." ;;
+            esac
+          # A keeper that ends early has a fault. The schedule tries again, at most once an hour.
+          elif [ $(($(date +%s) - ${STARTED:-$(date +%s)})) -lt 3600 ]; then
+            stop "this one ran for less than an hour. The schedule tries again."
+          fi
+          gh workflow run keeper.yml

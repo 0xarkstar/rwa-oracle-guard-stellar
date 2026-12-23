@@ -32,8 +32,8 @@ const sent: Record<NonNullable<Visit["pending"]>["step"], [string, string]> = {
 const stepOf: Record<LoanStep, number> = { account: 0, collateral: 1, loan: 2, repay: 0 };
 
 export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | null, reload: () => Promise<void>) {
-  const cost = `<div class="cost"><p><b>What this safety costs:</b> <span></span></p><p class="days">Replayed on USTRY's real prices from 1 Dec 2025 to 22 Dec 2026, these rules would have left borrowers without a price twice, 65 minutes in total, counted every five minutes. No fall in that time was large enough to test the wait. <a href="${replayConditions}" target="_blank" rel="noopener">Conditions</a></p></div>`;
-  root.innerHTML = `<h1 class="lead" id="h-borrow">Borrow against a tokenised US treasury without trusting any single price</h1>
+  const cost = `<div class="cost" id="cost"><p><b>What this safety costs:</b> <span></span></p><p class="days">Replayed on USTRY's real prices from 1 Dec 2025 to 22 Dec 2026, these rules would have left borrowers without a price twice, 65 minutes in total, counted every five minutes. That holds for copies that keep the last price, as in this demo. With Reflector read directly it is 31 times and 295 minutes. No fall in that time was large enough to test the wait. <a href="${replayConditions}" target="_blank" rel="noopener">Conditions</a></p></div>`;
+  root.innerHTML = `<h2 class="lead" id="h-borrow">An honest loan from the pool that compares</h2>
     <p class="leadsub">Leave dUSTRY, our demo copy of a token for US government debt, and borrow demo dollars (dUSD). The pool ${afterFall.lead}, so <a href="#attack">one price pushed up does not empty it</a>. No wallet needed.</p>
     ${d ? `<div class="tg"><div class="pick"></div><div class="pos"></div>${cost}</div>`
       : '<div class="after" id="unavailable"><p><b>Not available yet.</b> The pool for this loan is not deployed on testnet yet. The recorded run and the live guard below need nothing from it.</p></div>' + cost}<p class="vh" role="status"></p>`;
@@ -42,7 +42,7 @@ export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | n
   costs.textContent = afterFall.cost(null);
   if (!d) return () => {};
 
-  const visit: Visit = {}, calm = quiet(), known = recorded && basisOf(recorded.outcome);
+  const visit: Visit = {}, calm = quiet(() => root.querySelectorAll(".pick .btn")), known = recorded && basisOf(recorded.outcome);
   let state: State = { kind: "none" }, board: Board | null = null, position: Position | null = null, back: bigint | null = null, took: number[] = [], started = 0;
 
   const basis = (): Basis | null => board ? { market: board.market.price, value: board.value.price, price: board.price, share: lendShare(board) } : known;
@@ -59,7 +59,7 @@ export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | n
     const deal = rows([["We give you", dUSTRY], ["You leave it as collateral", price ? `worth ${cents(worth(claimed, price))}` : "…"],
       ["You borrow", `${cents(borrowed)} dUSD`], ["Interest", board ? `${(interest(board.loan) * 100).toFixed(1)}% a year` : "…"]]);
     // Read before a visitor presses, because an old copy means a refusal.
-    const age = board ? `<p class="copied">${board.stale ? `<b>Our copy of the ${copyName[board.stale]} is too old, so this pool refuses loans until the next one.</b> Repaying and the attacks below still work. ` : ""}Our copies: market price ${
+    const age = board ? `<p class="copied">${board.stale ? `<b>Our copy of the ${copyName[board.stale]} is too old, so this pool refuses loans until the next one.</b> Repaying and the attacks above still work. ` : ""}Our copies: market price ${
       span(board.now - board.market.timestamp)} old, published value ${span(board.now - board.value.timestamp)} old. They count for ${long(board.marketAgeSecs)} and ${long(board.valueAgeSecs)}.</p>` : "";
     const head = (text: string, about: string) => `<h3 class="no">${text}</h3><p class="stop">${about}</p>`;
     switch (state.kind) {
@@ -104,12 +104,12 @@ export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | n
       const old = b.stale!, [copy, limit] = old === "market" ? [b.market, b.marketAgeSecs] : [b.value, b.valueAgeSecs];
       return ["No fresh price, no loan", `<dl class="three-n">${number(`Our copy of the ${copyName[old]}`, `<b class="num">${span(b.now - copy.timestamp)}</b>`, "old")}${
         number("Limit", `<b class="num">${span(limit)}</b>`, "older than this counts as no price")}${number("Price for loans", '<b class="num far">none</b>', "until the next copy")}</dl>
-        <p class="txt"><b>Nothing is lent, not even to an honest borrower.</b> New loans start again with the next copy. Repaying and the attacks below still work. <a href="#prices">See the real prices</a></p>`];
+        <p class="txt"><b>Nothing is lent, not even to an honest borrower.</b> New loans start again with the next copy. Repaying and the attacks above still work. <a href="#prices">See the real prices</a></p>`];
     }
     const off = gap(b.market.price, b.value.price);
     const [title, text] = why === "fall" ? [afterFall.title, afterFall.text(b)] : why === "earlier" ? [afterFall.remembered, afterFall.settling(b)]
       : ["The pool has no price now", `<b>Nothing is lent, not even to an honest borrower.</b> ${esc(say(doubts(b.guard)).join(" "))}`];
-    return [title, `<dl class="three-n">${number("Market price", `<b class="num">${four(b.market.price)}</b>`, "what it last traded at")}${number("Published value", `<b class="num">${four(b.value.price)}</b>`, "what it is said to be worth")}${
+    return [title, `<dl class="three-n">${number("Market price", `<b class="num">${four(b.market.price)}</b>`, "what the market says")}${number("Published value", `<b class="num">${four(b.value.price)}</b>`, "what it is said to be worth")}${
       number("Gap", `<b class="num far">${percent(off)}</b>`, `${off < 0 ? "below" : "above"} the published value`)}</dl><p class="txt">${text}</p>`];
   }
   function right(): [className: string, html: string] {
@@ -139,6 +139,7 @@ export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | n
   }
   function show() {
     draw($(".pick"), left(), ".btn");
+    calm.show();
     const [className, html] = right();
     $(".pos").className = `pos ${className}`;
     draw($(".pos"), html);

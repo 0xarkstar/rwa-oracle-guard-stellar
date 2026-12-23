@@ -41,7 +41,7 @@ export const texts = {
   down: "The test network is not answering",
   late: "Sent, but no answer yet",
   nothing: "Nothing was sent.",
-  recorded: "The recorded try below needs no network.",
+  recorded: "The recorded tries on this page need no network.",
   // The contract takes no try whose price would leave a trace in the guard.
   tooOld: "The market price we copied is too old for this attack. Try again after the next copy. Nothing changed.",
   tooClose: "This price is too close to the published value just now. The contract could not take it back completely, so it refused the try and nothing changed. Pick one further away.",
@@ -100,15 +100,25 @@ export function draw(root: HTMLElement, html: string, next?: string) {
 }
 
 // Somebody who keeps pressing must not start the next action with the press that was meant for the last one.
-export function quiet(ms = 1500) {
-  let until = 0;
+// So the buttons rest for a moment after an answer, and they look like it: `buttons` finds them.
+export function quiet(buttons: () => Iterable<Element>, ms = 1500) {
+  let resting = false, timer: ReturnType<typeof setTimeout> | undefined;
   return {
-    start() { until = performance.now() + ms; },
+    start() {
+      clearTimeout(timer);
+      resting = true;
+      this.show();
+      timer = setTimeout(() => {
+        resting = false;
+        for (const button of buttons()) button.removeAttribute("aria-disabled");
+      }, ms);
+    },
+    // After every drawing, because a new button does not know that it rests.
+    show() { if (resting) for (const button of buttons()) button.setAttribute("aria-disabled", "true"); },
     // True while presses do not count. Each one starts the time again.
     pressed() {
-      const early = performance.now() < until;
-      if (early) this.start();
-      return early;
+      if (resting) this.start();
+      return resting;
     },
   };
 }

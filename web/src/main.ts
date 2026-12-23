@@ -83,7 +83,7 @@ select.onchange = () => openRun(select.value);
 const recorded = recordedTry(runs, desk?.desk);
 let ustry: MainnetUstry | null = null, held: Board | null = null, heldAt = 0, reading: Promise<void> | undefined;
 const drawBorrow = mountBorrow($("borrow"), desk, recorded, () => readDesk());
-const drawAttack = mountAttack($("attack"), desk, recorded, survivedBoth(runs, desk?.desk), () => void readDesk());
+const drawAttack = mountAttack($("attack"), desk, deskRuns?.tries ?? [], survivedBoth(runs, desk?.desk), () => void readDesk());
 const drawPrices = mountPrices($("prices"), desk, () => void readPrices());
 drawPrices(ustry, held);
 // One read at a time. Who asks during one waits for the next, because the first can be from before the last transaction.

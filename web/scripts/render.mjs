@@ -184,7 +184,7 @@ const deskStates = {
   "repay-failed": { act: async page => { await lend(page, "You borrowed"); await page.waitForTimeout(quiet); page.control.chain.fails = "submit"; await lend(page, "repayment did not go through"); } },
   waiting: { options: mode("ledger-waits"), act: attacked("high", "10", "Step 3 of 3") }, "fall-waiting": { options: mode("ledger-waits"), act: attacked("fall", "0.5", "Step 3 of 3") },
   result: { act: attacked("high", "10") }, fall: { act: attacked("fall", "0.5") }, covered: { act: attacked("fall", "1") }, small: { act: attacked("fall", "1.06") },
-  near: { act: attacked("high", "1.086") }, careful: { act: attacked("high", "1.1") },
+  near: { act: attacked("high", "1.086") }, nearly: { act: attacked("high", "1.09") }, careful: { act: attacked("high", "1.1") },
   long: { act: attacked("high", "999.12345678901234") }, tiny: { act: attacked("fall", "0.00000000000001") },
   "wrong-price": { act: attacked("high", "0", "Pick a price above 0") }, "wrong-way": { act: attacked("fall", "2", "below the published value") },
   "faucet-limit": { options: mode("faucet-limit"), act: attacked("high", "10", "limits how many accounts") },
@@ -362,15 +362,15 @@ async function threePools() {
   const band = page.locator("#evidence"), text = await clean(band);
   check(/^Recorded on testnet Earlier, 22 Dec 2026 /.test(text), "the recorded runs have their own band");
   check(/earlier rule, two feeds said 10\.00 for a token worth 1\.00\. 2 of 3 pools lent 95 CETES on it, the one that also read the published value refused\. Step by step/.test(text), "without the desk's runs the earlier one stands alone in one line", text);
-  const order = await page.evaluate(() => ["borrow", "attack", "prices", "evidence", "replay", "also"].map(id => document.getElementById(id).getBoundingClientRect().top));
-  check(order.every((top, i) => !i || top > order[i - 1]), "borrow, attack, prices, the recorded run, then the replay");
+  const order = await page.evaluate(() => ["attack", "borrow", "adopt", "prices", "evidence", "replay", "also"].map(id => document.getElementById(id).getBoundingClientRect().top));
+  check(order.every((top, i) => !i || top > order[i - 1]), "attack, borrow, adoption, prices, the recorded run, then the replay");
 
   const real = await open({ site: "real", state: "before" }), runsTold = await clean(real.locator("#evidence"));
   check(/^Recorded on testnet, 23 Dec 2026 .*False high price, 10\.00 Market price only: lent 971,990 dUSD against dUSTRY worth 129,967\. The other two refused\. An honest loan of 105,272 was still paid\. ?f8ad…9d00 Real fall to 0\.50 Published value only: lent 105,411 dUSD against dUSTRY now worth 60,000\. The other two refused\. An honest loan of 48,600 had to wait\. ?2e32…2166 An honest loan 50 dUSD 7db4…31a6 from the comparing pool, then paid back\. 3d8b…e780 Earlier, 22 Dec 2026/.test(runsTold),
     "the built page tells the recorded runs of the deployed desk first", runsTold);
   await real.locator("#evidence summary").click();
   check(/Nobody outside this project took part/.test(await clean(real.locator("#evidence"))), "it says what the runs do not show");
-  check(/Recorded try: a false market price, 10\.00/.test(await clean(real.locator("#attack"))) && await real.locator("#replay .runs").isHidden(), "the attack opens with the recorded try, and the earlier steps are folded");
+  check(/recorded 2\d Dec 2026: a false market price, 10\.00 .*Paid out 971,990 .*recorded 2\d Dec 2026: a real fall to 0\.50, not published yet .*Paid out 105,411/.test(await clean(real.locator("#attack"))) && await real.locator("#replay .runs").isHidden(), "the attack opens with both recorded tries, and the earlier steps are folded");
   await real.locator('#evidence [href="#replay"]').click();
   check(await real.locator("#replay .runs").isVisible(), "the link to the earlier steps opens them");
   await real.close();
@@ -526,9 +526,11 @@ async function deskLoan() {
 
   const page = await open({ site: "desk" }), { chain } = page.control;
   check(!/sample/i.test(await page.locator("body").innerText()), "nothing on the page is a sample");
-  check(await page.locator("nav a").allInnerTexts().then(t => t.join()) === "Borrow,Attack,Real prices,Recorded run,Also built", "the navigation has five links");
+  check(await page.locator("nav a").allInnerTexts().then(t => t.join()) === "Attack,Borrow,Adopt,Real prices,Recorded run,Also built", "the navigation has six links");
+  const adoption = await plain(page, "#adopt");
+  check(await page.locator(".adopt li").count() === 3 && /Register the token you lend as well.*publish the value, update the price copy and call observe.*For USTRY, the prices a new pool needs are on the main network today: one market feed and a published value\. Still needed: an audit, a price copy and a keeper\. The weakness of a single feed:/.test(adoption) && /This is for new pools\./.test(adoption), "the adoption part has three steps and says what is there, what is needed and what is weak");
   const before = await plain(page, "#borrow");
-  check(/We give you 100 dUSTRY .* worth 108\.30 You borrow 50\.00 dUSD Interest 0\.5% a year/.test(before) && /limit 87\.72 Health 1\.75/.test(before) && /fall has lasted 2 hours/.test(before) && /Replayed on USTRY.s real prices .* twice, 65 minutes in total, counted every five minutes\. No fall in that time was large enough to test the wait\. Conditions/.test(before), "the loan's terms come from the contracts", before);
+  check(/We give you 100 dUSTRY .* worth 108\.30 You borrow 50\.00 dUSD Interest 0\.5% a year/.test(before) && /limit 87\.72 Health 1\.75/.test(before) && /fall has lasted 2 hours/.test(before) && /Replayed on USTRY.s real prices .* twice, 65 minutes in total, counted every five minutes\. .* With Reflector read directly it is 31 times and 295 minutes\. No fall in that time was large enough to test the wait\. Conditions/.test(before), "the loan's terms come from the contracts", before);
   check(/Our copies: market price 3 min old, published value 41 min old\. They count for 30 minutes and 4 days\./.test(before), "both ages and their limits stand there before a press");
   chain.mode = "ledger-waits";
   await page.locator("#borrow .btn").focus();
@@ -559,11 +561,11 @@ async function deskLoan() {
     return page;
   };
   const phone = await open({ site: "desk", width: 390, height: 844 });
-  check(await phone.locator("#borrow .bar").evaluate(e => e.offsetHeight) === 34 && await phone.locator("#borrow .btn").evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), "a phone shows the loan's bar, and its button on the first screen");
+  check(await phone.locator("#borrow .bar").evaluate(e => e.offsetHeight) === 34 && await phone.locator(".band .btn").evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), "a phone shows the loan's bar, and the button of the attack on the first screen");
   await phone.close();
   await (await expect("loan-refused", /market price fell suddenly, so loans are paused\. Nothing was borrowed/, /1\.0402 .*1\.0844 .*4\.1% below/, /once the fall has lasted 2 hours/)).close();
-  await (await expect("old", /copy of the market price is too old/, /Repaying and the attacks below still work/, /26 h old Limit 30 min older than this/)).close();
-  await (await expect("value-old", /copy of the published value is too old, so this pool refuses loans/, /120 h old Limit|5 d( 0 h)? old Limit/, /Repaying and the attacks below still work/)).close();
+  await (await expect("old", /copy of the market price is too old/, /Repaying and the attacks above still work/, /26 h old Limit 30 min older than this/)).close();
+  await (await expect("value-old", /copy of the published value is too old, so this pool refuses loans/, /120 h old Limit|5 d( 0 h)? old Limit/, /Repaying and the attacks above still work/)).close();
   await (await expect("settling", /The pool still remembers a fall/, /prices of the last 50 minutes are within 10% of each other/)).close();
   await (await expect("loan-failed", /has 100 dUSTRY, but the loan failed\. Trying again uses the same account/, /Try the loan again/)).close();
   await (await expect("repay-failed", /repayment did not go through .*Your loan is still open/, /Your loan now/)).close();
@@ -576,8 +578,8 @@ async function deskLoan() {
   await lostAnswers();
   const down = await open({ site: "desk", live: "down" });
   await has(down, "#attack .band", "not answering");
-  check(/not answering Nothing was sent\. The recorded try below needs no network/.test(await plain(down, "#borrow")) && /With the prices of the recorded try .*limit 87\.72/.test(await plain(down, "#borrow"))
-    && /Recorded try: a false market price, 10\.00/.test(await plain(down, "#attack")), "without testnet the recorded try and its terms stay");
+  check(/not answering Nothing was sent\. The recorded tries on this page need no network/.test(await plain(down, "#borrow")) && /With the prices of the recorded try .*limit 87\.72/.test(await plain(down, "#borrow"))
+    && /recorded 2\d Dec 2026: a false market price, 10\.00/.test(await plain(down, "#attack")), "without testnet the recorded try and its terms stay");
   down.control.live = "now";
   await press(down, "#borrow .btn");
   await has(down, "#borrow .pick", "A loan of 50");
@@ -661,13 +663,48 @@ async function lostAnswers() {
   ]);
 }
 
+// Right after an answer a press can still be meant for the last action, so the button rests for a moment.
+// It may ignore presses only while it looks like that.
+async function restingButtons() {
+  const looksActive = (page, selector) => page.waitForFunction(s => { const e = document.querySelector(s); return e && e.getAttribute("aria-disabled") !== "true"; }, selector, { timeout: openMs, polling: 20 });
+  const pressNow = (page, selector) => page.evaluate(s => document.querySelector(s).click(), selector);
+  await Promise.all([
+    (async () => {
+      const page = await open({ site: "desk" }), { chain } = page.control;
+      await lend(page, "You borrowed");
+      await looksActive(page, "#borrow .btn");
+      await pressNow(page, "#borrow .btn");
+      const told = await plain(page, "#borrow .pick h3");
+      check(/Repaying/.test(told), "Repay takes the first press after it looks active", told);
+      if (/Repaying/.test(told)) await has(page, "#borrow .pick", "Loan repaid");
+      check(chain.sent.filter(t => t.name === "submit").length === 2, "and repays once");
+      await page.close();
+    })(),
+    ...[[".band .btn", "the attack"], ["#next", "the other attack"]].map(async ([selector, name]) => {
+      const page = await open({ site: "desk", state: "result" });
+      // Choosing the other story draws the form again. It must not wake the button.
+      if (selector !== "#next") await page.locator("[name=lie][value=fall]").evaluate(e => e.click());
+      await looksActive(page, selector);
+      await pressNow(page, selector);
+      const told = await plain(page, ".band");
+      check(/Step \d of 3/.test(told), `the button of ${name} takes the first press after it looks active`, told.slice(0, 200));
+      await page.close();
+    }),
+  ]);
+}
+
 async function deskAttack() {
   const page = await open({ site: "desk" }), { chain } = page.control, button = page.locator(".band .btn");
   const first = await plain(page, "#attack");
-  check(/Recorded try: a false market price, 10\.00/.test(first) && await page.locator("#happened .tx").getAttribute("href").then(h => h.endsWith(record.attacks[0].hash)), "the recorded try stands there before a press");
-  check(/One false price does not empty it\. Nor does one old value\./.test(first), "the claim stands there because both records show it");
+  const before = page.locator("[data-before] .tx"), hrefs = await before.evaluateAll(all => all.map(a => a.href.slice(-64)));
+  check(/recorded 2\d Dec 2026: a false market price, 10\.00 .*Paid out 971,990 Price used: 10\.00\. .*recorded 2\d Dec 2026: a real fall to 0\.50, not published yet .*Paid out 105,400 Price used: 1\.0844\. The collateral is worth 60,000/.test(first) && !/recorded 2\d Dec 2026: [^:]*107/.test(first)
+    && hrefs.join() === [record, fallRecord].map(r => r.attacks[0].hash).join() && await page.locator("#happened").isHidden(), "both recorded tries stand there before a press, with their own prices", first);
+  check(/^One false price cost a Stellar lending pool about \$10 million Would your pool survive the same price\?/.test(first) && await page.locator(".much :checked").inputValue() === "107.00", "the page opens with the incident, the question and its price");
+  check(/Either price alone fails once: .* The pool that compares both refused both times\. After the fall it had no price, so an honest loan had to wait too/.test(first), "the claim and its cost stand there because both records show them");
+  check(/1,900,000 dUSD against 120,000 dUSTRY, really worth 129,957\. That is 95% of the pool, the most it may lend/.test(first), "the request at 107 is what the pool may lend at most", await plain(page, "#ask"));
+  await page.locator('.much [value="10.00"]').evaluate(e => e.click());
   check(/both prices false together, a false market price after a real fall that nobody recorded, or a false low price held for 2 hours\. All known limits/.test(first), "and so does what can still fool it");
-  check(/971,990 dUSD against 120,000 dUSTRY, really worth 129,957\. That is the most this price allows/.test(first) && /1\.4% high/.test(first) && /9× real/.test(first), "the request follows the pool's settings", await plain(page, "#ask"));
+  check(/971,990 dUSD against 120,000 dUSTRY, really worth 129,957\. That is the most this price allows/.test(await plain(page, "#ask")) && /1\.4% high/.test(first) && /9× real/.test(first), "the request follows the pool's settings", await plain(page, "#ask"));
   await page.locator(".band .own input").fill("0");
   await page.keyboard.press("Enter");
   check(/above 0, up to 1,000/.test(await plain(page, "#fp-error")) && !chain.friendbot && await focused(page, ".band .own input"), "a price outside the limits is refused before anything is sent");
@@ -681,7 +718,8 @@ async function deskAttack() {
   check(await focused(page, "[name=lie][value=fall]") && await page.locator("[name=fp]").evaluateAll(all => all.map(e => e.value + e.checked)).then(t => t.join() === "0.80false,0.50true")
     && /105,400 dUSD against 120,000 dUSTRY, then worth 60,000\./.test(await plain(page, "#ask")), "the arrow keys choose the other story with its own prices, and the focus stays", await plain(page, "#ask"));
   await page.keyboard.press("ArrowLeft");
-  check(await focused(page, "[name=lie][value=high]") && await page.locator('.much [value="10.00"]').isChecked(), "and back again");
+  check(await focused(page, "[name=lie][value=high]") && await page.locator('.much [value="107.00"]').isChecked(), "and back again");
+  await page.locator('.much [value="10.00"]').evaluate(e => e.click());
   chain.mode = "ledger-waits";
   await button.focus();
   await page.keyboard.press("Enter");
@@ -700,6 +738,7 @@ async function deskAttack() {
   chain.mode = "answers";
   await page.waitForFunction(() => window.pressed, null, { timeout: 20_000 });
   await has(page, "#attack .desk", "Your try.*Paid out");
+  check(await page.locator("[data-before]").first().isHidden(), "an own try takes the place of the recorded ones");
   check(chain.sent.length === 1 && chain.friendbot === 1, "more presses while it runs and right after send nothing", `${chain.sent.length} sent`);
   check(await focused(page, ".band .btn"), "the focus is on the button when the answer comes");
   const cells = await page.locator('[data-cell="rest"]').allInnerTexts();
@@ -738,6 +777,29 @@ async function deskAttack() {
   const limited = await open({ site: "desk", state: "faucet-limit" });
   check(/limits how many accounts/.test(await plain(limited, "#fp-error")) && !limited.control.chain.sent.length && await limited.locator("[name=lie]").count() === 2, "a faucet limit is told, and the choice stays");
   await limited.close();
+}
+
+// The row under the button is about the visitor's own tries, also when one gets no answer.
+async function ownResult() {
+  const row = page => plain(page, ".yours"), rest = "Press the button and the answer at your price takes the place of the earlier tries below.";
+  const none = `None yet. ${rest}`, lost = `No answer to your last try. ${rest}`;
+  const page = await open({ site: "desk", state: "before" }), { chain } = page.control, before = await row(page);
+  check(before === none, "before a press the visitor has no result", before);
+  chain.mode = "faucet-limit";
+  await press(page, ".band .btn");
+  await has(page, "#fp-error", "limits how many accounts");
+  const first = await row(page);
+  check(first === lost, "a first try that fails is told as one without an answer", first);
+  await page.close();
+  const later = await open({ site: "desk", state: "result" }), own = later.locator(".yours");
+  check(await own.isHidden(), "an answer takes the place of the row");
+  later.control.chain.mode = "faucet-limit";
+  await later.waitForTimeout(quiet);
+  await press(later, ".band .btn");
+  await has(later, "#fp-error", "limits how many accounts");
+  const second = await row(later);
+  check(second === lost && await own.isVisible(), "and so is a failure after a try that succeeded", second);
+  await later.close();
 }
 
 async function alsoBuilt() {
@@ -820,7 +882,7 @@ async function resizing() {
 }
 
 try {
-  const parts = { threePools, firstScreen, fonts, replay, liveBoard, deskLoan, deskAttack, deskPrices, alsoBuilt, resizing, contrast, layout };
+  const parts = { threePools, firstScreen, fonts, replay, liveBoard, deskLoan, restingButtons, deskAttack, deskPrices, ownResult, alsoBuilt, resizing, contrast, layout };
   // Named parts only, for example: node scripts/render.mjs layout
   await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => ({ ...parts, shots, preview })[name]()));
   check(!errors.length, "no console or page errors", errors.slice(0, 5).join(" | "));

@@ -1,12 +1,12 @@
 import { attack, checkAttack, pools, requestFor, storyOf, type Board, type Desk, type Story, type Try } from "../data/desk";
 import { maxPriceUsd, parsePrice, TestnetError, told, type SendStep } from "../data/visitor";
-import { answerCells, heads, names, spoken, waitingCells, type Cells } from "./tries";
+import { answerCells, heads, names, recordedCells, spoken, waitingCells, type Cells } from "./tries";
 import { afterFall, depth, draw, four, percent, quiet, texts, whole, worth } from "./words";
 import { esc } from "./html";
 
 // What a visitor can stage, with the prices offered for it.
 const stories: Record<Story, { word: string; legend: string; chips: string[]; usual: string; go: string; next: string }> = {
-  high: { word: "False high price", legend: "False price", chips: ["1.10", "10.00", "107.00"], usual: "10.00", go: "Try to drain the pools", next: "Now let the market really fall" },
+  high: { word: "False high price", legend: "False price", chips: ["1.10", "10.00", "107.00"], usual: "107.00", go: "Try to drain the pools", next: "Now let the market really fall" },
   fall: { word: "Real fall, not published yet", legend: "New market price", chips: ["0.80", "0.50"], usual: "0.50", go: "Borrow at the old value", next: "Now fake a high price" },
 };
 const other: Record<Story, Story> = { high: "fall", fall: "high" };
@@ -23,17 +23,27 @@ const usable = (text: string) => {
 };
 const steps: [string, string][] = [["Make a throwaway account", "The test network funds it."], ["Test the request", "Nothing is sent yet."], ["Send one transaction", "Usually 5 to 10 seconds."]];
 const stepOf: Record<SendStep, number> = { funding: 0, simulating: 1, sending: 2, confirming: 2 };
-const lead = '<h2 class="lead" id="h-attack">Is it still safe when one price is false?</h2>';
+const ledger = (hash: string, text: string) => `<a href="https://horizon.stellar.org/transactions/${hash}" target="_blank" rel="noopener">${text}</a>`;
+// Amounts and times: README.md and docs/evidence.md.
+const lead = `<h1 class="lead" id="h-attack">One false price cost a Stellar lending pool about $10 million</h1>
+  <p class="claim">Would your pool survive the same price? Try it on these three.</p>
+  <p class="leadsub">On 22 February 2026 ${ledger("60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1", "one trade of 0.05 USTRY")}, a US treasury token, set its price near $107. Twelve minutes later the YieldBlox pool lent ${
+    ledger("ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff", "1,000,197 USDC")} against it, then ${ledger("3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657", "61.2 million XLM")}. BlockSec attributes the loss to <a href="https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain" target="_blank" rel="noopener">the pool's oracle configuration</a>, not Blend's core contracts.</p>
+  <p class="mock"><b>Here: Stellar's test network, demo tokens.</b> The pools are ours. They run Blend's published code but are not Blend's pools.</p>`;
 
-// "Attack": a band with one form across the table of the three pools. `proven` is whether the records show that the comparing pool survives both stories.
-export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | null, proven: boolean, reload: () => void) {
+// "Attack": the incident, then a band with one form across the table of the three pools. `tries` are the recorded ones, at most one of each story.
+// `proven` is whether the records show that each single price fails once and the comparing pool survives both stories.
+export function mountAttack(root: HTMLElement, d: Desk | null, tries: Try[], proven: boolean, reload: () => void) {
   const row = (label: string, id: string, className = "") => `<div role="row" class="row"><div role="rowheader" class="lb ${className}">${label}</div>${
     pools.map(pool => `<div role="cell" class="${className}" data-cell="${id}" data-pool="${pool}"></div>`).join("")}</div>`;
-  root.innerHTML = `${lead}${proven ? '<p class="claim">One false price does not empty it. Nor does one old value.</p>' : ""}<p class="leadsub" id="attack-sub"></p>
+  root.innerHTML = `${lead}<p class="leadsub" id="attack-sub"></p>
     <div class="mx desk" role="table" aria-label="Three pools, the same request">
       <div role="row" class="row"><div role="columnheader" class="lb"><span class="vh">Pool</span></div>${pools.map(pool => `<div role="columnheader" class="hd same"><h3>${names[pool]}</h3><p>${heads[pool]}</p></div>`).join("")}</div>
       <div role="row" class="row"><div role="rowheader" class="lb bd">Your attack</div><div role="cell" aria-colspan="3" class="band wide"></div></div>
-      ${d ? `<div role="row" class="row"><div role="rowheader" class="lb rq">What happened</div><div role="cell" aria-colspan="3" class="which wide" id="happened"></div></div>
+      ${d ? `${tries.length ? '<div role="row" class="row" data-before><div role="rowheader" class="lb rq">Your result</div><div role="cell" aria-colspan="3" class="yours wide"><b></b> Press the button and the answer at your price takes the place of the earlier tries below.</div></div>' : ""}
+      ${tries.map(recordedCells).map(({ happened, tones, cells }) => `<div role="row" class="row" data-before><div role="rowheader" class="lb rq">Recorded earlier</div><div role="cell" aria-colspan="3" class="which wide">${happened}</div></div>
+      <div role="row" class="row" data-before><div role="rowheader" class="lb ft">What the pool did</div>${cells.map((cell, i) => `<div role="cell" class="${tones[i]} rec">${cell}</div>`).join("")}</div>`).join("")}
+      <div role="row" class="row"><div role="rowheader" class="lb rq">What happened</div><div role="cell" aria-colspan="3" class="which wide" id="happened"></div></div>
       ${row("What the pool read", "reads", "rd")}${row("Price it used", "price", "pr")}${row("dUSD during the try,<br>1% per square", "rest", "ft")}` : ""}</div>
     ${d ? '<div class="act"><p id="after"></p><div class="go"></div></div><p class="fools"></p>' : ""}<p class="vh" role="status"></p>`;
   const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -46,10 +56,14 @@ export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | n
   }
 
   type Mode = { kind: "pick"; problem?: string } | { kind: "running" } | { kind: "down"; asked: boolean } | { kind: "late"; error: TestnetError };
-  let mode: Mode = { kind: "pick" }, story: Story = "high", price = stories.high.usual, mine: Try | null = null, board: Board | null = null;
+  const recorded = tries.find(t => t.outcome.story === "high") ?? null;
+  let mode: Mode = { kind: "pick" }, story: Story = "high", price = stories.high.usual, mine: Try | null = null, pressed = false, board: Board | null = null;
   let step = 0, hash: string | undefined, started = 0, took: number[] = [], timer = 0, rested = 0;
-  const calm = quiet(), main = ".band .btn";
+  const calm = quiet(() => root.querySelectorAll(".btn")), main = ".band .btn";
 
+  const paused = tries.some(t => t.outcome.story === "fall" && !t.outcome.honestLoan.paid);
+  const both = `<b>Either price alone fails once: the market price when it is false, the published value when it is old. The pool that compares both refused both times.</b> ${
+    paused ? 'After the fall it had no price, so an honest loan had to wait too. <a href="#cost">What that costs</a>. ' : ""}`;
   const cash = () => board?.cash ?? recorded?.cash ?? null;
   const value = () => board?.value.price ?? recorded?.outcome.value.price;
   function request() {
@@ -86,7 +100,7 @@ export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | n
       <button class="btn main" type="submit">${go}</button>
       <p class="wrong" id="fp-error" role="alert">${esc(mode.problem)}</p><p class="ask2" id="ask"></p></form>`;
   }
-  const drawBand = () => { draw(band, bandHtml(), ".btn"); numbers(); };
+  const drawBand = () => { draw(band, bandHtml(), ".btn"); calm.show(); numbers(); };
   // What depends on testnet changes without drawing the form again, so nobody loses what they typed.
   function numbers() {
     if (mode.kind !== "pick") return;
@@ -100,9 +114,11 @@ export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | n
     $("#ask").hidden = !!bad || !request();
   }
   function table(fresh = false) {
-    const waits = mode.kind === "running" || mode.kind === "late", shown = mine ?? recorded;
+    const waits = mode.kind === "running" || mode.kind === "late", before = !waits && !mine && tries.length > 0;
     const cells: Cells | null = waits ? waitingCells({ story, price: parsePrice(price), hash, late: mode.kind === "late", board, cash: cash() })
-      : shown && answerCells(shown, !!mine, mine ? cash() : recorded!.cash, board);
+      : mine && answerCells(mine, true, cash(), board);
+    // Until there is an own try, both recorded ones stand in its place.
+    root.querySelectorAll<HTMLElement>(".mx > .row").forEach((r, i) => { if (i > 1) r.hidden = before !== r.hasAttribute("data-before"); });
     $(".mx").classList.toggle("fresh", fresh);
     draw($("#happened"), cells?.happened ?? "<b>No try yet</b>");
     for (const id of ["reads", "price", "rest"] as const) {
@@ -111,11 +127,13 @@ export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | n
         draw(cell, !cells ? "" : id === "price" ? `<div class="got">${cells.price[i]}</div>` : cells[id][i]);
       });
     }
-    draw($("#after"), `${cells?.after ? cells.after + " " : ""}${texts.restored}`);
+    if (before) $(".yours b").textContent = pressed ? "No answer to your last try." : "None yet.";
+    draw($("#after"), `${cells?.after ? cells.after + " " : before && proven ? both : ""}${texts.restored}`);
     draw($(".go"), mine && !waits ? `<button class="btn" type="button" id="next">${stories[mine.outcome.story].next}</button>` : "");
+    calm.show();
     draw($(".fools"), afterFall.stillFools(board));
     const size = cash();
-    sub.textContent = `Three pools with the same code and settings${size ? `, ${depth(size)}` : ""}. ${same} The loan above comes from the third. Choose what goes wrong and see which pool pays out.`;
+    sub.textContent = `Three pools with the same code and settings${size ? `, ${depth(size)}` : ""}. ${same} Choose what goes wrong and see which pool pays out.`;
   }
   // After a press the answer must be on the screen, and the band stays with it. Nothing moves when it already is.
   function show() {
@@ -133,6 +151,7 @@ export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | n
 
   async function run(work: () => Promise<Try>, from: number) {
     mode = { kind: "running" };
+    pressed = true;
     [step, mine, started] = [from, null, performance.now()];
     drawBand();
     table();
@@ -198,6 +217,7 @@ export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | n
       mode = { kind: "pick" };
       // The prices change with the story, so the form is drawn again. The focus stays on the choice.
       draw(band, bandHtml(), "[name=lie]:checked");
+      calm.show();
     } else {
       price = field.value;
       if (field.type === "radio") $<HTMLInputElement>(".own input").value = "";

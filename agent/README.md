@@ -70,7 +70,11 @@ In [the run of 2026-12-22](../runs/live-mismatch-1797900500938.json) the stored 
 
 ## Scheduled keeper
 
-`.github/workflows/keeper.yml` runs `demo:loop` for 320 minutes. A new run is scheduled every hour, only one runs at a time and the next waits for the current one. GitHub can delay or drop scheduled runs, so short gaps are possible.
+`.github/workflows/keeper.yml` runs `demo:loop` for 320 minutes. Its last job then starts the next run. Only one keeper works at a time. The hourly schedule is a watchdog: it starts a keeper if none is there, for example after a run that failed or ended within an hour. GitHub can delay or drop scheduled runs, so after such a fault a gap of hours is possible.
+
+- **Stop:** cancel the run. Neither its last job nor the schedule starts another one. If a second run is waiting, cancel that one too. Disabling the workflow does not end a run that is under way, but nothing follows it.
+- **Start again:** enable the workflow if it is disabled, then run "Testnet keeper" by hand (`gh workflow run keeper.yml`).
+- **After 60 days without activity** in a public repository [GitHub disables scheduled workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows). The keeper then stops after the run under way. Enable the workflow and start it by hand.
 
 It reads the keys from the repository secret `STELLAR_TESTNET_ROLE_KEYS`. Without the secret it prints a notice and exits 0. The secret holds only the six roles the operator loads, not the issuer, admin or guardian. Leave it unset in a private copy: the keeper runs almost all day and would use up the account's GitHub Actions minutes. It can be set without printing it.
 
