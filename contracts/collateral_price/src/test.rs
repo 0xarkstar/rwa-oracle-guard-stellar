@@ -1,6 +1,7 @@
 extern crate std;
 
 mod attacks;
+mod one_feed;
 mod pool;
 mod random;
 
@@ -79,6 +80,10 @@ impl Fixture {
     }
 
     fn with(change: impl Fn(&mut guard::AssetConfig)) -> Self {
+        Self::waiting(WAIT, change)
+    }
+
+    fn waiting(wait: u64, change: impl Fn(&mut guard::AssetConfig)) -> Self {
         let env = Env::new_with_config(EnvTestConfig {
             capture_snapshot_at_drop: false,
         });
@@ -117,7 +122,7 @@ impl Fixture {
             (
                 &guard,
                 vec![&env, Asset::Stellar(collateral.clone())],
-                WAIT,
+                wait,
                 WINDOW,
                 GAP,
                 DROP,
@@ -587,7 +592,8 @@ fn the_memory_is_stored_as_long_as_the_guards_data() {
     assert_eq!(ttl, crate::TTL_TARGET);
 }
 
-/// What a shorter wait costs an attacker: false samples that nobody else's trade replaces.
+/// What a shorter wait costs an attacker: false samples that nobody else's trade replaces. A feed that
+/// repeats its last price with a new time needs only one trade, see `one_feed`.
 #[test]
 fn false_samples_needed_for_each_wait() {
     for (wait, needed) in [(3_600, 2), (7_200, 3), (14_400, 6)] {

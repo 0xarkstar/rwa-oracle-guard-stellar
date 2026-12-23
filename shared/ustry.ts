@@ -15,7 +15,7 @@ export const sources: Record<SourceKey, Source> = {
   market: {
     name: "Reflector DEX", contract: "CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M",
     quote: "USDC", maxAgeSecs: 3600,
-    about: "The price of trades on the Stellar DEX, updated every 5 minutes.",
+    about: "A market price, updated every 5 minutes. In December 2026 it follows the USTRY/USDC pool of Aquarius.",
   },
   redStone: {
     name: "RedStone", contract: "CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF",

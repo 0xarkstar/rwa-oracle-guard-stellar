@@ -598,14 +598,46 @@ max_drop_bps)`. We use 7,200, 3,000, 900 and 1,000:
 
 * **Gap, 900 s.** Three of the guard's 300-second buckets, so a keeper may miss one.
 * **Window, 50 min.** A feed serves one false sample until its `max_age_secs`, 1,800 s here. The
-  window must be longer than that plus the gap, or a single false sample could fill it.
-* **Wait, 2 h.** It comes from reasoning about the attack, not from measured falls. If nobody
-  else trades or observes, two false samples carry a low price through 1 hour, three through
-  2 hours and six through 4 hours. The wait does not run while the guard says the market is
-  closed, so it has to fit into one session.
+  window must be longer than that plus the gap, or a single false sample could fill it. A trade that the
+  feed repeats does fill it, see the next point.
+* **Wait, 2 h.** It comes from reasoning about the attack, not from measured falls. **One false
+  trade can carry a low price through it** if the feed repeats its last price with a new time while
+  nobody trades. Reflector did so [for ten hours](../docs/evidence.md#one-trade-can-stand-for-hours)
+  on 24 January 2026. On a feed that does not repeat, and with nobody else trading or observing,
+  it takes two false samples for 1 hour, three for 2 hours and six for 4 hours. A wait of 43,200 s
+  outlasts those ten hours, but a price can stand longer: the pool that Reflector's USTRY price
+  follows today went up to [35.9 hours](../docs/evidence.md#where-the-market-price-comes-from) without
+  a swap in 30 days and 69.4 hours in 90, and at most 86,400 s are accepted. **We do not recommend a
+  longer wait:** it does not rule out the false price, and it delays or stops true liquidations, as
+  the table below shows. The wait does not run while the guard says the market is closed, so it has
+  to fit into one session.
 * **Drop, 10%.** The answer can be a ninth above the market, plus the 0.5% that agreeing feeds may
   be off. A loan must still be worth less than the token, so this must stay below
   `1 - c_factor * l_factor` of the pool, 19% at 0.9 and 0.9.
+
+**How fast a fall may be.** The drop limit stops the price while the market falls by more than 10%
+within 50 minutes. A fall by a fixed amount an hour gets steeper in relation to the price the longer
+it goes on. After a long wait the price is so low that a moderate fall is over the limit, and it stays
+over it. The wait itself does not start again. We measured when Blend's pool lets a loan of 0.70 be
+liquidated in full, with one feed. The value is 1.00, the speed is in percent of the starting price,
+and the market goes on falling:
+
+| Fall per hour | Wait of 2 hours | Wait of 12 hours |
+| --- | --- | --- |
+| 2% | at 0.76 | at 0.72 |
+| 2.5% | not measured | at 0.66, a loss |
+| 3% | at 0.75 | at 0.60, a loss |
+| 4.9% | not measured | at 0.37, a loss |
+| 5% | at 0.73 | **not before the fall ends** |
+| 8% | at 0.70 | not before the fall ends |
+| 9.5% and 10% | a price, but no full liquidation before the fall ends | not before the fall ends |
+| 10.2% and more | **not before the fall ends** | not before the fall ends |
+
+With 12 hours we measured up to 6%. The rows above that follow from the rule.
+
+If the market falls by the same share of its current price every hour, both waits serve a price up to
+11.5% an hour and none at 12%. With 2 hours the loan is then still covered at 11.5%. With 12 hours it
+is covered at 2% and not at 3%.
 
 What the deployer has to ensure, because the contract cannot check it:
 
@@ -615,17 +647,23 @@ What the deployer has to ensure, because the contract cannot check it:
   600 s.
 * **Do not list a token whose value is quoted in another currency** (`Quote::Fx`, our CETES). One
   false low exchange rate would lower its value at once, and the guard does not show the quote.
-* **Set the guard's `min_sources` to at least 2.** With 1, one false feed beside a silent honest one
-  counts as a recovery and gets a loan after about 85 minutes.
+* **With two or more market feeds, set the guard's `min_sources` to at least 2.** With 1, one false
+  feed beside a silent honest one counts as a recovery and gets a loan after about 85 minutes.
+* **With a single market feed, set it to 1.** With 2, `SOURCES_LOW` never clears: a false high price
+  gives no price instead of the value, and a fall never ends in a liquidation. One feed is right only
+  if no second independent one exists and you accept that nothing contradicts it: a price held false
+  for the wait, or for the window after a fall, is served. Do not list a copy of the same feed or the
+  published value as the second. A copy adds nothing, and the value pulls the median: a market of
+  0.95 beside a value of 1.00 is served as 0.995.
 * Use a NAV quorum of two or more. With one, a stolen publisher key can write the value down,
   which stops loans at once and liquidates after the wait. The guardian has that long to halt.
 * Do not list a token that trades more rarely than every `max_age_secs` of its feeds.
 * Use a guard that refuses calls too deep in the call stack, as the one here does. Otherwise a
   stranger can keep loans stopped for the price of a transaction fee.
 
-**What holds.** Once a fall has been observed, one false moment, or one false feed beside honest ones,
-gets no loan against a price more than a ninth (with `max_drop_bps` at 10%) above the lowest price
-observed, and liquidates nobody. A test attacks this at random.
+**What holds.** Once a fall has been observed, one false moment that the feeds do not repeat, or one
+false feed beside honest ones, gets no loan against a price more than a ninth (with `max_drop_bps`
+at 10%) above the lowest price observed, and liquidates nobody. A test attacks this at random.
 
 The limits follow. In the examples the value is 1.00, the first number is the honest feed and the
 second the false one. The halt band is `nav_dev_halt_bps`, 3% in our setup.
@@ -638,20 +676,23 @@ second the false one. The halt band is `nav_dev_halt_bps`, 3% in our setup.
   1.40 give 1.00.
 * A fall that goes on after it was observed. If a false feed hides the deeper price from every
   observation, that part counts as not observed: seen at 0.95, then 0.60 and 1.40 give 1.00.
-* A market lifted in all feeds for the whole window: two false samples if nobody trades against
-  them. Without a keeper, four or five moments 900 s apart, even with honest trades in between.
-* A fall faster than `max_drop_bps` per window. There is no price until it slows. In our test 5%
-  per hour is liquidated in time, 12% per hour is not.
+* A market lifted in all feeds for the whole window: one trade if the feeds repeat it and nobody trades
+  against it, otherwise two false samples. Without a keeper, four or five moments 900 s apart, even
+  with honest trades in between.
+* A fall faster than `max_drop_bps` per window. There is no price until it slows or ends. With the
+  wait of 2 hours that is so from about 10% of the starting price an hour, with 12 hours from 5%.
 
 *Can liquidate a borrower*
 
 * A published value that is false, low and accepted by the guard. It is served at once. Only the
   publisher quorum and the guard's limit for one step bound it.
-* A false low price through the whole wait. Without another observer or trade, three samples. With
-  a keeper, one feed low all the time and the others once per `max_gap_secs`, then all feeds in
-  every bucket of the last window.
+* A false low price through the whole wait. Without another trade, one trade is enough if the
+  feeds repeat it. If they do not and nobody else observes, it takes three samples. With a keeper,
+  one feed low all the time and the others once per `max_gap_secs`, then all feeds in every bucket
+  of the last window.
 * A market that has already stood more than the halt band below the value for the whole wait. A
-  much lower false price then has to last only 50 minutes: two samples nobody trades against.
+  much lower false price then has to last only 50 minutes: one trade that the feeds
+  repeat, or two samples, if nobody trades against them.
 * A recovery that was only refreshed in the guard. It is missed if the guard's price is exactly
   the one before and another refresh in the same bucket replaces its round.
 

@@ -114,7 +114,11 @@ impl Pool {
     }
 
     pub(super) fn with(change: impl Fn(&mut guard::AssetConfig)) -> Self {
-        let f = Fixture::with(change);
+        Self::waiting(WAIT, change)
+    }
+
+    pub(super) fn waiting(wait: u64, change: impl Fn(&mut guard::AssetConfig)) -> Self {
+        let f = Fixture::waiting(wait, change);
         let env = &f.env;
         let backstop = env.register(Backstop, ());
         let id = env.register(

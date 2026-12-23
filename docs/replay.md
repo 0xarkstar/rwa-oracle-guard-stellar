@@ -22,6 +22,8 @@ Copies 5 min late                  3       80       65
 Reflector read directly           31      295       60
 Same, no round from 600 s         81      640       80
 Value at most 1 hour old           2      370      365
+One feed                           2       65       60
+One feed, wait of 12 hours         2       65       60
 
 Stops with the demo settings
 2026-02-20 20:25  60 min  NO_SOURCES
@@ -43,6 +45,8 @@ On 20 February Reflector wrote no round for an hour and a half. On 3 May its rou
 
 The published value also stood still on 20 February, for 392 minutes. The guard went on using the old one, as its limit of four days allows: 61 observes served a price on a value more than an hour old. With a limit of one hour, borrowers would have had no price for 370 minutes instead of 65.
 
+"One feed" puts the real feed in one place, with `min_sources` 1. Every observe gives the same answer as the demo settings, because the demo's two feeds are copies of this one. The wait of 12 hours instead of two changes nothing in this year, because there was no fall. What it changes in a fall is in the [contract documentation](../contracts/README.md#lending-at-the-lower-price).
+
 ## Conditions
 
 - **Data.** Every update of Reflector's USTRY price and of the published value on mainnet, [recorded in this repository](../scripts/data/ustry/README.md). The market price is in USDC, the value in US dollars. The guard treats them as equal.
@@ -54,7 +58,7 @@ The published value also stood still on 20 February, for 392 minutes. The guard 
 ## What this does not show
 
 - It is not live operation. A keeper or a copy that stops is not in it.
-- One real feed fills both places, so it does not test two independent feeds.
+- There is one real feed, in both places or in one, so it does not test two independent feeds.
 - The settings were judged on this same year. It is no forecast, and it says nothing about other tokens.
 - The market never fell more than 0.72% below the value, so no fall was ever remembered. The wait and the window after a fall are untested on real prices.
 - It takes the published value as correct, also while it is old.

@@ -40,6 +40,8 @@ export type Options = {
   direct?: boolean; directMaxAge?: number;
   // Another age limit for the published value.
   navMaxAge?: number;
+  // The real feed in one place, with min_sources 1, and another wait after a fall.
+  oneFeed?: boolean; wait?: number;
   // Moments at which a pool reads the price, and a time without any observe.
   reads?: number[]; silence?: [from: number, to: number];
   // Seconds from a five-minute mark to the observe.
@@ -50,8 +52,9 @@ export type Row = {
 };
 
 export function replay({ market, value }: Year, options: Options = {}): Row[] {
-  const { late = 0, direct, directMaxAge = Infinity, reads = [], silence = [0, 0], observeDelay = 30, navMaxAge = guardSettings.navMaxAge } = options;
-  const guard = new Guard({ ...guardSettings, navMaxAge }), oracle = new CollateralPrice(guard, priceSettings);
+  const { late = 0, direct, directMaxAge = Infinity, reads = [], silence = [0, 0], observeDelay = 30, navMaxAge = guardSettings.navMaxAge, oneFeed, wait = priceSettings.wait } = options;
+  const guard = new Guard({ ...guardSettings, navMaxAge, minSources: oneFeed ? 1 : guardSettings.minSources });
+  const oracle = new CollateralPrice(guard, { ...priceSettings, wait });
   const times: { time: number; observed: boolean }[] = reads.map(time => ({ time, observed: false }));
   for (let time = start + observeDelay; time < end; time += resolution) {
     if (time < silence[0] || time > silence[1]) times.push({ time, observed: true });
@@ -66,8 +69,8 @@ export function replay({ market, value }: Year, options: Options = {}): Row[] {
     let update: Update | undefined;
     for (; value[nextValue]?.written + late <= time; nextValue++) update = value[nextValue];
     const feed = copy && time - copy.round < directMaxAge ? { price: copy.price, timestamp: copy.round } : undefined;
-    // The one real feed fills both places.
-    guard.feeds = [feed, feed];
+    // The one real feed fills both places, unless one is asked for.
+    guard.feeds = oneFeed ? [feed] : [feed, feed];
     if (update && update.round > published) {
       guard.publishNav(update.price, update.round, time);
       published = update.round;

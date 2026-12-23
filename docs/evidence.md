@@ -145,7 +145,50 @@ The guard's comparison needs a market price and a published value on the same ch
 
 Issued is what [Horizon](https://horizon.stellar.org/assets?asset_code=USTRY&asset_issuer=GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC) counts in accounts, contracts, liquidity pools and claimable balances. We looked through the tokens listed by Reflector DEX, RedStone, Etherfuse's price contract and Precept's Chainlink adapter, so a token that none of them lists is missing here. No user outside this project reads the guard.
 
-**The market for USTRY.** On 2026-12-22 at 23:57 UTC there were 13 offers of 243,986 USTRY for USDC on Stellar's exchange, and account `GABFRF…` held 99.6% of that amount. It also held 99.9% of the 256,207 USDC offered for USTRY. Liquidity pools were not read. To repeat it, add up the `amount` of Horizon's `/offers` for the pair by `seller`.
+The guard is meant for products that lend against such tokens. [Templar's app](https://www.redstone.finance/blog/from-issuance-to-markets-pricing-rwas-on-stellar/), for example, "currently lets you borrow against deJAAA, deJTRSY, CETES, and USTRY". We have not spoken to Templar or checked whether it could use the guard.
+
+**The market for USTRY.** On 2026-12-22 at 23:57 UTC there were 13 offers of 243,986 USTRY for USDC on Stellar's exchange, and account `GABFRF…` held 99.6% of that amount. It also held 99.9% of the 256,207 USDC offered for USTRY. Liquidity pools were not read, although [Reflector's price follows one](#where-the-market-price-comes-from). To repeat it, add up the `amount` of Horizon's `/offers` for the pair by `seller`.
+
+### One market feed
+
+For USTRY one market feed on mainnet is fresh enough, Reflector DEX. With it alone and `min_sources` 1 the contracts work without a change of code. The [contract tests](../contracts/collateral_price/src/test/one_feed.rs) run this on the real guard and Blend's pool code, including the weaknesses, and the [replay](replay.md) gives the same result in every observe as with the demo's two copies. Read by simulation on 2026-12-23 at 20:09 UTC:
+
+| Part | Contract on mainnet | Answer | Age |
+| --- | --- | ---: | ---: |
+| Market price of USTRY, in USDC ([source](#where-the-market-price-comes-from)) | Reflector DEX `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M` | 1.083105 | 282 s |
+| Published value of USTRY | `CBWUSO5XZICR4FPKAQ4YDIYNZ2T26QMKUHWOSMPMWTXHFP3SJTAXGNCK`, operator unknown | 1.084552 | 283 s |
+| Published value, second source | RedStone `CA526Y2NQWGWVVQ7RFFPGAZMU66PSYJ3UC2MTVAV4ZU7OM5BOPHDXUSG`, feed `USTRY` | 1.084514 | 30,347 s |
+| Loan token USDC | Reflector CEX `CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN` | 0.999864 | 283 s |
+| Loan token USDC, second feed | the same RedStone contract, feed `USDC` | 0.999814 | 158 s |
+
+The guard, `collateral_price`, the price copy and the pool are not on mainnet.
+
+**RedStone as a publisher of the value.** Its [published settings](https://github.com/redstone-finance/redstone-oracles-monorepo/blob/88bfc0b3a13239c38ec97405a70270dae3ac9961/packages/relayer-remote-config/main/relayer-manifests-non-evm/stellarMultiFeed.json) ask for an update of USTRY, CETES and TESOURO when the price moves by 0.1% or after 43,200 seconds, 12 hours. That is within the four days for which our guards accept a value. We did not test the two sources together.
+
+RedStone's price of USTRY is a published value, not a market price. We compared 210 of its writes from 24 September to 16 December 2026 with the recorded value of the other source: they differ by at most 0.007 basis points, and no two writes were more than 12.01 hours apart. So RedStone is a backup if the other contract stops or its key is misused. It is no check on a wrong number from the issuer, because both would very likely carry it. We do not know how RedStone makes the price.
+
+**No second market feed.** We found none for USTRY, CETES or TESOURO on 23 December 2026. The Soroswap pair of USTRY and USDC is a market of its own, but it held about $93,000 and was nearly idle, with six swaps in seven days. We looked at the pools that hold nearly all of the three tokens held by contracts, and at the feeds of Reflector, RedStone, Chainlink, Pyth, Band and DIA. A feed in a contract that no list names would be missing.
+
+RedStone does not fit as one either, for USTRY because it is not a market price, and for all three because of its age. The [rule for a fall](../contracts/README.md#lending-at-the-lower-price) needs a window longer than the age limit of a feed plus the gap, and the contract refuses a window above 7,200 seconds. With `min_sources` 2 and one of the two feeds too old, a fall never ends: in the [replay's rules](../scripts/src/replay) a fall from 1.00 to 0.90 with the second feed 8 hours old gave no price in 24 hours. With two fresh feeds that agree the first price came after 120 minutes. A price of 10.00 in one of two fresh feeds gave no price for the 6 hours of the run, and in both feeds it gave the published value.
+
+### One trade can stand for hours
+
+While nobody traded, Reflector DEX kept writing rounds with the last price and a new time. The guard then sees a fresh price. On 24 January 2026 at 01:50:25 UTC [one trade](https://horizon.stellar.org/transactions/4d46ba5949591b9b25ac90861270db054cb9a51e7e8dbdd720771c0ef8bad1d9) sold 0.0416716 USTRY for 0.0439635 USDC, about $0.04. The next trade of the pair came [at 11:59:59](https://horizon.stellar.org/transactions/ed95f9fae93f285b86a89e4167055941274b3dc1067616bf3d52539fa1f8d8f1). All 121 rounds from 01:55 to 11:55 hold the same price, 1.05499908810796. This price was honest, but a false one would have stood as long. The price followed the exchange's order book then.
+
+In the [recorded year](../scripts/data/ustry/README.md) exactly the same price stood for at least 50 minutes 720 times and for at least two hours 70 times. The ten hours are the longest. **This is no upper limit.** Since June the last digits change in nearly every round, but the price does not: from 16 to 23 July it stayed within 0.1 basis points for 170 hours.
+
+### Where the market price comes from
+
+**In February 2026** Reflector's USTRY price followed the exchange's order book, as the [false trade](#background) shows. The Aquarius pool below held about 97,000 USDC then and did not have that price.
+
+**Today it follows one liquidity pool,** Aquarius USTRY/USDC, `CCX2TYR4AQTPPMTZOIMP3YIBHAYLLSTXVP47PAGTL753PCQFSKV32MIA`. By simulation on 2026-12-23 at 20:24 UTC it held 1,015,175 USTRY and 1,099,540 USDC, about $2.2 million. The ratio is 1.0831042, and Reflector gave 1.0831044, a difference of 0.002 basis points. We rebuilt the pool's reserves from its events and compared them with the recorded prices: since July at least 97.6% of the rounds in every month are within 0.1 basis points.
+
+- **A fresh time is not a fresh trade.** Reflector writes a round every five minutes. In the 30 days to 23 December the last swap in this pool was more than two hours old for 33% of the time, and at most 35.9 hours old. In 90 days the longest gap was 69.4 hours.
+- **Choose the wait knowing this.** A price can stand longer than a wait of 12 hours. The ten hours above are the time without a change in Reflector's data, the 35.9 and 69.4 hours the time without a swap in the pool. We do not recommend a longer wait than two hours, because it also [stops true liquidations](../contracts/README.md#lending-at-the-lower-price).
+- **A false price needs more capital than in February.** By calculation from the reserves, moving this pool up by 10% takes about 53,800 USDC, and down by 10% about 55,000 USTRY. That is not the cost: whoever swaps straight back loses only the fees, about 310 USDC or 310 USTRY, if nobody trades in between.
+- **The depth can leave.** One account put in 91% of the pool's USDC and can withdraw its share.
+
+To repeat the read, call `get_reserves` on the pool with the [script below](#mainnet-price-sources). Its events are at `https://amm-api.aqua.network/events/pool/`, followed by the contract.
 
 ## Mainnet price sources
 
@@ -161,9 +204,9 @@ Read on 2026-12-22 between 04:45 and 05:50 UTC with simulated calls, which send 
 | Precept deJAAA/USDC, `CBH2ITLUBJ7H5A4ZZOWCUJ6LSXSDVN3LAMKVJ3JWIQ6TT5YCYVNA2LDH` | deJAAA | `CB7HCQ5EZO74I2K52WPVZLB5CBLB4S4SPPV6NDXPHFPMKY3MI4JBJBDX` through `CBTCHY4LFA5K3SDCOSUCZWO6VNKL4M7WRVXSRCXGVJGEZTX4D3DGGI4X` | RedStone feed `deJAAA_FUNDAMENTAL/USD`, `CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF` |
 | Precept USPC/USDC, `CAQUAPB65UWMBBXGLANN7PCJ5XI6W2RKNMP6EAD3BIWD2RYEU6G755NZ` | USPC | `CBZ6MHIJ62ILVLL2KUKXVQHSCCTD7WTDH5BJKBWEIZTHHF73ETUHXXKB` through `CAYLM3UFSPQ6FILUSXOKGFDIHF4VO2LJU52E5A6PT2DRYK62LLQFFGIJ` | Chainlink NAV feed `CDMDXJAYS5IJ3AZ7DOBWQBRUQAYB4UFCFWCMMUZRJLRMX4O5RS4ABRL5` |
 
-Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, the price from the Stellar DEX. By asset:
+Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, a [market price](#where-the-market-price-comes-from). By asset:
 
-| Asset | Pools that read only the Stellar DEX | Pools that read only a published value | Pools that compare the two |
+| Asset | Pools that read only Reflector DEX | Pools that read only a published value | Pools that compare the two |
 | --- | --- | --- | --- |
 | USTRY | Orbit, YieldBlox, Blent Covered, YieldBlent | Etherfuse | none |
 | CETES | Orbit, YieldBlox, YieldBlent | Etherfuse | none |
@@ -216,7 +259,7 @@ Read on 2026-12-22 between 14:57:58 and 14:58:48 UTC, ledgers 66132015 to 661320
 | Precept deJAAA/USDC | 0, active | 10.44 deJAAA, $11 (0.95) | $4 | `acf7a128` |
 | Precept USPC/USDC | 2, on ice | 3,100,958.79 USPC, $3,232,255 (0.90) | $2,745,380 | `acf7a128` |
 
-The four pools that read the Stellar DEX (Orbit, YieldBlox and both Blent pools) hold $2,130 of these assets in total. The debt in a pool is not all lent against them, because the pools hold other collateral too. We did not list the positions, so we do not know the share. In the USPC pool all debt is USDC, and USPC is the only asset that counts as collateral.
+The four pools that read Reflector DEX (Orbit, YieldBlox and both Blent pools) hold $2,130 of these assets in total. The debt in a pool is not all lent against them, because the pools hold other collateral too. We did not list the positions, so we do not know the share. In the USPC pool all debt is USDC, and USPC is the only asset that counts as collateral.
 
 In [Blend's code](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/pool.rs#L75-L82) a status above 1 stops new loans and a status above 3 also stops deposits. We simulated a deposit and a loan at each of the seven pools, and they followed this rule: status 4 refused both with error 1206, `InvalidPoolStatus`, status 2 and 3 refused only the loan with it, and status 0 neither.
 
@@ -257,8 +300,8 @@ Five of the seven pools read an oracle that refuses a large step between two pri
 
 | Pool | Limit per step | What it limits | How we know |
 | --- | ---: | --- | --- |
-| YieldBlox | 10% | Market price, Stellar DEX | Setting read, deployed code run |
-| Blent Covered, YieldBlent | 2% | Market price, Stellar DEX | Setting read, deployed code run |
+| YieldBlox | 10% | Market price, Reflector DEX | Setting read, deployed code run |
+| Blent Covered, YieldBlent | 2% | Market price, Reflector DEX | Setting read, deployed code run |
 | Etherfuse | 5% | Published value | Setting read, deployed code run |
 | Precept deJAAA/USDC | 2% | Published value | Decoded only, not run |
 | Orbit, Precept USPC/USDC | none found | | Storage and settings read |
@@ -382,7 +425,7 @@ Options and prediction markets stop waiting at a deadline and refund. A lending 
 
 ## Limits of the parts
 
-The [README](../README.md#limits) has the limits of the lending pools. These concern the other parts and the earlier runs.
+The [README](../README.md#limits) and [All known limits](limits.md) have the limits of the lending pools. These concern the other parts and the earlier runs.
 
 - **The three-pool result holds inside the token's market hours**, weekdays 13:30 to 20:00 UTC. Outside them the guard without the NAV stops this price too, because it checks for price moves while the market is closed.
 - **The thin-market check did not fire in the attack.** For tUSTRY the guard asks for only $1 of volume and 2 trades in 24 hours. This is a demo setting that the agent's own small trades pass. A real token needs higher limits. The $1,000 limit of the [watcher](../agent/README.md#settings) only decides whether to file a challenge.

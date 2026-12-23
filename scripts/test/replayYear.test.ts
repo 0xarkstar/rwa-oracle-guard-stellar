@@ -64,7 +64,29 @@ it("counts more stops for late copies, Reflector read directly and a younger val
   expect(cases.slice(1).map(([, options]) => {
     const { stops, minutes, longest } = summary(replay(year, options));
     return [stops.length, minutes, longest];
-  })).toEqual([...Array(5).fill([3, 80, 65]), [31, 295, 60], [81, 640, 80], [2, 370, 365]]);
+  })).toEqual([...Array(5).fill([3, 80, 65]), [31, 295, 60], [81, 640, 80], [2, 370, 365], [2, 65, 60], [2, 65, 60]]);
+}, 60_000);
+
+it("serves the same with one feed as with two copies of it", () => {
+  const reads = loans, demo = replay(year, { reads });
+  expect(replay(year, { reads, oneFeed: true })).toEqual(demo);
+  // No fall in this year, so the longer wait is never used.
+  expect(replay(year, { reads, oneFeed: true, wait: 43_200 })).toEqual(demo);
+}, 60_000);
+
+// While nobody trades, Reflector repeats its last price with a new time.
+it("holds one price for ten hours on 24 January, the longest time in the year", () => {
+  const runs: { from: number; to: number }[] = [];
+  let last: bigint | undefined;
+  for (const { price, round } of year.market) {
+    if (price === last) runs.at(-1)!.to = round;
+    else runs.push({ from: round, to: round });
+    last = price;
+  }
+  const longest = runs.reduce((a, b) => b.to - b.from > a.to - a.from ? b : a);
+  expect([longest.from, longest.to].map(t => new Date(t * 1000).toISOString())).toEqual(
+    ["2026-01-24T01:55:00.000Z", "2026-01-24T11:55:00.000Z"]);
+  expect([3000, 7200, 43_200].map(secs => runs.filter(r => r.to - r.from >= secs).length)).toEqual([720, 70, 0]);
 }, 60_000);
 
 it("prints what docs/replay.md shows", () => {

@@ -15,6 +15,8 @@ export const cases: [name: string, options: Options][] = [
   ["Reflector read directly", { direct: true }],
   ["Same, no round from 600 s", { direct: true, directMaxAge: 600 }],
   ["Value at most 1 hour old", { navMaxAge: 3600 }],
+  ["One feed", { oneFeed: true }],
+  ["One feed, wait of 12 hours", { oneFeed: true, wait: 43_200 }],
 ];
 
 // The prices that a pool would have read when the two loans were taken.
