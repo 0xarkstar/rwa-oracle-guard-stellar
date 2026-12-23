@@ -586,6 +586,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "desk"
+version = "0.1.0"
+dependencies = [
+ "collateral_price",
+ "desk_feed",
+ "guard",
+ "mocks",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "desk_feed"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

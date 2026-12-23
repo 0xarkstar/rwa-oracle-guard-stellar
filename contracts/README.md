@@ -620,12 +620,15 @@ What the deployer has to ensure, because the contract cannot check it:
 * Use a NAV quorum of two or more. With one, a stolen publisher key can write the value down,
   which stops loans at once and liquidates after the wait. The guardian has that long to halt.
 * Do not list a token that trades more rarely than every `max_age_secs` of its feeds.
-* Use a guard that refuses calls too deep in the call stack. That is a separate change to the
-  guard, not part of this contract.
+* Use a guard that refuses calls too deep in the call stack, as the one here does. Otherwise a
+  stranger can keep loans stopped for the price of a transaction fee.
 
 **What holds.** Once a fall has been observed, one false moment, or one false feed beside honest ones,
-gets no loan against a price more than `max_drop_bps` above the lowest price observed, and
-liquidates nobody. A test attacks this at random. The limits:
+gets no loan against a price more than a ninth (with `max_drop_bps` at 10%) above the lowest price
+observed, and liquidates nobody. A test attacks this at random.
+
+The limits follow. In the examples the value is 1.00, the first number is the honest feed and the
+second the false one. The halt band is `nav_dev_halt_bps`, 3% in our setup.
 
 *Can cost lenders money*
 
@@ -662,6 +665,8 @@ liquidates nobody. A test attacks this at random. The limits:
 
 *Can block loans*
 
+* Any fall or odd low sample of more than `max_drop_bps`: for at least 50 minutes, and if the
+  keeper stops, for as long as nobody observes. An attacker or a thin market makes it last longer:
 * **After one odd low sample, for as long as somebody likes and at almost no cost:** one feed 1.1%
   off for one moment every 50 minutes is enough. A loan that becomes unsafe inside the band
   cannot be liquidated in that time either.

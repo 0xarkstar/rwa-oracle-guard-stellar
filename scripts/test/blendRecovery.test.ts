@@ -1,7 +1,8 @@
-import { xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair, xdr } from "@stellar/stellar-sdk";
 import { expect, it, vi } from "vitest";
 import { deployOnce } from "../src/blend/chain.js";
 import { confirmCause } from "../src/blend/refusal.js";
+import { addReserve } from "../src/blend/setup.js";
 import fixture from "./fixtures/blend.json" with { type: "json" };
 
 function network() {
@@ -62,4 +63,24 @@ it("does not confirm a cause without diagnostics", async () => {
 it("does not confirm a different cause", async () => {
   await expect(confirmCause(async () => events, "Error(Contract, #1205)", 0))
     .resolves.toMatchObject({ confirmed: false, cause: trap });
+});
+
+it("queues a reserve once, also when the first run stopped before setting it", async () => {
+  const steps: string[] = [];
+  let queued = false, stop = true;
+  const c = {
+    attempt: async () => queued ? { ok: true as const, value: null } : { ok: false as const, error: "Trap", name: "Trap", raw: "" },
+    call: async (label: string) => {
+      if (label.startsWith("set") && stop) throw new Error("stopped");
+      if (label.startsWith("queue") && queued) throw new Error("Error(Contract, #1200)");
+      steps.push(label);
+      queued = true;
+    },
+  };
+  const pool = Address.contract(Buffer.alloc(32, 1)).toString();
+  const add = () => addReserve(c, Keypair.random(), pool, "reserve", pool, xdr.ScVal.scvVoid());
+  await expect(add()).rejects.toThrow("stopped");
+  stop = false;
+  await add();
+  expect(steps).toEqual(["queue reserve", "set reserve"]);
 });

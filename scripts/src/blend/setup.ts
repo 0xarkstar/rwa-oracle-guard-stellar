@@ -15,6 +15,7 @@ import { backstop, lenderDeposit, poolSettings, reserveSettings } from "./plan.j
 const note = "Blend v2 contracts deployed by us from the Wasm hashes Blend published on testnet, " +
   "with a mock backstop token (tBLND, tBUSD). blendAdmin owns both pools.";
 
+export type PoolPlan = { pool: typeof poolSettings; reserves: typeof reserveSettings };
 function reserveArg(r: typeof reserveSettings.collateral) {
   const { supply_cap, enabled, ...numbers } = r;
   return struct({
@@ -24,7 +25,15 @@ function reserveArg(r: typeof reserveSettings.collateral) {
 }
 
 type Admin = ReturnType<typeof loadBlendKeys>["blendAdmin"];
-const deployer = (c: BlendClient, admin: Admin, save: () => void) => (label: string, saved: string | undefined,
+// Blend refuses to queue a reserve twice. If it can be set, a stopped run has queued it.
+export async function addReserve(c: Pick<BlendClient, "attempt" | "call">, admin: Admin, pool: string, name: string,
+  asset: string, config: xdr.ScVal) {
+  if (!(await c.attempt(admin.publicKey(), pool, "set_reserve", address(asset))).ok) {
+    await c.call("queue " + name, admin, pool, "queue_set_reserve", address(asset), config);
+  }
+  await c.call("set " + name, admin, pool, "set_reserve", address(asset));
+}
+export const deployer = (c: BlendClient, admin: Admin, save: () => void) => (label: string, saved: string | undefined,
   store: (id: string) => void, id: string, method: string, ...args: xdr.ScVal[]) => deployOnce(saved, {
   predict: async () => {
     const result = await c.attempt(admin.publicKey(), id, method, ...args);
@@ -37,8 +46,8 @@ const deployer = (c: BlendClient, admin: Admin, save: () => void) => (label: str
 });
 
 // Deploys a pool with the settings every pool here shares, or finishes one, until it can lend.
-export async function preparePool({ c, admin, blend, save }: {
-  c: BlendClient; admin: Admin; blend: BlendDeployment; save: () => void;
+export async function preparePool({ c, admin, blend, save, plan = { pool: poolSettings, reserves: reserveSettings } }: {
+  c: BlendClient; admin: Admin; blend: BlendDeployment; save: () => void; plan?: PoolPlan;
 }, name: string, oracle: string, saved?: string, pending?: { salt: string; store: (id: string) => void }) {
   const adminId = admin.publicKey();
   const { poolFactory, backstop: backstopId, comet } = blend;
@@ -47,17 +56,15 @@ export async function preparePool({ c, admin, blend, save }: {
   if (!pending && !saved) throw new Error(`Missing ${name} pool`);
   const pool = !pending ? saved! : await deployer(c, admin, save)(`pool factory deploy ${name}`,
     saved, pending.store, poolFactory, "deploy",
-    address(adminId), str(poolSettings.name), bytes(sha256(pending.salt)), address(oracle),
-    u32(poolSettings.bstop_rate), u32(poolSettings.max_positions), i128(poolSettings.min_collateral));
+    address(adminId), str(plan.pool.name), bytes(sha256(pending.salt)), address(oracle),
+    u32(plan.pool.bstop_rate), u32(plan.pool.max_positions), i128(plan.pool.min_collateral));
   if (await codeHash(pool) !== published.lendingPoolV2.hash || !await query(poolFactory, "is_pool", address(pool))) {
     throw new Error(`${name} pool does not run Blend's published pool code`);
   }
   const listed = await query(pool, "get_reserve_list") as string[];
   for (const kind of ["collateral", "borrowable"] as const) {
     if (listed.includes(blend[kind])) continue;
-    await c.call(`queue ${kind} reserve ${name}`, admin, pool, "queue_set_reserve",
-      address(blend[kind]), reserveArg(reserveSettings[kind]));
-    await c.call(`set ${kind} reserve ${name}`, admin, pool, "set_reserve", address(blend[kind]));
+    await addReserve(c, admin, pool, `${kind} reserve ${name}`, blend[kind], reserveArg(plan.reserves[kind]));
   }
   let backing = await query(backstopId, "pool_data", address(pool)) as { tokens: bigint; blnd: bigint; usdc: bigint };
   if (!backing.tokens) {
@@ -74,6 +81,50 @@ export async function preparePool({ c, admin, blend, save }: {
     await c.call(`set_status Active ${name}`, admin, pool, "set_status", u32(0));
   }
   return pool;
+}
+
+// Our own backstop token, pool factory and backstop, from Blend's published code. One set per admin account and salt.
+export async function prepareInstance({ c, admin, blend, save, salt = "rwa-oracle-guard" }: {
+  c: BlendClient; admin: Admin; blend: BlendDeployment; save: () => void; salt?: string;
+}) {
+  const adminId = admin.publicKey();
+  const { tBLND, tBUSD } = blend.tokens;
+
+  // Our stand-in for Blend's BLND/USDC LP token. blendAdmin issues both sides, so it needs no balance.
+  for (const asset of [new Asset("tBLND", adminId), new Asset("tBUSD", adminId)]) {
+    const sac = new Contract(asset.contractId(network.networkPassphrase));
+    if (!(await server.getLedgerEntries(sac.getFootprint())).entries.length) {
+      await c.send("deploy SAC " + asset.code, admin, Operation.createStellarAssetContract({ asset }));
+    }
+  }
+  const deploy = deployer(c, admin, save);
+  const comet = await deploy("Comet factory new_c_pool", blend.comet, id => { blend.comet = id; },
+    published.cometFactory.id, "new_c_pool",
+    bytes(sha256(salt + " comet")), address(adminId), vec([address(tBLND), address(tBUSD)]),
+    vec(backstop.weights.map(i128)), vec(backstop.balances.map(i128)), i128(backstop.fee));
+
+  // The factory and the backstop name each other, so both addresses are fixed first.
+  const salts = { poolFactory: sha256(salt + " pool factory"), backstop: sha256(salt + " backstop") };
+  const factoryId = customContractId(adminId, salts.poolFactory);
+  const backstopId = customContractId(adminId, salts.backstop);
+  const create = (label: string, hash: string, salt: Uint8Array, constructorArgs: xdr.ScVal[]) =>
+    c.send(label, admin, Operation.createCustomContract({
+      address: Address.fromString(adminId), wasmHash: Buffer.from(hash, "hex"), salt, constructorArgs,
+    }));
+  if (!await codeHash(factoryId)) {
+    await create("deploy Blend pool factory", published.poolFactoryV2.hash, salts.poolFactory, [struct({
+      backstop: address(backstopId), blnd_id: address(tBLND), pool_hash: bytes(Buffer.from(published.lendingPoolV2.hash, "hex")),
+    })]);
+  }
+  blend.poolFactory = factoryId;
+  if (!await codeHash(backstopId)) {
+    // Only emissions use the emitter. These pools have none.
+    await create("deploy Blend backstop", published.backstopV2.hash, salts.backstop, [
+      address(comet), address(published.emitter.id), address(tBLND), address(tBUSD), address(factoryId), vec([]),
+    ]);
+  }
+  blend.backstop = backstopId;
+  save();
 }
 
 export async function setup(fresh: boolean) {
@@ -106,43 +157,7 @@ export async function setup(fresh: boolean) {
   };
   if (blend.publicKeys.blendAdmin !== adminId) throw new Error("Blend role keys differ from deployments/testnet.json");
   if (cetes.contractId(network.networkPassphrase) !== blend.borrowable) throw new Error("Unexpected CETES contract");
-  const { tBLND, tBUSD } = blend.tokens;
-
-  // Our stand-in for Blend's BLND/USDC LP token. blendAdmin issues both sides, so it needs no balance.
-  for (const asset of Object.values(mocks)) {
-    const sac = new Contract(asset.contractId(network.networkPassphrase));
-    if (!(await server.getLedgerEntries(sac.getFootprint())).entries.length) {
-      await c.send("deploy SAC " + asset.code, admin, Operation.createStellarAssetContract({ asset }));
-    }
-  }
-  const deploy = deployer(c, admin, save);
-  const comet = await deploy("Comet factory new_c_pool", blend.comet, id => { blend.comet = id; },
-    published.cometFactory.id, "new_c_pool",
-    bytes(sha256("rwa-oracle-guard comet")), address(adminId), vec([address(tBLND), address(tBUSD)]),
-    vec(backstop.weights.map(i128)), vec(backstop.balances.map(i128)), i128(backstop.fee));
-
-  // The factory and the backstop name each other, so both addresses are fixed first.
-  const salts = { poolFactory: sha256("rwa-oracle-guard pool factory"), backstop: sha256("rwa-oracle-guard backstop") };
-  const factoryId = customContractId(adminId, salts.poolFactory);
-  const backstopId = customContractId(adminId, salts.backstop);
-  const create = (label: string, hash: string, salt: Uint8Array, constructorArgs: xdr.ScVal[]) =>
-    c.send(label, admin, Operation.createCustomContract({
-      address: Address.fromString(adminId), wasmHash: Buffer.from(hash, "hex"), salt, constructorArgs,
-    }));
-  if (!await codeHash(factoryId)) {
-    await create("deploy Blend pool factory", published.poolFactoryV2.hash, salts.poolFactory, [struct({
-      backstop: address(backstopId), blnd_id: address(tBLND), pool_hash: bytes(Buffer.from(published.lendingPoolV2.hash, "hex")),
-    })]);
-  }
-  blend.poolFactory = factoryId;
-  if (!await codeHash(backstopId)) {
-    // Only emissions use the emitter. These pools have none.
-    await create("deploy Blend backstop", published.backstopV2.hash, salts.backstop, [
-      address(comet), address(published.emitter.id), address(tBLND), address(tBUSD), address(factoryId), vec([]),
-    ]);
-  }
-  blend.backstop = backstopId;
-  save();
+  await prepareInstance({ c, admin, blend, save });
 
   if (fresh || !blend.pools) blend.pending ??= { salt: String(Date.now()), pools: {} };
   const pools = blend.pending?.pools ?? blend.pools!;

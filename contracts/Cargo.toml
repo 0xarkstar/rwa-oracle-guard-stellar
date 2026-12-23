@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["guard", "mocks", "challenge", "prediction_market", "perp_lite", "option_lite", "playground", "mirror", "collateral_price"]
+members = ["guard", "mocks", "challenge", "prediction_market", "perp_lite", "option_lite", "playground", "desk", "desk_feed", "collateral_price", "mirror"]
 
 [workspace.dependencies]
 soroban-sdk = "30.1.0"
