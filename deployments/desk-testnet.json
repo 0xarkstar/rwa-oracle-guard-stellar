@@ -1,0 +1,252 @@
+{
+  "note": "Demo tokens, feeds, guards and Blend pools of our own that only the desk contract uses. The admin account issues both tokens, owns the pools and supplies their dUSD.",
+  "network": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "salt": "1798005425127",
+  "admin": "GCOILVVAPHTO4HAFLTS65U36GCSASK6T4FK2P3P6VRRJIB3RXDB3VHVM",
+  "complete": true,
+  "desk": "CDOCGDSTIHYJ4YBHHJLXH3Y4YS6X7HSSQ6HHY7EHMR2Z5UJY4ER4FFJK",
+  "tokens": {
+    "dUSTRY": "CDUP26SUV3QRWEWNWJ446NAPUPMFJOFEK3LYBJGFYZLRLD5K4EYJ73LZ",
+    "dUSD": "CCCP3II25HPUZHVSXLR2G4EPHBYRMSLTTWXYIJM3C3UBC4WP67AH7RBU"
+  },
+  "mirrors": {
+    "market": "CBQ6U2JXLATN7J5LYA3R52KP5E6S6GME6OT4BR7OYCUW536LBSGACRR7",
+    "value": "CDZKQUF4FTD5PD7RM44MQC6NZNHVR36KNHQVJ72PCLD6SUJZLRZ5SA7C",
+    "writer": "GAA6Y5XR5U2PLKFQBUZQOBL25YXJRYUOMQDMAGS2FSPSCKWJ6P652EQK"
+  },
+  "feeds": {
+    "feedA": "CCCDPVLMEUUE746JGSDJON6UMBEIU33SUIV75XZR52CXJJ4WNIRJU7HJ",
+    "feedB": "CDTCGDZIMBGNHD4HGXL3BB66476QT4MBZMGBX4SV3ALRVWBR3J2YEPM2",
+    "valueFeed": "CA4DBOR2INDCH445VPQZBAEEKM4H6JABYI67THBKMKY4BX4NIVWONKZH"
+  },
+  "guards": {
+    "market": "CC2F2QKEO4YUGSYVDFQSY7NM5WEX5YU4OEZIXOWQXCIPVRC66HQHDSPV",
+    "both": "CCKZXQK4KTRONUSOUNET2CI6HP4NZT365H7F5BIRTOP62SS5WI3R7OKZ"
+  },
+  "comparing": "collateral_price",
+  "bothOracle": "CAIZR55R67IOQGH7DNHPFKZMZGHCPXWBIHKOJGTQGRVCC4K2IAFP3COX",
+  "pools": {
+    "market": "CB5WPT7XBGXIVUQUISRPFTZZEQTQ5MILCGIKHIE54YKLO6DT73YV4LAR",
+    "value": "CCKFRDCXLNVOBJ3CA7RFEX3ELYE2TPK7SZTP2PZPEBK6DBVPTJXEE3P3",
+    "both": "CBI47RYO73MHDISRG4G4EW6E4EASI3SDZAAI47AFG3FBX5DKY6KSK4S7"
+  },
+  "blend": {
+    "note": "Blend v2 contracts deployed by us from the Wasm hashes Blend published on testnet, with a mock backstop token.",
+    "publicKeys": {
+      "admin": "GCOILVVAPHTO4HAFLTS65U36GCSASK6T4FK2P3P6VRRJIB3RXDB3VHVM"
+    },
+    "tokens": {
+      "tBLND": "CAPG45WFD5WFJRF2DLI4S6X6JDFTCYRIEWCRUJVRWW7CIG2NECJSKPUA",
+      "tBUSD": "CAX5CWCRNNWPFXNZARQQFLZLHAFL2VIX43X4R5E7DIVRZBHIN54L4AFH"
+    },
+    "collateral": "CDUP26SUV3QRWEWNWJ446NAPUPMFJOFEK3LYBJGFYZLRLD5K4EYJ73LZ",
+    "borrowable": "CCCP3II25HPUZHVSXLR2G4EPHBYRMSLTTWXYIJM3C3UBC4WP67AH7RBU",
+    "setup": [],
+    "comet": "CA2RROLKL2EY3SATS6ZWDZEPKHHKGM2FBQSVKGSD7ZAR6PHTIDP73T6T",
+    "poolFactory": "CAOISNSFPM5X5Q4BLPSNC2AW7EKYE35FMFXIUDN2CTGWB6THGUN2YODZ",
+    "backstop": "CDUK5V4ZKDZQA5LZVO7IVV2ECJ5TXKTXVY6TB7S5IVUEBPP2GZGVCMI3"
+  },
+  "setup": [
+    {
+      "step": "deploy SAC dUSTRY",
+      "hash": "1723ef89ff35edc19aa2d6e63bb7c07926564b36a29435821c7ce3753292582c"
+    },
+    {
+      "step": "deploy SAC dUSD",
+      "hash": "fc5f8d9a5e2d71f9260baf461f382f9c13f4e6689c0c3c617392e1a564d71f56"
+    },
+    {
+      "step": "deploy market mirror",
+      "hash": "22bd8e69a5782e5dc7f1486f982468417f5feb91f09b6c0e972485c7e881d039"
+    },
+    {
+      "step": "deploy value mirror",
+      "hash": "b4ad1159634511a31618d713d0135c4aa26b810061b5362b951b4c3fd4e20a2b"
+    },
+    {
+      "step": "deploy feed A",
+      "hash": "2deb25cb33f2f17bb7c530fe12b00de89f1ba49914ea6fe6dcf88386940fd958"
+    },
+    {
+      "step": "deploy feed B",
+      "hash": "270cf131e8b35494162908bc377efd5af1f9519ef46620d2900028794ca6e016"
+    },
+    {
+      "step": "deploy value feed",
+      "hash": "5547dce0bcb6fdfe6068259621fbb64f9b29b10b4e5c822e1851adb920903eb4"
+    },
+    {
+      "step": "deploy market guard",
+      "hash": "b7eb0ac1d36fcee10e7f0b3e1115ab7d2e20bebe352b216ec2649332cbf742f2"
+    },
+    {
+      "step": "configure market guard",
+      "hash": "092bc3c425af6329e86ec8e38d5b4000c7dd43ac547746a55c4afe4a9cf3bf50"
+    },
+    {
+      "step": "configure market guard",
+      "hash": "def91502240d6be72ec2fd4639faadc8371f125b0ed5b8d96a77267f79ce4162"
+    },
+    {
+      "step": "nominate the desk for market guard",
+      "hash": "8a12134196a7301bdffd5a1a311a65e1905ac5fc471938d61a25ec376fd1a0cc"
+    },
+    {
+      "step": "deploy both guard",
+      "hash": "aa7504c0d966733a8854a8e2504732a4c02463a33e60ca0a95a4cb6ab6abff4c"
+    },
+    {
+      "step": "configure both guard",
+      "hash": "df9b20a486c9916e00320a32a7612dfef757e09ab5eb19e4fe8fa3d7455ed176"
+    },
+    {
+      "step": "configure both guard",
+      "hash": "5a8bbba91f8ab00d3021734d1201c6499ca690af9f0e1ca728ae0627230e356a"
+    },
+    {
+      "step": "nominate the desk for both guard",
+      "hash": "68ebf6dfeb05a2357c93d8f986ec6e762cb9337f93525840a7bea093e459ff0f"
+    },
+    {
+      "step": "deploy collateral_price",
+      "hash": "29bfcc04c83e70829a03c09e03bd5447698d723428bdf10f731b066839dda8c9"
+    },
+    {
+      "step": "deploy SAC tBLND",
+      "hash": "7b344f14a4d51c92052ae99851d182602c1a74a535085b2bcea393ff24b647c5"
+    },
+    {
+      "step": "deploy SAC tBUSD",
+      "hash": "7a913a5695c5899009dc43d7a4c7ce1dcb3f045c376b185f3cd380fb2bc6a8e8"
+    },
+    {
+      "step": "Comet factory new_c_pool",
+      "hash": "ad0e921dcd1ee5c3490675e1b7d12101dcc7b071bfd6e2b0f7fad1b1bd1c5e5c"
+    },
+    {
+      "step": "deploy Blend pool factory",
+      "hash": "7bac35e1f75fbd7d521e9b83586cf154895da29756108a514f54106f933b1599"
+    },
+    {
+      "step": "deploy Blend backstop",
+      "hash": "0a934197808ee0de0d9fb42d9113955aaf15e03f603ddcf5d8aabf15499c9a0d"
+    },
+    {
+      "step": "pool factory deploy market",
+      "hash": "6158dcb823b8c9d10c1ce7c130911d0dc9ca0b818c2f69b750f4ed6bc9e0080e"
+    },
+    {
+      "step": "queue collateral reserve market",
+      "hash": "8c2ac7d187da68feb397cbe62dcdf05605ffa3982cf12d03c7316b783dad54a5"
+    },
+    {
+      "step": "set collateral reserve market",
+      "hash": "033f57379253e3d5d056c662bdf6b05bbe3516e9359268713f53dcac528a24a1"
+    },
+    {
+      "step": "queue borrowable reserve market",
+      "hash": "0063cd119e0d15d440bbdd33dee9e43d2ef31a7ca7a1272376f4cb072ad824ac"
+    },
+    {
+      "step": "set borrowable reserve market",
+      "hash": "adc3b5f52cb819bf7bba8528e73715468dfbd511a20b4258027bcd4dd4773385"
+    },
+    {
+      "step": "backstop deposit market",
+      "hash": "c92c716e2b444408bbacd8a3b6b15a31b2ab2ef8db4ca295bb7a1f2aceae1cf2"
+    },
+    {
+      "step": "set_status Active market",
+      "hash": "5182875f2506b148d53d15bab44eb1950edc320eacbe4a353cc37d3dbc855977"
+    },
+    {
+      "step": "supply dUSD to market pool",
+      "hash": "f191f1369c1b124818cc7aadae6de6ac6ec1d1ea14f9ea17a204698c681e4911"
+    },
+    {
+      "step": "pool factory deploy value",
+      "hash": "d795c5869c1c5cd065bbbb29e84ac88ba10cffa09e5690a05c3d9572f55cbbf4"
+    },
+    {
+      "step": "queue collateral reserve value",
+      "hash": "1930ff2a5e375b0ca3daf3c7c69f24fdaffe6f0ad2fd8d219fc3cc9a44371c1b"
+    },
+    {
+      "step": "set collateral reserve value",
+      "hash": "12e0e176990ea954703e7e68eda393c56b930efcdfe2e8420a9fd511e4fc2f75"
+    },
+    {
+      "step": "queue borrowable reserve value",
+      "hash": "728cb7b4b12ec23a12083d2428c3b1ecc7f7dfdb3155590159db5752453fd17b"
+    },
+    {
+      "step": "set borrowable reserve value",
+      "hash": "e57cda260c4d143105c8aa0fcedd4d43e89f11bcb2b18a83fd59e2035f35dceb"
+    },
+    {
+      "step": "backstop deposit value",
+      "hash": "1c18ef969e4eda59c784b155c58049ca78cd54c124a54905205c0c0805734795"
+    },
+    {
+      "step": "set_status Active value",
+      "hash": "dc4df1ca70ea20b1d3ab4efb86e057f9336f8f9fcd7b89180b23939ad371d58e"
+    },
+    {
+      "step": "supply dUSD to value pool",
+      "hash": "91eb7f63eb91a30423ed6c2787c7b76a553282e34731bd8fa0f7787c3af0b711"
+    },
+    {
+      "step": "pool factory deploy both",
+      "hash": "524db70b88308b69315faa14eea90babd5f3eae9ba13d9c048ef1dda01d522f6"
+    },
+    {
+      "step": "queue collateral reserve both",
+      "hash": "519cddd90cff953733fab63ebceee0806d8ecc4486e23fa361ca1b2d0548ecf1"
+    },
+    {
+      "step": "set collateral reserve both",
+      "hash": "17a08ec5956307d9d98c16b7ff13f26b5525a87bca5b138131c2814f4d47b330"
+    },
+    {
+      "step": "queue borrowable reserve both",
+      "hash": "57ca3889c1a99edbfcb784a890f81b97a10a96520683d064891a2de7aaebc64e"
+    },
+    {
+      "step": "set borrowable reserve both",
+      "hash": "b0b1c26612a3fea375eb1af4ca0c82249d22ed0b26027ebbf963044595cad8d1"
+    },
+    {
+      "step": "mint backstop LP both",
+      "hash": "9948d4f1326fbe155f9712a0fcb6c00b1b33b94ffe75431107e11de7b850b980"
+    },
+    {
+      "step": "backstop deposit both",
+      "hash": "2cba634e62f06e0c0bf6a682176b3562e27e4adc979d22e0350c5b6ebe6cdf64"
+    },
+    {
+      "step": "set_status Active both",
+      "hash": "318bafcdbb843ba153e0a559935ddc6cf012aab7213670ea77182a0d1bb96b48"
+    },
+    {
+      "step": "supply dUSD to both pool",
+      "hash": "a9c69e052044b75a127081c60257c05437e008b1da53be493563935475885920"
+    },
+    {
+      "step": "issue dUSTRY to the desk",
+      "hash": "f84c82c9abef9f3ff47ffc396f38454db69f2b19b0b2263af1d77dc1d36cc8f8"
+    },
+    {
+      "step": "issue dUSD to the desk",
+      "hash": "67192e4f40a612b15812875b47033cf7d63e00ed439acdae65691f7ca6cf07ec"
+    },
+    {
+      "step": "upload desk",
+      "hash": "24280c07dda7b500751db02c67762619f2c73c738138ec9d2bc0b0481420df28"
+    },
+    {
+      "step": "deploy desk",
+      "hash": "74f27358bac3f1e2bbbd45139fad7964df21e4b5b10e02cd5ef2459a839899d5"
+    }
+  ]
+}

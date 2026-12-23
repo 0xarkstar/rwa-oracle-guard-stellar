@@ -36,24 +36,18 @@ button { cursor: pointer; }
 .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none; font-weight: 800; font-stretch: 110%; font-size: 18px; letter-spacing: -.01em; white-space: nowrap; }
 .brand svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; }
 .topbar nav { display: flex; gap: 2px; }
-.topbar nav a { color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 14px; padding: 8px 9px; }
+.topbar nav a { white-space: nowrap; color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 14px; padding: 8px 9px; }
 .topbar nav a:hover { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; }
 .feed { margin-left: auto; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .feed::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
 .feed.live { color: var(--normal); } .feed.live::before { background: currentColor; }
 .feed.old { color: var(--caution); } .feed.err { color: var(--halt); } .feed.err::before { border-radius: 0; background: currentColor; }
 
-.thesis { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 28px; flex-wrap: wrap; padding: 10px var(--pad); }
-.thesis h1 { font-size: 18px; font-weight: 400; line-height: 1.3; } .thesis b { font-weight: 750; }
-.thesis p { font-size: 13px; color: var(--ink-2); }
-@media (min-width: 1240px) { .thesis { flex-wrap: nowrap; align-items: center; padding-top: 5px; padding-bottom: 5px; } .thesis h1 { font-size: 17px; white-space: nowrap; } .thesis p { font-size: 12px; line-height: 1.3; } }
 
 .block { padding: 0 var(--pad); margin-top: 34px; }
 .block > header { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 20px; flex-wrap: wrap; border-top: 2px solid var(--ink); padding-top: 10px; margin-bottom: 14px; }
 .block h2 { font-size: 22px; font-weight: 800; font-stretch: 108%; letter-spacing: -.01em; line-height: 1.2; }
 .block > header p { font-size: 13.5px; color: var(--ink-2); }
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
-.split > :first-child { padding-right: 14px; } .split > :last-child { padding-left: 14px; }
 
 /* State is said three times: colour, shape, word. */
 .state { display: inline-flex; align-items: center; gap: 7px; padding: 3px 9px 3px 7px; border: 1.5px solid currentColor; border-radius: 4px; font-size: 13px; font-weight: 800; font-stretch: 108%; letter-spacing: .04em; line-height: 1.35; text-transform: uppercase; white-space: nowrap; }
@@ -67,8 +61,6 @@ button { cursor: pointer; }
 footer { margin-top: 40px; padding: 14px var(--pad) 30px; border-top: 2px solid var(--ink); font-size: 13.5px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 22px; }
 
 @media (max-width: 980px) {
-  .split { grid-template-columns: minmax(0, 1fr); }
-  .split > :first-child, .split > :last-child { padding: 0 var(--pad); }
 }
 @media (max-width: 900px) { .topbar { gap: 8px 12px; } .topbar nav .wide { display: none; } .topbar nav a { padding: 8px 6px; } }
 @media (max-width: 760px) {
@@ -78,7 +70,6 @@ footer { margin-top: 40px; padding: 14px var(--pad) 30px; border-top: 2px solid 
   .topbar nav { order: 3; width: 100%; justify-content: space-between; margin: 0 -6px; }
   .topbar nav a { padding: 9px 6px; font-size: 13.5px; font-stretch: 92%; }
   .feed { font-size: 12px; }
-  .thesis { padding-top: 6px; padding-bottom: 6px; } .thesis h1 { font-size: 15.5px; line-height: 1.25; } .thesis p { font-size: 12.5px; line-height: 1.3; }
 }
-@media (max-width: 350px) { .topbar nav a { padding: 9px 3px; font-size: 12.5px; } }
+@media (max-width: 380px) { .topbar nav a { padding: 9px 2px; font-size: 12px; font-stretch: 84%; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

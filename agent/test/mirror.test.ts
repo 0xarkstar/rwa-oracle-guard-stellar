@@ -182,10 +182,13 @@ function mainnetServers(...behaviours: Behaviour[]) {
   });
 }
 const old = { price: market.price - 5n, timestamp: market.timestamp - 7_200n };
+const future = { price: 2n * market.price, timestamp: BigInt(Math.floor(Date.now() / 1000)) + 3_600n };
 
 it.each<[string, Behaviour, Behaviour]>([
   ["the other server is stale but faster", { ms: 0, reading: old }, { ms: 300, reading: market }],
   ["the other server is stale and slower", { ms: 0, reading: market }, { ms: 300, reading: old }],
+  ["the other server's price is from the future", { ms: 0, reading: future }, { ms: 100, reading: market }],
+  ["the other server's price is zero", { ms: 0, reading: { ...market, price: 0n, timestamp: market.timestamp + 1n } }, { ms: 100, reading: market }],
   ["the other server answers with an error", { ms: 0 }, { ms: 100, reading: market }],
   ["the other server never answers", "hangs", { ms: 0, reading: market }],
 ])("reads the newest price when %s", { timeout: 15_000 }, async (_, one, two) => {
@@ -196,6 +199,15 @@ it.each<[string, Behaviour, Behaviour]>([
       expect(await readMainnet("market")).toEqual(market);
       expect(performance.now() - start).toBeLessThan(5_500);
     }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("hands on a price from the future when there is no other, so that the refusal is logged", async () => {
+  mainnetServers({ ms: 0, reading: future }, { ms: 0 });
+  try {
+    expect(await readMainnet("market")).toEqual(future);
   } finally {
     vi.unstubAllGlobals();
   }

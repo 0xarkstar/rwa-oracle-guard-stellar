@@ -18,7 +18,7 @@
 .why { font-size: 14px; line-height: 1.38; } .why li + li { margin-top: 4px; } .why .ok { color: var(--normal); font-weight: 600; }
 .why li:not(.ok) { padding-left: 14px; position: relative; } .why li:not(.ok)::before { content: ""; position: absolute; left: 1px; top: .5em; width: 6px; height: 6px; background: currentColor; }
 .recheck { font-size: 13.5px; line-height: 1.4; border-top: 1px solid var(--rule); padding-top: 9px; }
-.recheck .state { font-size: 11.5px; padding: 1px 6px 1px 5px; margin: 0 3px; vertical-align: 1px; } .recheck .glyph { width: 9px; height: 9px; }
+.recheck .state { font-size: 12px; padding: 1px 6px 1px 5px; margin: 0 3px; vertical-align: 1px; } .recheck .glyph { width: 9px; height: 9px; }
 .gauge svg, .tape svg, .dplot svg { display: block; width: 100%; overflow: visible; }
 .gauge text, .tape text { font-size: 12px; fill: var(--ink-2); }
 .gauge .num, .tape .num { font-size: 12px; }
@@ -80,4 +80,4 @@
   .dplot { min-height: 220px; flex-basis: 220px; }
   .log li { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 2px 8px; } .log .role { grid-column: 2; } .log .what { grid-column: 2; } .log .tx { grid-column: 3; grid-row: 1; }
 }
-@media (max-width: 350px) { .tape p { gap: 4px; font-size: 11px; } .tape .counts { gap: 5px; } }
+@media (max-width: 350px) { .tape p { gap: 4px; font-size: 12px; } .tape .counts { gap: 5px; } }

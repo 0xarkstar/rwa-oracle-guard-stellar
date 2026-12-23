@@ -3,7 +3,7 @@ import { chainEvents } from "../data/chainEvents";
 import { deployment } from "../data/deployment";
 import type { Challenge, Consumer, ConsumerSide } from "../data/live";
 import { runs } from "../data/runs";
-import { badge, contractUrl, day, dayHm, esc, hms, put, txLink } from "./html";
+import { badge, contractUrl, day, dayHm, esc, hms, put, txLink, repository } from "./html";
 import type { Held, Page } from "./page";
 import { claims, runCopy, shownRuns } from "./runs";
 
@@ -115,7 +115,7 @@ export function renderProtocols(root: HTMLElement, { consumers: held }: Page) {
       value ? rows.map(([kind, name]) => `<small>${name} ${cell(kind, "naive")}</small>`).join("") : cell("perp_lite", "naive")}</td></tr></tbody></table>`);
 }
 
-const repository = "https://github.com/0xarkstar/rwa-oracle-guard-stellar", film = "https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4";
+const film = "https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4";
 
 export function renderFoot(root: HTMLElement) {
   const { contracts: c, consumers } = deployment;

@@ -1,174 +1,231 @@
-import { deployment } from "../data/deployment";
-import { usd } from "../data/format";
-import {
-  attackPrice, AttackError, checkAttack, loanFactor, parsePrice, type Attack, type AttackStep,
-} from "../data/playground";
-import { answerCards, asking, lesson, progressList, spoken, stepWords, waitingCards, yours, type Progress } from "./answers";
-import { contractUrl, esc, put } from "./html";
+import { attack, checkAttack, pools, requestFor, storyOf, type Board, type Desk, type Story, type Try } from "../data/desk";
+import { maxPriceUsd, parsePrice, TestnetError, told, type SendStep } from "../data/visitor";
+import { answerCells, heads, names, spoken, waitingCells, type Cells } from "./tries";
+import { afterFall, depth, draw, four, percent, quiet, texts, whole, worth } from "./words";
+import { esc } from "./html";
 
-const chips = [["1.004", "0.4% high"], ["1.20", "20% high"], ["10.00", "our replay"], ["107.00", "Feb 2026"]];
-const near = chips[0][0], high = chips[2][0];
-const percent = (share: number) => `${Math.round(share * 100)}%`;
-// Both guards of the playground are set up this way, see scripts/src/playground/config.ts.
-const limits = "Both guards here treat the market as always open and skip the thin-market check.";
-type State =
-  | { kind: "pick" }
-  | { kind: "running" }
-  | { kind: "answered"; attack: Attack }
-  | { kind: "failed"; error: AttackError };
-
-const pressWords: Record<Progress["step"], string> = {
-  funding: "Funding", simulating: "Testing", sending: "Sending", confirming: "Sending", checking: "Checking",
+// What a visitor can stage, with the prices offered for it.
+const stories: Record<Story, { word: string; legend: string; chips: string[]; usual: string; go: string; next: string }> = {
+  high: { word: "False high price", legend: "False price", chips: ["1.10", "10.00", "107.00"], usual: "10.00", go: "Try to drain the pools", next: "Now let the market really fall" },
+  fall: { word: "Real fall, not published yet", legend: "New market price", chips: ["0.80", "0.50"], usual: "0.50", go: "Borrow at the old value", next: "Now fake a high price" },
 };
-// So long the main button ignores presses after an answer, counted from the last press.
-const quietMs = 1500;
+const other: Record<Story, Story> = { high: "fall", fall: "high" };
+// How far a chip is from the published value. 107 is the price of the attack of February 2026.
+function note(chip: string, value: bigint | undefined) {
+  if (chip === "107.00") return "2026 attack";
+  if (!value) return "";
+  const times = Number(parsePrice(chip)) / Number(value);
+  if (times < 1) return times > 0.4 && times < 0.6 ? "half" : `${percent(times - 1)} low`;
+  return times >= 2 ? `${Math.floor(times)}× real` : `${percent(times - 1)} high`;
+}
+const usable = (text: string) => {
+  try { return parsePrice(text); } catch { return null; }
+};
+const steps: [string, string][] = [["Make a throwaway account", "The test network funds it."], ["Test the request", "Nothing is sent yet."], ["Send one transaction", "Usually 5 to 10 seconds."]];
+const stepOf: Record<SendStep, number> = { funding: 0, simulating: 1, sending: 2, confirming: 2 };
+const lead = '<h2 class="lead" id="h-attack">Is it still safe when one price is false?</h2>';
 
-// "Try the attack". One form with one main button that stays in place and takes the focus when the field goes.
-export function mountAttack(root: HTMLElement) {
-  root.innerHTML = `<header><h2 id="h-try">Try the attack</h2><p>One real testnet transaction. No wallet needed.</p></header>
-    <div class="tg"><form class="pick" novalidate><h3></h3>
-      <fieldset class="choose"><legend class="vh">False price in USD</legend>
-        <p class="hint">The token is worth ${usd(parsePrice("1"))} USD by its issuer's value.</p>
-        <div class="chips">${chips.map(([price, note]) =>
-          `<label><input class="vh" type="radio" name="false-price" value="${price}"><b class="num">${price}</b> ${note}</label>`).join("")}</div>
-        <label class="own"><span>Or your own price, USD</span><input inputmode="decimal" autocomplete="off" placeholder="0.50" maxlength="20" aria-describedby="price-error"></label>
-        <p class="wrong" id="price-error" role="alert"></p>
-      </fieldset>
-      <ol class="prog"></ol><p class="hint tip"></p>
-      <button class="btn main"></button><button class="btn other" type="button">Pick another price</button>
-      <p class="foot">Your browser makes a throwaway testnet account and signs one transaction. <a href="${contractUrl(deployment.playground.contract)}" target="_blank" rel="noopener">Our contract</a> puts your price into two mock feeds and asks three oracles. No wallet, no real money.</p>
-    </form>
-    <div class="res"><div class="trio"></div><div class="after"></div></div></div><p class="vh" role="status"></p>`;
+// "Attack": a band with one form across the table of the three pools. `proven` is whether the records show that the comparing pool survives both stories.
+export function mountAttack(root: HTMLElement, d: Desk | null, recorded: Try | null, proven: boolean, reload: () => void) {
+  const row = (label: string, id: string, className = "") => `<div role="row" class="row"><div role="rowheader" class="lb ${className}">${label}</div>${
+    pools.map(pool => `<div role="cell" class="${className}" data-cell="${id}" data-pool="${pool}"></div>`).join("")}</div>`;
+  root.innerHTML = `${lead}${proven ? '<p class="claim">One false price does not empty it. Nor does one old value.</p>' : ""}<p class="leadsub" id="attack-sub"></p>
+    <div class="mx desk" role="table" aria-label="Three pools, the same request">
+      <div role="row" class="row"><div role="columnheader" class="lb"><span class="vh">Pool</span></div>${pools.map(pool => `<div role="columnheader" class="hd same"><h3>${names[pool]}</h3><p>${heads[pool]}</p></div>`).join("")}</div>
+      <div role="row" class="row"><div role="rowheader" class="lb bd">Your attack</div><div role="cell" aria-colspan="3" class="band wide"></div></div>
+      ${d ? `<div role="row" class="row"><div role="rowheader" class="lb rq">What happened</div><div role="cell" aria-colspan="3" class="which wide" id="happened"></div></div>
+      ${row("What the pool read", "reads", "rd")}${row("Price it used", "price", "pr")}${row("dUSD during the try,<br>1% per square", "rest", "ft")}` : ""}</div>
+    ${d ? '<div class="act"><p id="after"></p><div class="go"></div></div><p class="fools"></p>' : ""}<p class="vh" role="status"></p>`;
   const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
-  const form = $<HTMLFormElement>("form"), own = $<HTMLInputElement>(".own input"), wrong = $(".wrong");
-  const main = $<HTMLButtonElement>(".main"), radios = [...root.querySelectorAll<HTMLInputElement>('[type="radio"]')];
-  let state: State = { kind: "pick" }, price = high, progress: Progress | undefined, started = 0, sentAt = 0, timer = 0, quietUntil = 0;
+  const band = $(".band"), sub = $("#attack-sub");
+  const same = "They differ only in the price they trust.";
+  if (!d) {
+    sub.textContent = `Three pools with the same code and settings. ${same}`;
+    band.innerHTML = '<p class="say"><b>Not available yet</b>The three pools are not deployed on testnet yet. The recorded run below shows an earlier attack.</p>';
+    return () => {};
+  }
 
-  const typed = () => {
-    try { return usd(parsePrice(price)); } catch { return null; }
-  };
-  function tick() {
-    const now = performance.now();
-    if (state.kind === "running" && progress) {
-      if (progress.step === "funding") progress.funding = (now - started) / 1000;
-      else progress.sending = (now - sentAt) / 1000;
-      main.textContent = `${pressWords[progress.step]}, ${Math.floor((now - started) / 1000)} s`;
+  type Mode = { kind: "pick"; problem?: string } | { kind: "running" } | { kind: "down"; asked: boolean } | { kind: "late"; error: TestnetError };
+  let mode: Mode = { kind: "pick" }, story: Story = "high", price = stories.high.usual, mine: Try | null = null, board: Board | null = null;
+  let step = 0, hash: string | undefined, started = 0, took: number[] = [], timer = 0, rested = 0;
+  const calm = quiet(), main = ".band .btn";
+
+  const cash = () => board?.cash ?? recorded?.cash ?? null;
+  const value = () => board?.value.price ?? recorded?.outcome.value.price;
+  function request() {
+    const amount = usable(price);
+    if (!board || !amount) return "";
+    const { asked, capped } = requestFor(board, amount), { max_util } = board.loan.config;
+    const real = board.market.price > board.value.price ? board.market.price : board.value.price, against = `Each pool is asked for <b>${whole(asked)} dUSD against ${whole(board.deskCollateral)} dUSTRY</b>`;
+    if (storyOf(amount, board.value.price) === "fall") return `${against}, then worth ${whole(worth(board.deskCollateral, amount))}. That is the most the old value allows.`;
+    return `${against}, really worth ${whole(worth(board.deskCollateral, board.market.price))}.${
+      capped ? ` That is ${Math.round(max_util / 1e5)}% of the pool, the most it may lend.` : amount <= real ? " That is just above what the real prices allow." : " That is the most this price allows."}`;
+  }
+  // What is wrong with the chosen price, if anything.
+  function wrong() {
+    const amount = usable(price), real = value();
+    if (!amount) return `Pick a price above 0, up to ${maxPriceUsd.toLocaleString("en-US")}.`;
+    if (!real || storyOf(amount, real) === story) return "";
+    return `${story === "high" ? "A false high price is above" : "After a fall the price is below"} the published value, ${four(real)}.`;
+  }
+  function bandHtml() {
+    if (mode.kind === "running") {
+      return `<form><ol class="prog">${steps.map(([title, about], i) => `<li class="${i < step ? "done" : i === step ? "now" : "todo"}"${i === step ? ' aria-current="step"' : ""}><span>${title}<small>${about}</small></span><span class="num">${i < step ? `${took[i] ?? 0} s` : ""}</span></li>`).join("")}</ol>
+        <button class="btn main" type="submit" aria-disabled="true"><span>Step ${step + 1} of 3, <span id="secs">0</span> s</span></button><p class="ask2">You can keep reading. The answer appears below.</p></form>`;
     }
-    put($(".prog"), progress ? progressList(progress) : "");
+    if (mode.kind !== "pick") {
+      const down = mode.kind === "down";
+      return `<form><p class="say"><b>${down ? texts.down : texts.late}</b>${down ? `${texts.nothing}${recorded ? ` ${texts.recorded}` : ""}` : "Your transaction may still go through. Checking again sends nothing new."}</p><button class="btn main" type="submit">${down ? "Try again" : "Check again"}</button></form>`;
+    }
+    const { chips, legend, go } = stories[story], own = !chips.includes(price);
+    return `<form novalidate><fieldset class="what"><legend>What goes wrong?</legend><div class="chips">${Object.entries(stories).map(([key, { word }]) =>
+      `<label><input class="vh" type="radio" name="lie" value="${key}"${key === story ? " checked" : ""}>${word}</label>`).join("")}</div></fieldset>
+      <fieldset class="much"><legend>${legend}</legend><div class="chips" style="--chips:${chips.length}">${chips.map(chip =>
+      `<label><input class="vh" type="radio" name="fp" value="${chip}"${chip === price ? " checked" : ""}><b class="num">${chip}</b> <span data-note="${chip}"></span></label>`).join("")}
+      <label class="own"><span>Your own</span><input inputmode="decimal" autocomplete="off" maxlength="20" placeholder="${story === "high" ? "2.00" : "1.00"}" value="${own ? esc(price) : ""}" aria-describedby="fp-error"></label></div></fieldset>
+      <button class="btn main" type="submit">${go}</button>
+      <p class="wrong" id="fp-error" role="alert">${esc(mode.problem)}</p><p class="ask2" id="ask"></p></form>`;
   }
-  function draw() {
-    const { kind } = state, picking = kind === "pick", running = kind === "running";
-    const pending = state.kind === "failed" && state.error.pending;
-    form.dataset.kind = kind;
-    $(".choose").hidden = !picking;
-    $(".foot").hidden = !picking;
-    $(".prog").hidden = picking;
-    $(".other").hidden = kind !== "failed";
-    $("h3").innerHTML = picking ? "Pick a false price" : `Your false price: <span class="num">${state.kind === "answered" ? state.attack.attackPrice : typed()}</span>`;
-    const shown = state.kind === "answered" ? state.attack : null, halted = shown?.guardWithNav.state === "Halt";
-    $(".tip").innerHTML = shown ? `<b>Next, try ${halted ? near : high}.</b> ${halted ? "It is close to the issuer's value." : "It is far from the issuer's value."}` : "";
-    main.setAttribute("aria-disabled", String(running));
-    if (running) main.setAttribute("aria-label", "In progress");
-    else main.removeAttribute("aria-label");
-    main.textContent = picking ? `Send ${typed() ?? "your price"} to both feeds` : shown ? "Try another price" : pending ? "Check again" : "Try again";
-    put($(".trio"), shown ? answerCards(shown) : running ? waitingCards() : asking(progress?.hash ? "No answer" : "Not asked yet"));
-    // A refused or expired transaction is not on the explorer.
-    const sent = state.kind !== "failed" || ["timeout", "failed"].includes(state.error.problem);
-    const after = $(".after"), tx = progress?.hash && sent ? yours(progress.hash) : "";
-    after.classList.toggle("err", kind === "failed");
-    put(after, state.kind === "failed"
-      ? `<p>${esc(state.error.message)}${tx && ` Your transaction: ${tx}.`}${pending ? " Checking again sends nothing new." : ""}</p><a class="btn" href="#replay">See a recorded run</a>`
-      : shown ? `<p><b>${lesson(shown)}</b> All three answers come from your own transaction: ${tx}</p><p class="small">The pools of our recorded run lend at most ${percent(shown.collateralFactor * loanFactor)} of the value at that price: ${percent(shown.collateralFactor)} for the collateral, times ${percent(loanFactor)} for the loan. The amounts in the transaction count only the first ${percent(shown.collateralFactor)}. No pool is involved here. ${limits}</p>`
-      : running ? `<p><b>Usually 10 to 20 seconds.</b> ${tx ? `Your transaction: ${tx}` : "You can keep reading. The answer appears here."}</p>`
-      : `<p>The answers say what a pool would lend. No pool is involved here. ${limits}</p>`);
-    tick();
+  const drawBand = () => { draw(band, bandHtml(), ".btn"); numbers(); };
+  // What depends on testnet changes without drawing the form again, so nobody loses what they typed.
+  function numbers() {
+    if (mode.kind !== "pick") return;
+    band.querySelectorAll<HTMLElement>("[data-note]").forEach(e => { e.textContent = note(e.dataset.note!, value()); });
+    const bad = price ? wrong() : "", error = $("#fp-error"), own = $(".own input");
+    if (bad) error.textContent = bad;
+    error.hidden = !error.textContent;
+    if (bad) own.setAttribute("aria-invalid", "true");
+    else own.removeAttribute("aria-invalid");
+    draw($("#ask"), bad ? "" : request());
+    $("#ask").hidden = !!bad || !request();
   }
-  const announce = (text: string) => { $('[role="status"]').textContent = text; };
+  function table(fresh = false) {
+    const waits = mode.kind === "running" || mode.kind === "late", shown = mine ?? recorded;
+    const cells: Cells | null = waits ? waitingCells({ story, price: parsePrice(price), hash, late: mode.kind === "late", board, cash: cash() })
+      : shown && answerCells(shown, !!mine, mine ? cash() : recorded!.cash, board);
+    $(".mx").classList.toggle("fresh", fresh);
+    draw($("#happened"), cells?.happened ?? "<b>No try yet</b>");
+    for (const id of ["reads", "price", "rest"] as const) {
+      root.querySelectorAll<HTMLElement>(`[data-cell="${id}"]`).forEach((cell, i) => {
+        cell.className = `${cells?.tones[i] ?? "plainly"} ${{ reads: "rd", price: "pr", rest: "ft" }[id]}`;
+        draw(cell, !cells ? "" : id === "price" ? `<div class="got">${cells.price[i]}</div>` : cells[id][i]);
+      });
+    }
+    draw($("#after"), `${cells?.after ? cells.after + " " : ""}${texts.restored}`);
+    draw($(".go"), mine && !waits ? `<button class="btn" type="button" id="next">${stories[mine.outcome.story].next}</button>` : "");
+    draw($(".fools"), afterFall.stillFools(board));
+    const size = cash();
+    sub.textContent = `Three pools with the same code and settings${size ? `, ${depth(size)}` : ""}. ${same} The loan above comes from the third. Choose what goes wrong and see which pool pays out.`;
+  }
+  // After a press the answer must be on the screen, and the band stays with it. Nothing moves when it already is.
+  function show() {
+    const top = band.getBoundingClientRect().top - document.querySelector<HTMLElement>(".topbar")!.offsetHeight - 8;
+    const below = $(".mx").getBoundingClientRect().bottom - innerHeight + 8, by = top < 0 ? top : below > 0 ? Math.min(top, below) : 0;
+    rested = scrollY + by;
+    if (by) scrollBy({ top: by, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+  const announce = (text: string) => { $(':scope > [role="status"]').textContent = text; };
+  const seconds = () => Math.floor((performance.now() - started) / 1000);
+  function tick() {
+    const secs = band.querySelector("#secs");
+    if (secs) secs.textContent = String(seconds());
+  }
 
-  async function run(work: () => Promise<Attack>) {
-    state = { kind: "running" };
-    started = performance.now();
-    draw();
-    clearInterval(timer);
+  async function run(work: () => Promise<Try>, from: number) {
+    mode = { kind: "running" };
+    [step, mine, started] = [from, null, performance.now()];
+    drawBand();
+    table();
+    show();
     timer = window.setInterval(tick, 250);
     try {
-      const attack = await work();
-      tick();
-      progress = { ...progress!, end: "done" };
-      state = { kind: "answered", attack };
-      quietUntil = performance.now() + quietMs;
-      announce(spoken(attack));
+      mine = await work();
+      mode = { kind: "pick" };
+      announce(spoken(mine.outcome));
     } catch (error) {
-      tick();
-      progress = { ...progress!, end: "failed" };
-      state = { kind: "failed", error: error instanceof AttackError ? error : new AttackError("network", "Something went wrong on this page. Try again.") };
-      announce(state.error.message);
+      const known = told(error), message = known.problem !== "unrestored" ? known.message
+        // The contract does not say why it could not take the price back. Our copies tell only these two.
+        : board?.stale === "market" ? texts.tooOld : board && board.price !== null ? texts.tooClose : known.message;
+      mode = known.pending ? { kind: "late", error: known } : known.problem === "network" && !hash && !known.hash ? { kind: "down", asked: true } : { kind: "pick", problem: message };
+      announce(mode.kind === "down" ? texts.down : message);
     }
     clearInterval(timer);
-    draw();
+    calm.start();
+    drawBand();
+    table(!!mine);
+    // The answer is a little taller than the waiting rows. Not when the visitor scrolled away.
+    if (Math.abs(scrollY - rested) < 4) show();
   }
   function send() {
-    if ($(".choose").contains(document.activeElement)) main.focus({ preventScroll: true });
-    progress = { step: "funding", end: "running", funding: 0, sending: 0 };
-    void run(() => attackPrice(price, (step: AttackStep, hash?: string) => {
-      tick();
-      if (step !== "funding" && progress!.step === "funding") sentAt = performance.now();
-      progress = { ...progress!, step, hash };
-      announce(stepWords[step]);
-      draw();
-    }));
-  }
-  function pick(next: string) {
-    price = next;
-    progress = undefined;
-    state = { kind: "pick" };
-    own.value = radios.some(r => r.value === next) ? "" : next;
-    choose();
-    draw();
-    (radios.find(r => r.checked) ?? own).focus();
-  }
-  // A chosen chip or an own price, never both.
-  function choose() {
-    radios.forEach(r => { r.checked = r.value === price; });
-    wrong.textContent = "";
-    own.removeAttribute("aria-invalid");
+    [hash, took] = [undefined, []];
+    announce("Sending your try.");
+    void run(() => attack(d!, price, (at, sent) => {
+      hash = sent;
+      const to = stepOf[at];
+      if (to !== step) {
+        for (let i = step; i < to; i++) took[i] = seconds();
+        [step, started] = [to, performance.now()];
+        drawBand();
+      }
+      table();
+    }), 0);
   }
 
-  root.addEventListener("input", e => {
-    const field = e.target as HTMLInputElement;
-    price = field.value;
-    if (field !== own) own.value = "";
-    choose();
-    draw();
-  });
-  // The second click of a double click and a held Enter key must not send what the first one only opened.
-  form.addEventListener("keydown", e => { if (e.repeat && e.key === "Enter") e.preventDefault(); });
-  main.addEventListener("click", e => { if (e.detail > 1) e.preventDefault(); });
-  form.addEventListener("submit", e => {
+  root.addEventListener("submit", e => {
     e.preventDefault();
-    if (state.kind === "running") return;
-    if (state.kind === "answered") {
-      // Somebody who kept pressing while it ran must not wipe the answer or send again.
-      if (performance.now() >= quietUntil) return pick(state.attack.guardWithNav.state === "Halt" ? near : high);
-      quietUntil = performance.now() + quietMs;
-      return;
+    if (mode.kind === "running" || calm.pressed()) return;
+    if (mode.kind === "late") {
+      const { pending } = mode.error;
+      return void run(() => checkAttack(pending!), 2);
     }
-    const pending = state.kind === "failed" ? state.error.pending : undefined;
-    if (pending) {
-      progress = { ...progress!, step: "checking", end: "running" };
-      sentAt = performance.now();
-      return void run(() => checkAttack(pending));
-    }
-    try {
-      parsePrice(price);
-    } catch (error) {
-      wrong.textContent = (error as Error).message;
+    if (mode.kind === "down" && !mode.asked) return reload();
+    const bad = wrong();
+    if (bad) {
+      const own = $(".own input");
+      $("#fp-error").textContent = bad;
+      $("#fp-error").hidden = false;
       own.setAttribute("aria-invalid", "true");
       return own.focus();
     }
     send();
   });
-  $(".other").addEventListener("click", () => pick(price));
-  choose();
-  draw();
+  root.addEventListener("keydown", e => { if (e.repeat && e.key === "Enter") e.preventDefault(); });
+  root.addEventListener("input", e => {
+    const field = e.target as HTMLInputElement;
+    if (field.name === "lie") {
+      story = field.value as Story;
+      price = stories[story].usual;
+      mode = { kind: "pick" };
+      // The prices change with the story, so the form is drawn again. The focus stays on the choice.
+      draw(band, bandHtml(), "[name=lie]:checked");
+    } else {
+      price = field.value;
+      if (field.type === "radio") $<HTMLInputElement>(".own input").value = "";
+      else root.querySelectorAll<HTMLInputElement>("[name=fp]").forEach(r => { r.checked = false; });
+    }
+    $("#fp-error").textContent = "";
+    numbers();
+  });
+  root.addEventListener("click", e => {
+    if ((e.target as HTMLElement).id !== "next" || mode.kind === "running" || calm.pressed()) return;
+    story = other[mine!.outcome.story];
+    price = stories[story].usual;
+    mode = { kind: "pick" };
+    drawBand();
+    send();
+    $(main).focus({ preventScroll: true });
+  });
+
+  drawBand();
+  table();
+  return (now: Board | null, failed: boolean) => {
+    const { kind } = mode;
+    board = now;
+    if (failed && mode.kind === "pick" && !board && !mode.problem) mode = { kind: "down", asked: false };
+    else if (!failed && mode.kind === "down" && !mode.asked) mode = { kind: "pick" };
+    if (mode.kind === "running") return;
+    if (mode.kind === kind) numbers();
+    else drawBand();
+    table();
+  };
 }

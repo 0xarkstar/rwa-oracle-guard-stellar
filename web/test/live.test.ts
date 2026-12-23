@@ -171,7 +171,7 @@ it("follows the events past the 10,000 ledgers of one request", async () => {
 
 it("keeps each challenge's commit when a later run logged its outcome again", async () => {
   expect((await readChallenges(server())).challenges.map(c => c.txs.commit?.slice(0, 8))).toEqual(["b583be12", "1dc10a5e"]);
-  const committed = runs.flatMap(({ run }) => run.challenges).filter(c => c.transactions.commit).map(c => c.id);
+  const committed = runs.flatMap(({ run }) => run.challenges ?? []).filter(c => c.transactions.commit).map(c => c.id);
   expect(recordedChallenges().map(c => c.id)).toEqual(committed);
   expect(new Set(committed).size).toBe(committed.length);
 });

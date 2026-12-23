@@ -4,9 +4,9 @@ import { badge, day, dayHm, esc, glyph, hm, money, pct, price, put } from "./htm
 import type { Page } from "./page";
 import { say } from "./reasons";
 
-const info: Record<string, { kind: string; sources: string }> = {
-  tUSTRY: { kind: "Demo US Treasury fund, issued by us", sources: "Market feed and a second feed, both demo" },
-  CETES: { kind: "Mexican treasury bills, Etherfuse sandbox token", sources: "RedStone" },
+const info: Record<string, { kind: string; sources: string; open?: string; late?: string }> = {
+  tUSTRY: { kind: "Demo US Treasury fund, issued by us", sources: "Market feed and a second feed, both demo", open: "Open mock feeds: anybody can write this price." },
+  CETES: { kind: "Mexican treasury bills, Etherfuse sandbox token", sources: "RedStone", late: "Our own publisher updates the value later than RedStone updates the price." },
   XLM: { kind: "Stellar's own coin", sources: "Reflector and RedStone" },
 };
 const rank: Record<GuardState, number> = { Halt: 0, Caution: 1, Normal: 2 };
@@ -67,12 +67,13 @@ function card(a: BoardAsset, page: Page, selected: string) {
   const { now, board: { current, readAt } } = page;
   const old = !current || isOld(a.roundTs, now), fresh = `${a.fresh} of ${a.total}`;
   const passed = old ? "All checks passed then" : "All checks pass";
+  const late = a.reasons.some(r => r === "NAV_DEVIATION" || r === "NAV_STALE") && info[a.code].late;
   const unit = a.price === null ? "No price given" : `USD${a.state === "Halt" ? ", last good. Not served." : old ? " at that round" : ""}`;
   return `<article class="card${old ? " old" : ""}${a.code === selected ? " sel" : ""}">
-    <div class="top"><div><h3><button data-asset="${a.code}" aria-pressed="${a.code === selected}" aria-controls="detail">${a.code}</button></h3><p class="kind">${info[a.code].kind}</p></div>${badge(a.state, old)}</div>
+    <div class="top"><div><h3><button data-asset="${a.code}" aria-pressed="${a.code === selected}" aria-controls="detail">${a.code}</button></h3><p class="kind">${info[a.code].kind}</p>${info[a.code].open ? `<p class="kind"><b>${info[a.code].open}</b></p>` : ""}</div>${badge(a.state, old)}</div>
     <p class="price">${a.price === null ? "" : `<span class="num">${price(a.price)}</span> `}<span>${unit}</span></p>
     <p class="age">Last round ${span(now - a.roundTs)} ago<small>${dayHm(a.roundTs)} UTC. ${old ? `${fresh} sources were fresh then.` : `${fresh} sources fresh.`}</small></p>
-    <ul class="why">${a.reasons.length ? say(a.reasons, a, a.roundTs).map(t => `<li>${esc(t)}</li>`).join("") : `<li class="ok">${passed}</li>`}</ul>
+    <ul class="why">${a.reasons.length ? say(a.reasons, a, a.roundTs).map(t => `<li>${esc(t)}</li>`).join("") + (late ? `<li>${late}</li>` : "") : `<li class="ok">${passed}</li>`}</ul>
     ${gauge(a, old)}${current && old ? recheck(a, readAt!) : ""}${tape(a)}</article>`;
 }
 
@@ -98,7 +99,7 @@ const skeleton = Object.keys(info).map(code => `<article class="card"><div class
 export function mountBoard(root: HTMLElement) {
   root.innerHTML = `<header><h2 id="h-assets" tabindex="-1">Assets</h2><p></p></header>
     <p class="small intro">The chain records whatever price it is fed. The weak points are the oracle input and the keys. The guard takes the median, the middle price of its sources, and compares it with the NAV, the issuer's own value per token.</p>
-    <div class="notes"></div><div class="cards"></div><div class="detail" id="detail" role="region" aria-label="Asset detail"></div>`;
+    <div class="card deskguard" hidden></div><h3 class="older">Three assets of our earlier demo</h3><div class="notes"></div><div class="cards"></div><div class="detail" id="detail" role="region" aria-label="Asset detail"></div>`;
   const $ = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const detail = $("#detail");
   let shown: BoardAsset | undefined;

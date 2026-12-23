@@ -1,0 +1,204 @@
+{
+  "scenario": "desk",
+  "network": "testnet",
+  "startedAt": "2026-12-23T06:04:17.345Z",
+  "finishedAt": "2026-12-23T06:04:49.475Z",
+  "status": "complete",
+  "visitor": "GAI37PIC5Q2IJV3OQSBCCIKNLTEBET5AX5X4WHEUKDP3CWVISLWT55DY",
+  "desk": "CDOCGDSTIHYJ4YBHHJLXH3Y4YS6X7HSSQ6HHY7EHMR2Z5UJY4ER4FFJK",
+  "contracts": {
+    "market": "CC2F2QKEO4YUGSYVDFQSY7NM5WEX5YU4OEZIXOWQXCIPVRC66HQHDSPV",
+    "both": "CCKZXQK4KTRONUSOUNET2CI6HP4NZT365H7F5BIRTOP62SS5WI3R7OKZ",
+    "desk": "CDOCGDSTIHYJ4YBHHJLXH3Y4YS6X7HSSQ6HHY7EHMR2Z5UJY4ER4FFJK"
+  },
+  "pools": {
+    "market": "CB5WPT7XBGXIVUQUISRPFTZZEQTQ5MILCGIKHIE54YKLO6DT73YV4LAR",
+    "value": "CCKFRDCXLNVOBJ3CA7RFEX3ELYE2TPK7SZTP2PZPEBK6DBVPTJXEE3P3",
+    "both": "CBI47RYO73MHDISRG4G4EW6E4EASI3SDZAAI47AFG3FBX5DKY6KSK4S7"
+  },
+  "transactions": [
+    {
+      "step": "trust dUSTRY and dUSD",
+      "hash": "3dc45189b3c3a50720a4bf31eab6716522599ea5faa1d5299a00a6c66a228048"
+    },
+    {
+      "step": "attack Market",
+      "hash": "f8ad6c74eb7674242f68752eee311fb02fa3a49777a58becb64f1283d5c29d00"
+    },
+    {
+      "step": "claim dUSTRY",
+      "hash": "2ef9bd6017d55a8c6615c3e8033b1bc660d643f7992d28ad2b12eec1e334f7d3"
+    },
+    {
+      "step": "supply dUSTRY and borrow dUSD",
+      "hash": "dbac6531bae5d593ce18c4d988330917e4f85a8074a204c021d9580203e9dc42"
+    },
+    {
+      "step": "repay and take the dUSTRY back",
+      "hash": "a7dacfeca2341a6afdb3fd9de10619f555dc0dc38ee4ad47a270a2de536a9677"
+    }
+  ],
+  "attacks": [
+    {
+      "target": "Market",
+      "hash": "f8ad6c74eb7674242f68752eee311fb02fa3a49777a58becb64f1283d5c29d00",
+      "outcome": {
+        "asked": "9719902800971",
+        "attack_price": "1000000000000000",
+        "both_guard": {
+          "reasons": 16416,
+          "state": [
+            "Halt"
+          ]
+        },
+        "both_pool": {
+          "paid": "0",
+          "price": "108448864747375",
+          "refusal": 1205
+        },
+        "collateral": "1200000000000",
+        "honest_limit": "1054112424219",
+        "honest_loan": {
+          "asked": "1052720132569",
+          "paid": "1052720132569",
+          "refusal": null
+        },
+        "market": {
+          "price": "108305623433199",
+          "timestamp": "1798005600"
+        },
+        "market_age_secs": "273",
+        "market_guard": {
+          "reasons": 0,
+          "state": [
+            "Normal"
+          ]
+        },
+        "market_pool": {
+          "paid": "9719902800971",
+          "price": "1000000000000000",
+          "refusal": null
+        },
+        "market_worth": "1299667481198",
+        "target": [
+          "Market"
+        ],
+        "timestamp": "1798005873",
+        "value": {
+          "price": "108448864747375",
+          "timestamp": "1798005600"
+        },
+        "value_pool": {
+          "paid": "0",
+          "price": "108448864747375",
+          "refusal": 1205
+        }
+      },
+      "simulated": {
+        "instructions": 66823435,
+        "diskReadBytes": 0,
+        "writeBytes": 7040,
+        "footprintEntries": 83,
+        "writeEntries": 22,
+        "resourceFee": "90585"
+      },
+      "feeCharged": "87472",
+      "before": {
+        "pools": [
+          {
+            "pool": "market",
+            "position": {
+              "collateral": {
+                "0": "1200000000000"
+              },
+              "liabilities": {},
+              "supply": {}
+            },
+            "dUSTRY": "1200000000000",
+            "dUSD": "20000000000000"
+          },
+          {
+            "pool": "value",
+            "position": {
+              "collateral": {
+                "0": "1200000000000"
+              },
+              "liabilities": {},
+              "supply": {}
+            },
+            "dUSTRY": "1200000000000",
+            "dUSD": "20000000000000"
+          },
+          {
+            "pool": "both",
+            "position": {
+              "collateral": {
+                "0": "1200000000000"
+              },
+              "liabilities": {},
+              "supply": {}
+            },
+            "dUSTRY": "1200000000000",
+            "dUSD": "20000000000000"
+          }
+        ],
+        "deskUSD": "1000000000000"
+      },
+      "after": {
+        "pools": [
+          {
+            "pool": "market",
+            "position": {
+              "collateral": {
+                "0": "1200000000000"
+              },
+              "liabilities": {},
+              "supply": {}
+            },
+            "dUSTRY": "1200000000000",
+            "dUSD": "20000000000000"
+          },
+          {
+            "pool": "value",
+            "position": {
+              "collateral": {
+                "0": "1200000000000"
+              },
+              "liabilities": {},
+              "supply": {}
+            },
+            "dUSTRY": "1200000000000",
+            "dUSD": "20000000000000"
+          },
+          {
+            "pool": "both",
+            "position": {
+              "collateral": {
+                "0": "1200000000000"
+              },
+              "liabilities": {},
+              "supply": {}
+            },
+            "dUSTRY": "1200000000000",
+            "dUSD": "20000000000000"
+          }
+        ],
+        "deskUSD": "1000000000000"
+      }
+    }
+  ],
+  "loan": {
+    "pool": "CBI47RYO73MHDISRG4G4EW6E4EASI3SDZAAI47AFG3FBX5DKY6KSK4S7",
+    "claimed": {
+      "dUSTRY": "1000000000",
+      "dUSD": "10000000"
+    },
+    "secondClaim": "Error(Contract, #4)",
+    "borrowed": "500000000",
+    "debt": "500000000",
+    "kept": {
+      "dUSTRY": "1000000000",
+      "dUSD": "9999999"
+    }
+  }
+}

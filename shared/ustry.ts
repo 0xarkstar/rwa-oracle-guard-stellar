@@ -37,10 +37,13 @@ export type Reading = { price: bigint; timestamp: bigint };
 // Simulates one contract call, with USTRY as its argument or without any.
 export type Call = (contract: string, method: string, asset?: string) => Promise<unknown>;
 
+// The contract answered, but it holds no price now.
+export class NoPrice extends Error {}
+
 export async function readSource({ contract }: Source, call: Call): Promise<Reading> {
   const [last, decimals] = await Promise.all([call(contract, "lastprice", ustry), call(contract, "decimals")]);
   const { price, timestamp } = (last ?? {}) as Partial<Reading>;
-  if (typeof price !== "bigint" || typeof timestamp !== "bigint") throw new Error("The contract returned no price");
+  if (typeof price !== "bigint" || typeof timestamp !== "bigint") throw new NoPrice("The contract returned no price");
   if (typeof decimals !== "number") throw new Error("The contract returned no decimals");
   return { timestamp, price: decimals > 14 ? price / 10n ** BigInt(decimals - 14) : price * 10n ** BigInt(14 - decimals) };
 }
@@ -49,4 +52,10 @@ export function problem({ maxAgeSecs }: Source, { price, timestamp }: Reading, n
   if (price <= 0n) return "not_positive";
   if (timestamp > now) return "future";
   if (now - timestamp > BigInt(maxAgeSecs)) return "stale";
+}
+
+// The newest reading that is a price and is not stamped after `now`. An old one counts, because nothing newer may exist.
+export function newest(source: Source, readings: Reading[], now: bigint): Reading | undefined {
+  return readings.filter(reading => [undefined, "stale"].includes(problem(source, reading, now)))
+    .reduce<Reading | undefined>((best, reading) => best && best.timestamp >= reading.timestamp ? best : reading, undefined);
 }

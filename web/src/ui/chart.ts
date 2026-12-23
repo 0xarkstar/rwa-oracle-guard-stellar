@@ -6,7 +6,7 @@ const night = "#1d2027", dim = "#a3a9b5", grid = "#30343d", soft = "#c3c8d1";
 const halo = `stroke:${night};stroke-width:4px;paint-order:stroke;`;
 
 // Real time on the x axis at one scale. The quiet stretches between the segments are cut out.
-export function scale({ segments, range: [low, high], cut }: Pick<Chart, "segments" | "range" | "cut">, w: number, h: number, room = w < 480 ? 66 : 104) {
+export function scale({ segments, range: [low, high], cut }: Pick<Chart, "segments" | "range" | "cut">, w: number, h: number, room = w < 480 ? 66 : 110) {
   const narrow = w < 480, compact = w < 745;
   const m = { l: 40, r: room, t: 12, b: 46 }, gap = narrow ? 40 : 54;
   const secs = segments.reduce((n, [a, b]) => n + b - a, 0);
@@ -44,7 +44,7 @@ export function draw(s: Scale, chart: Chart, ts: number, cut: number, measure = 
   // A short lead keeps the current price visible at the first step and right after a jump.
   const end = Math.min(cut + 14, right);
   const shapes: string[] = [], labels: string[] = [], taken: Box[] = [];
-  const text = (px: number, py: number, str: string, { anchor = "start", color = dim, bold = false, size = 11.5, style = "" } = {}) =>
+  const text = (px: number, py: number, str: string, { anchor = "start", color = dim, bold = false, size = 12, style = "" } = {}) =>
     labels.push(`<text x="${f(px)}" y="${f(py)}" text-anchor="${anchor}"${bold ? ' class="lab"' : ""} style="fill:${color};font-size:${size}px;${style}">${str}</text>`);
 
   for (const v of chart.levels) {
@@ -97,16 +97,21 @@ export function draw(s: Scale, chart: Chart, ts: number, cut: number, measure = 
   const tag = (value: number, name: string, color: string, note = "") => {
     const left = end + 8, top = y(value);
     text(left, top - 3, name, { bold: true, size: narrow ? 12 : 13, color, style: halo });
-    text(left, top + 14, value.toFixed(2), { size: 15, color, style: "font-weight:700;" + halo });
-    if (note) text(left, top + 31, note, { size: 12, color: soft, style: "font-family:var(--sans);" + halo });
-    taken.push([left - 2, top - 16, left + (narrow ? 58 : 100), top + (note ? 35 : 18)]);
+    text(left, top + 19, value.toFixed(2), { size: 15, color, style: "font-weight:700;" + halo });
+    if (note) text(left, top + 41, note, { size: 12, color: soft, style: "font-family:var(--sans);" + halo });
+    taken.push([left - 2, top - 16, left + (narrow ? 58 : 100), top + (note ? 48 : 28)]);
   };
   if (high) tag(feed.price, narrow ? "Feed" : "Market feed", colors.naive);
   tag(start, halted && !normal ? "Last good" : high ? "Guard" : narrow ? "Both" : "Feed and guard", colors.guard, chart.bandLabel);
 
+  // The halt label below is drawn without checking the cuts, so its box is taken first.
+  if (halted) {
+    const label = compact ? "Guard halts" : `Guard halts ${hms(haltTs)}`, top = Math.max(down(0.393), y(feed.price) + 34);
+    taken.push([haltX - 3, down(0.25), haltX + 8 + Math.max(measure(label), compact ? 0 : measure("gives no price")) + 4, top + (compact ? 5 : 21)]);
+  }
   for (const [middle, minutes] of cuts) {
     const top = compact ? down(skipped ? 0.6 : 0.66) : down(0.5) - 2;
-    const box: Box = [middle - 20, top - 11, middle + 20, top + (compact ? 3 : 17)];
+    const box: Box = [middle - 20, top - 13, middle + 20, top + (compact ? 5 : 19)];
     // On a small chart the price tag can stand here for a step. The hatching still shows the cut.
     if (compact && taken.some(other => meets(box, other))) continue;
     text(middle, top, minutes, { anchor: "middle", bold: true, size: 12, color: soft, style: halo });
@@ -118,13 +123,12 @@ export function draw(s: Scale, chart: Chart, ts: number, cut: number, measure = 
   const pin = (px: number, value: number) => taken.push([px - 6, y(value) - 6, px + 6, y(value) + 6]);
   if (halted) {
     // Below the feed's own tag, which stands close by while the replay is at this step.
-    const label = compact ? "Guard halts" : `Guard halts ${hms(haltTs)}`, top = Math.max(down(0.393), y(feed.price) + 28);
+    const label = compact ? "Guard halts" : `Guard halts ${hms(haltTs)}`, top = Math.max(down(0.393), y(feed.price) + 34);
     shapes.push(`<path d="M${f(haltX)} ${f(down(0.25))}V${bottom + 3}" stroke="${colors.plain}" stroke-width="1.5"/>` +
       `<rect x="${f(haltX - 5)}" y="${f(y(start) - 5)}" width="10" height="10" fill="${colors.guard}" stroke="${night}" stroke-width="2"/>`);
     // On a small phone the returning feed takes its place. The strip below still says HALT.
-    if (!back || haltX + 8 + label.length * 7.2 < backX) text(haltX + 8, top, label, { bold: true, size: 13, color: colors.plain, style: halo });
+    if (!back || haltX + 8 + measure(label) + 4 < backX) text(haltX + 8, top, label, { bold: true, size: 13, color: colors.plain, style: halo });
     if (!compact) text(haltX + 8, top + 16, "gives no price", { bold: true, size: 13, color: colors.guard, style: halo });
-    taken.push([haltX - 3, down(0.25), haltX + 8 + label.length * 7.2, top + (compact ? 3 : 19)]);
     pin(haltX, start);
   }
   if (risen) taken.push([feedX - 4, y(feed.price), feedX + 4, y(start)]);
@@ -144,7 +148,7 @@ export function draw(s: Scale, chart: Chart, ts: number, cut: number, measure = 
   // Labels go where they fit, the current step first. On a phone only that one is written.
   const place = ({ ts: t, on, label, tone, shape }: Mark) => {
     const px = x(t), py = y(on), wide = measure(label);
-    const rows = shape ? [py + 4.5] : on === feed.price ? [py - 11, py + 20] : [py - 11, py - 24, ...(py + 24 < bottom ? [py + 20] : [])];
+    const rows = shape ? [py + 4.5] : on === feed.price ? [py - 11, py + 20] : [py - 11, py - 24, py - 37, ...(py + 24 < bottom ? [py + 20] : [])];
     // Leave the room on the right to a mark that follows closely.
     const crowded = shown.some(other => other.on === on && other.ts > t && x(other.ts) - px < wide);
     const start: [string, number, number] = ["start", px - 5, px - 5], end: typeof start = ["end", px + 5, px + 5 - wide];
@@ -153,8 +157,8 @@ export function draw(s: Scale, chart: Chart, ts: number, cut: number, measure = 
         : [...(crowded ? [end, start] : [start, end]), ["middle", px, px - wide / 2]];
       for (const [anchor, tx, left] of sides) {
         // Neighbours on one line keep a gap of a few pixels, or they read as one word.
-        const box: Box = [left - 2, row - 10, left + wide + 2, row + 2];
-        if (left < m.l || left + wide > w || box[1] < 0 || taken.some(other => meets(box, other))) continue;
+        const box: Box = [left - 4, row - 13, left + wide + 4, row + 5];
+        if (left < m.l || left + wide + 4 > w || box[1] < 0 || taken.some(other => meets(box, other))) continue;
         taken.push(box);
         return text(tx, row, label, { anchor, bold: true, size: 13, color: colors[tone], style: halo });
       }

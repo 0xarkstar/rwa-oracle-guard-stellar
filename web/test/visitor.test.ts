@@ -1,26 +1,11 @@
-import { Account, Address, SorobanDataBuilder, type rpc, type Transaction, xdr } from "@stellar/stellar-sdk";
+import { Account, Contract, SorobanDataBuilder, StrKey, type rpc, type Transaction, xdr } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { deployment } from "../src/data/deployment";
-import { attackPrice, AttackError, attackUrl, checkAttack, loanFactor, parsePrice } from "../src/data/playground";
-import recorded from "../../runs/blend-nav-1797946403995.json";
+import { checkSent, newVisitor, parsePrice, returning, TestnetError, transact } from "../src/data/visitor";
 
 const now = 1_800_000_000;
 const usd = (cents: number) => BigInt(cents) * 10n ** 12n;
-const symbol = (s: string) => xdr.ScVal.scvSymbol(s);
-const i128 = (n: bigint) => xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: n >> 64n, lo: BigInt.asUintN(64, n) }));
-const map = (fields: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(Object.keys(fields).sort().map(key =>
-  new xdr.ScMapEntry({ key: symbol(key), val: fields[key] })));
-const answer = (state: string, reasons: number, price: bigint | null) => map({
-  price: price === null ? xdr.ScVal.scvVoid() : i128(price), state: xdr.ScVal.scvVec([symbol(state)]),
-  reasons: xdr.ScVal.scvU32(reasons), would_lend: i128(price === null ? 0n : price * 9n / 10n),
-});
-// What the contract returns for a price of 10.
-const outcome = map({
-  attack_price: i128(usd(1000)), nav: i128(usd(100)), collateral_factor_bps: xdr.ScVal.scvU32(9000),
-  single_feed: map({ price: i128(usd(1000)), would_lend: i128(usd(900)) }),
-  guard_without_nav: answer("Normal", 0, usd(1000)), guard_with_nav: answer("Halt", 0x4020, null),
-  timestamp: xdr.ScVal.scvU64(BigInt(now)),
-});
+const outcome = xdr.ScVal.scvU32(7);
+const call = () => [new Contract(StrKey.encodeContract(new Uint8Array(32))).call("attack")];
 
 const noHash = "0".repeat(64);
 type Status = "SUCCESS" | "FAILED" | "NOT_FOUND";
@@ -31,6 +16,7 @@ let ledgerTime: number;
 
 function fakeServer() {
   return {
+    getLedgerEntries: vi.fn(),
     getAccount: vi.fn(async (id: string) => new Account(id, "7")),
     simulateTransaction: vi.fn(async () => ({
       _parsed: true, id: "1", latestLedger: 1, events: [], minResourceFee: "1000",
@@ -66,49 +52,52 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function run(price = "10", steps: string[] = []) {
-  const done = attackPrice(price, step => steps.push(step), server);
+async function run(steps: string[] = []) {
+  const done = newVisitor(server).then(visitor => transact(server, visitor, call(), step => steps.push(step)));
   done.catch(() => {});
   await vi.runAllTimersAsync();
   return done;
 }
 const problem = (error: unknown) => {
-  expect(error).toBeInstanceOf(AttackError);
-  const { problem, hash, message } = error as AttackError;
+  expect(error).toBeInstanceOf(TestnetError);
+  const { problem, hash, message } = error as TestnetError;
   return { problem, hash, message };
 };
 
-it("funds a new account, signs one call of the playground and decodes the answer", async () => {
+it("funds a new account and signs one call with it", async () => {
   const steps: string[] = [];
-  const result = await run("10", steps);
-  expect(steps).toEqual(["funding", "simulating", "sending", "confirming"]);
+  const result = await run(steps);
+  expect(steps).toEqual(["simulating", "sending", "confirming"]);
   const [tx] = sent;
-  const hash = Buffer.from(tx.hash()).toString("hex");
-  expect(result).toEqual({
-    hash, explorerUrl: attackUrl(hash), ledger: 42, ts: now, account: tx.source,
-    attackPrice: "10.00", nav: "1.00", collateralFactor: 0.9,
-    singleFeed: { price: "10.00", wouldLend: "8.10" },
-    guardWithoutNav: { price: "10.00", state: "Normal", reasons: [], wouldLend: "8.10" },
-    guardWithNav: { price: null, state: "Halt", reasons: ["NAV_DEVIATION", "FALLBACK_PRICE"], wouldLend: "0.00" },
-  });
+  expect(result).toEqual({ hash: Buffer.from(tx.hash()).toString("hex"), ledger: 42, account: tx.source, value: outcome });
   expect(friendbot.mock.calls[0][0]).toBe("https://friendbot.stellar.org/?addr=" + tx.source);
   expect(tx.signatures).toHaveLength(1);
   // Ledger time and not the clock of the visitor.
   expect(tx.timeBounds?.maxTime).toBe(String(now + 60));
-  const [operation] = tx.operations;
-  if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") throw new Error("wrong call");
-  const { contractAddress, functionName, args } = operation.func.value;
-  expect(Address.fromScAddress(contractAddress).toString()).toBe(deployment.playground.contract);
-  expect([String(functionName), args]).toEqual(["attack", [i128(usd(1000))]]);
 });
 
-it("lends as much as the pools of the recorded run would", async () => {
-  const { tUSTRY, CETES } = recorded.settings.reserves;
-  expect([(await run()).collateralFactor, loanFactor]).toEqual([tUSTRY.c_factor / 1e7, CETES.l_factor / 1e7]);
+it("leaves room for the values that other visitors store between the test run and the transaction", async () => {
+  const guard = StrKey.encodeContract(new Uint8Array(32).fill(1)), { scvVec, scvSymbol, scvU64 } = xdr.ScVal;
+  const checkpoint = (n: bigint) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Contract(guard).address().toScAddress(),
+    key: scvVec([scvSymbol("Checkpoint"), scvSymbol("dUSTRY"), scvU64(n)]), durability: xdr.ContractDataDurability.persistent }));
+  const answer = await server.simulateTransaction() as rpc.Api.SimulateTransactionSuccessResponse;
+  answer.transactionData.setReadWrite([checkpoint(7n)]);
+  server.simulateTransaction.mockResolvedValue(answer);
+  await run();
+  const written = sent[0].toEnvelope() as xdr.TransactionEnvelope & { v1: xdr.TransactionV1Envelope };
+  const ext = written.v1.tx.ext as { sorobanData: xdr.SorobanTransactionData };
+  expect(ext.sorobanData.resources.footprint.readWrite.map(k => k.toXdr("base64"))).toEqual([7n, 8n, 9n, 10n, 11n].map(n => checkpoint(n).toXdr("base64")));
 });
 
 it("uses another account each time", async () => {
   expect((await run()).account).not.toBe((await run()).account);
+});
+
+it("goes on after its own last transaction when the node is behind it", async () => {
+  const visitor = await newVisitor(server);
+  visitor.landed = 9n;
+  await returning(server, visitor);
+  expect(visitor.account.sequenceNumber()).toBe("9");
 });
 
 it.each([
@@ -116,9 +105,9 @@ it.each([
   ["0", /above 0 and up to 1000 USD/], ["0,0", /above 0 and up to 1000 USD/], ["1000.01", /above 0 and up to 1000 USD/], ["100000", /above 0 and up to 1000 USD/],
   ["0.000000000000001", /at most 14 decimals/],
   ["1,004", /Use a point/], ["1,000.50", /Use a point/], ["1.000,50", /Use a point/], ["1,2,3", /Use a point/],
-])("refuses the price %j with a true reason before any request", async (price, reason) => {
-  expect(problem(await run(price).catch(e => e))).toMatchObject({ problem: "price", message: expect.stringMatching(reason) });
-  expect(friendbot).not.toHaveBeenCalled();
+])("refuses the price %j with a true reason", (price, reason) => {
+  expect(() => parsePrice(price)).toThrow(reason);
+  expect(() => parsePrice(price)).toThrow(TestnetError);
 });
 
 it("reads prices exactly", () => {
@@ -170,12 +159,12 @@ it.each([
     const never = () => new Promise<never>(() => {});
     server.getAccount.mockImplementation(never);
     server.getTransaction.mockImplementation(never);
-  }, /Testnet does not answer\. Nothing was sent/],
-  ["never shows the account", () => { server.getAccount.mockRejectedValue(new Error("Account not found: G")); }, /does not show the new account yet\. Nothing was sent/],
-])("gives up funding after 30 s when testnet %s", async (_, breaks, message) => {
+  }, /Testnet does not answer\. Nothing was sent/, "network"],
+  ["never shows the account", () => { server.getAccount.mockRejectedValue(new Error("Account not found: G")); }, /does not show the new account yet\. Nothing was sent/, "friendbot"],
+] as const)("gives up funding after 30 s when testnet %s", async (_, breaks, message, reason) => {
   breaks();
   const from = performance.now(), error = problem(await run().catch(e => e));
-  expect(error).toMatchObject({ problem: "network", message: expect.stringMatching(message), hash: undefined });
+  expect(error).toMatchObject({ problem: reason, message: expect.stringMatching(message), hash: undefined });
   expect(performance.now() - from).toBeLessThan(31_000);
   expect(sent).toHaveLength(0);
 });
@@ -186,7 +175,7 @@ it("sends nothing after a failed simulation", async () => {
   });
   expect(problem(await run().catch(e => e))).toEqual({
     problem: "simulation", hash: undefined,
-    message: "The test run before sending failed, so nothing was sent. HostError: Error(Contract, #1)",
+    message: "The test run before sending failed. Nothing was sent. HostError: Error(Contract, #1)",
   });
   expect(sent).toHaveLength(0);
 });
@@ -200,18 +189,18 @@ it("gives up with the hash when the transaction does not arrive", async () => {
 
 it("asks again for the same transaction after a timeout and sends nothing", async () => {
   statuses = ["NOT_FOUND"];
-  const { pending } = await run().catch(e => e) as AttackError;
+  const { pending } = await run().catch(e => e) as TestnetError;
   expect(pending).toEqual({ hash: Buffer.from(sent[0].hash()).toString("hex"), account: sent[0].source, until: now + 60 });
   const check = (latestLedgerCloseTime: number, status: Status = "NOT_FOUND") => {
     server.getTransaction.mockResolvedValueOnce({ status, ledger: 43, latestLedgerCloseTime, returnValue: outcome } as rpc.Api.GetTransactionResponse);
-    return checkAttack(pending!, server);
+    return checkSent(pending!, server);
   };
   expect(await check(now + 60).catch(e => e)).toMatchObject({ problem: "timeout", pending });
   expect(await check(now + 61).catch(e => e)).toMatchObject({ problem: "expired", pending: undefined });
   expect(await check(now + 61, "FAILED").catch(e => e)).toMatchObject({ problem: "failed", pending: undefined });
-  expect(await check(now + 61, "SUCCESS")).toMatchObject({ hash: pending!.hash, account: pending!.account, ledger: 43, attackPrice: "10.00" });
+  expect(await check(now + 61, "SUCCESS")).toMatchObject({ hash: pending!.hash, account: pending!.account, ledger: 43, value: outcome });
   server.getTransaction.mockRejectedValueOnce(new Error("socket closed"));
-  expect(await checkAttack(pending!, server).catch(e => e)).toMatchObject({ problem: "timeout", pending });
+  expect(await checkSent(pending!, server).catch(e => e)).toMatchObject({ problem: "timeout", pending });
   expect(sent).toHaveLength(1);
 });
 
@@ -260,4 +249,19 @@ it("shows the result of a transaction that testnet took although every reply ref
 it("reports a dead node as a network problem", async () => {
   server.simulateTransaction.mockRejectedValue({ code: -32600, message: "node is down" });
   expect(problem(await run().catch(e => e))).toMatchObject({ problem: "network", message: expect.stringMatching(/no usable answer\. Nothing was sent/) });
+});
+
+it("does not call a transaction refused while nobody tells whether testnet took it", async () => {
+  server.sendTransaction.mockImplementation(async tx => { sent.push(tx); return { status: "ERROR" } as rpc.Api.SendTransactionResponse; });
+  const { getTransaction } = fakeServer();
+  server.getTransaction.mockImplementation(async hash => { if (hash !== noHash) throw new Error("socket closed"); return getTransaction(hash); });
+  expect(await run().catch(e => e)).toMatchObject({ problem: "timeout", pending: { hash: expect.any(String) } });
+});
+
+it("does not say that nothing was sent after a first transaction that failed", async () => {
+  statuses = ["FAILED"];
+  const { simulateTransaction } = fakeServer();
+  server.simulateTransaction.mockImplementationOnce(simulateTransaction).mockResolvedValue({ _parsed: true, id: "1", latestLedger: 1, events: [], error: "HostError: Error(Contract, #6)" });
+  const hash = () => Buffer.from(sent[0].hash()).toString("hex");
+  expect(problem(await run().catch(e => e))).toEqual({ problem: "simulation", hash: hash(), message: "The test run before sending failed. The first transaction failed and changed nothing. HostError: Error(Contract, #6)" });
 });

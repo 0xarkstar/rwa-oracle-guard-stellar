@@ -9,7 +9,7 @@ const find = (scenario: string) => replays.find(r => r.scenario === scenario)!;
 
 it("turns every committed run record into steps in ledger order", () => {
   expect(unusable).toEqual([]);
-  expect(replays.map(r => r.path).sort()).toEqual(runs.map(r => r.path).sort());
+  expect(replays.map(r => r.path).sort()).toEqual(runs.filter(r => r.run.scenario !== "desk").map(r => r.path).sort());
   expect(replays.map(r => r.startedAt)).toEqual(replays.map(r => r.startedAt).toSorted((a, b) => a - b));
   // The agent logs a challenge's outcome again in a later run, so records can share a hash.
   const hashes = new Set([
@@ -18,7 +18,7 @@ it("turns every committed run record into steps in ledger order", () => {
   expect(Object.keys(times).filter(hash => !hashes.has(hash))).toEqual([]);
   // A setup hash is saved before its transaction is sent, so it may never have reached the network.
   // The three-pool run saves its own that way too, and lists the steps with a lost one.
-  const lost = (run: Run) => (run.observations as { horizon?: { absent?: string[] } }).horizon?.absent ?? [];
+  const lost = (run: Run) => (run.observations as { horizon?: { absent?: string[] } } | undefined)?.horizon?.absent ?? [];
   expect(runs.flatMap(({ run }) => run.transactions.filter(t => !lost(run).includes(t.step))).filter(t => !(t.hash in times))).toEqual([]);
   for (const { steps } of replays.slice(0, 5)) {
     const ledgers = steps.map(s => s.ledger!);

@@ -328,6 +328,8 @@ function replay(path: string, run: Run): Replay {
 // Each record stands alone, so one that cannot be used never hides the others.
 export const unusable: { path: string; reason: string }[] = [];
 export const replays = runs.flatMap(({ path, run }) => {
+  // The desk's record is shown in its own table, see data/desk.ts.
+  if (run?.scenario === "desk") return [];
   try {
     return [replay(path, run)];
   } catch (error) {

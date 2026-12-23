@@ -20,7 +20,7 @@ it("leaves out records it cannot use and names them with the reason", async () =
   ];
   vi.doMock("../src/data/runs", () => ({ runs: [...bad, ...runs] }));
   const { replays, unusable } = await import("../src/data/replay");
-  expect(replays.map(r => r.path).sort()).toEqual(runs.map(r => r.path).sort());
+  expect(replays.map(r => r.path).sort()).toEqual(runs.filter(r => r.run.scenario !== "desk").map(r => r.path).sort());
   expect(unusable.map(u => u.path)).toEqual(bad.map(b => b.path));
   expect(unusable.every(u => u.reason)).toBe(true);
   expect(unusable.slice(1, 5).map(u => u.reason)).toEqual([
@@ -31,6 +31,6 @@ it("leaves out records it cannot use and names them with the reason", async () =
     "The guard report after has no reasonNames", "The guard report before has no reasonNames"]);
   // The challenges from the records stand in when testnet is down, so they skip a broken record too.
   const { recordedChallenges } = await import("../src/data/live");
-  const recorded = runs.flatMap(({ run }) => run.challenges).filter(c => c.transactions.commit).map(c => c.id);
+  const recorded = runs.flatMap(({ run }) => run.challenges ?? []).filter(c => c.transactions.commit).map(c => c.id);
   expect([...new Set(recordedChallenges().map(c => c.id))].sort()).toEqual([...new Set(recorded)].sort());
 }, 20_000);

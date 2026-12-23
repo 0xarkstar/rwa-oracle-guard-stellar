@@ -61,3 +61,9 @@ export function put(root: HTMLElement, html: string) {
   }
   return true;
 }
+
+export const repository = "https://github.com/0xarkstar/rwa-oracle-guard-stellar";
+// How the year of real prices was replayed, and what the replay leaves out.
+// The list of what contracts/collateral_price does not stop.
+export const ruleLimits = `${repository}/blob/main/contracts/README.md#lending-at-the-lower-price`;
+export const replayConditions = `${repository}/blob/main/docs/replay.md`;

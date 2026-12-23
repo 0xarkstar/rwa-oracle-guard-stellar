@@ -1,31 +1,41 @@
 // Opens the built page in the system's Chrome or Chromium and measures it.
 // Testnet is answered from test/fixtures, so the result does not depend on the network or the time of day.
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { availableParallelism, tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
+import { Address, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import * as playwright from "playwright-core";
 import { build } from "vite";
-import { isAttack, testnet } from "../test/fixtures/attack.mjs";
+import { deskChain, fallRecord, prices, record } from "../test/fixtures/desk.mjs";
 import { answer, rpcUrl, states } from "../test/fixtures/states.mjs";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
 if (!existsSync(join(root, "index.html"))) throw new Error("web/dist is missing. Run npm --prefix web run build");
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".txt": "text/plain", ".md": "text/plain" };
 
-// The built page opens on the three-pool run. Without a usable record of it the two-pool run opens the page,
-// so that page is built here too.
-const other = await mkdtemp(join(tmpdir(), "render-"));
-await build({
-  root: fileURLToPath(new URL("..", import.meta.url)), logLevel: "warn", build: { outDir: other, emptyOutDir: true },
+// The built page tells the three-pool run above its replay. Without a usable record of it the two-pool run opens the replay,
+// so that page is built here too, without a desk. The others have no desk but the three-pool run ("three"),
+// and the records of test/fixtures/desk.mjs instead of the committed ones ("desk"). "real" is the built page as it is.
+const folders = await Promise.all([1, 2, 3].map(() => mkdtemp(join(tmpdir(), "render-"))));
+const variant = (outDir, changes) => build({
+  root: fileURLToPath(new URL("..", import.meta.url)), logLevel: "warn", build: { outDir, emptyOutDir: true },
   plugins: [{
-    name: "without-the-three-pool-run", enforce: "pre",
-    transform: (code, id) => id.endsWith("/src/data/runs.ts") ? `${code}\nruns.splice(0, runs.length, ...runs.filter(r => r.run?.scenario !== "blend-nav"));` : undefined,
+    name: "variant", enforce: "pre",
+    transform: (code, id) => {
+      const [, change] = Object.entries(changes).find(([file]) => id.endsWith(file)) ?? [];
+      return change && `${code}\n${change}`;
+    },
   }],
 });
-const sites = { three: root, two: other };
+await variant(folders[0], { "/src/data/runs.ts": 'runs.splice(0, runs.length, ...runs.filter(r => r.run?.scenario !== "blend-nav"));', "/src/data/deployment.ts": "deskRecords.length = 0;" });
+await variant(folders[1], {
+  "/src/data/runs.ts": `runs.splice(0, runs.length, ...runs.filter(r => r.run?.scenario !== "desk"), ...${JSON.stringify([record, fallRecord])}.map(run => ({ path: "runs/desk-fixture.json", run })));`,
+});
+await variant(folders[2], { "/src/data/runs.ts": 'runs.splice(0, runs.length, ...runs.filter(r => r.run?.scenario !== "desk"));', "/src/data/deployment.ts": "deskRecords.length = 0;" });
+const sites = { real: root, three: folders[2], two: folders[0], desk: folders[1] }, withDesk = ["real", "desk"];
 const files = createServer(async (request, response) => {
   const [, site, ...rest] = normalize(new URL(request.url, "http://x").pathname).split("/"), path = "/" + rest.join("/");
   try {
@@ -41,7 +51,9 @@ const base = `http://127.0.0.1:${files.address().port}/`;
 const paths = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
   "/Applications/Chromium.app/Contents/MacOS/Chromium"];
 const executablePath = paths.find(path => path && existsSync(path));
-const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+// RENDER_BROWSER=firefox or webkit measures in one that Playwright has installed.
+const engine = process.env.RENDER_BROWSER ?? "chromium";
+const browser = await playwright[engine].launch(engine !== "chromium" ? {} : executablePath ? { executablePath } : { channel: "chrome" });
 
 let failures = 0;
 const errors = [], outside = [];
@@ -50,13 +62,18 @@ const check = (ok, name, info = "") => {
   console.log(ok ? "ok  " : "FAIL", name, info);
 };
 
+// A busy machine opens a page slowly. That is no fault of the page.
+const openMs = 60_000;
+
 // The charts are drawn after the page is ready and again after each resize. Reading them earlier finds none or the old one.
 const drawn = page => page.waitForFunction(() => [...document.querySelectorAll(".plot, .dplot")].every(e => {
+  // A closed part is laid out but not observed. Its chart is drawn when somebody opens it.
+  if (!e.checkVisibility()) return true;
   const svg = e.querySelector("svg");
   // The style sheet can stretch an old drawing to the new size. Its viewBox keeps the size it was drawn for.
   const { width, height } = svg?.viewBox.baseVal ?? {};
   return e.clientWidth < 200 || (width === e.clientWidth && height === e.clientHeight);
-}), null, { timeout: 10_000 });
+}), null, { timeout: openMs });
 
 // `live` is one of the states, "down" or "silent". It can be changed while the page is open.
 // Pages are measured side by side in one browser, a few at a time.
@@ -65,62 +82,119 @@ const waiting = [];
 const take = () => free > 0 ? void free-- : new Promise(go => waiting.push(go));
 const give = () => { const next = waiting.shift(); if (next) next(); else free++; };
 
-async function open({ site = "two", query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false, attack }) {
+// The two servers in shared/ustry.ts.
+const mainnetRpcUrls = ["https://mainnet.sorobanrpc.com", "https://rpc.lightsail.network"];
+const publishedValue = "CBWUSO5XZICR4FPKAQ4YDIYNZ2T26QMKUHWOSMPMWTXHFP3SJTAXGNCK";
+const mainnet = JSON.parse(await readFile(new URL("../test/fixtures/ustry.json", import.meta.url), "utf8"));
+// The page's clock is days ahead of these ledgers, so they go on as real ones do.
+function mainnetAnswer(method, params, { openedAt, valueEmpty }) {
+  const closeTime = String(Number(mainnet.closeTime) + Math.floor((Date.now() - openedAt) / 1000));
+  if (method !== "simulateTransaction") return { status: "NOT_FOUND", latestLedger: mainnet.latestLedger, latestLedgerCloseTime: closeTime, oldestLedger: 1, oldestLedgerCloseTime: "1", txHash: params.hash };
+  const { contractAddress, functionName } = TransactionBuilder.fromXDR(params.transaction, Networks.PUBLIC).operations[0].func.value;
+  const contract = Address.fromScAddress(contractAddress).toString(), found = mainnet.calls[contract][String(functionName)];
+  // What the real contract has answered since 23 December 2026: no price.
+  return valueEmpty && contract === publishedValue && String(functionName) === "lastprice" ? { ...found, results: [{ auth: [], xdr: "AAAAAQ==" }] } : found;
+}
+
+async function open(view) {
+  return opened(view).catch(e => { throw new Error(`${label(view)} at ${view.width ?? 1280}: ${e.message}`, { cause: e }); });
+}
+async function opened({ site = "two", query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false, state, folded = false }) {
   await take();
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
   page.once("close", give);
   const name = `${site} pools, ${live} ?${query}`;
-  // `attack` is how testnet treats a visitor's own transaction, see testnet() in test/fixtures/attack.mjs.
-  const control = { live, testnet: attack && testnet((states[live] ?? states.now).now, attack.mode) };
+  const { now } = states[live] ?? states.now, { options, act, mainnetDown, valueEmpty } = deskStates[state] ?? {};
+  const control = { openedAt: Date.now(), live, mainnetDown, valueEmpty, chain: withDesk.includes(site) && deskChain(now, options?.(now)) };
   await page.clock.setFixedTime((states[live] ?? states.now).now * 1000);
   page.on("pageerror", e => errors.push(`${name}: ${e.message}`));
   page.on("console", m => {
     // A refused request is what the "down" state is for.
-    if (m.type() === "error" && !/ERR_CONNECTION_REFUSED|status of 429/.test(m.text())) errors.push(`${name}: ${m.text()}`);
+    if (m.type() === "error" && !/ERR_CONNECTION_REFUSED|CORS request did not succeed|status of 429/.test(m.text())) errors.push(`${name}: ${m.text()}`);
   });
   await page.route(url => !url.href.startsWith(base), async route => {
     const request = route.request();
-    if (control.testnet && request.url().startsWith("https://friendbot.stellar.org/?addr=G")) {
-      control.testnet.friendbot++;
-      if (control.testnet.mode === "faucet-waits") return;
-      return route.fulfill({ status: control.testnet.mode === "faucet-limit" ? 429 : 200, json: {}, headers: { "access-control-allow-origin": "*" } });
+    const headers = { "access-control-allow-origin": "*" };
+    if (control.chain && request.url().startsWith("https://friendbot.stellar.org/?addr=G")) {
+      control.chain.friendbot++;
+      if (control.chain.mode === "faucet-waits") return;
+      return route.fulfill({ status: control.chain.mode === "faucet-limit" ? 429 : 200, json: {}, headers });
+    }
+    if (mainnetRpcUrls.some(url => request.url().startsWith(url))) {
+      if (control.mainnetDown) return route.abort("connectionrefused");
+      const { id, method, params } = request.postDataJSON();
+      return route.fulfill({ json: { jsonrpc: "2.0", id, result: mainnetAnswer(method, params, control) }, headers });
     }
     if (!request.url().startsWith(rpcUrl)) {
       outside.push(request.url());
       return route.abort();
     }
     if (control.live === "silent") return;
-    if (control.live === "down") return route.abort("connectionrefused");
+    if (control.live === "down" || control.chain?.down) return route.abort("connectionrefused");
     const { id, method, params } = request.postDataJSON();
-    const own = control.testnet && (method === "simulateTransaction" ? isAttack(params.transaction)
-      : method === "getLedgerEntries" ? params.keys.length === 1 && params.keys[0].startsWith("AAAAAAAAAA") : !["getHealth", "getEvents"].includes(method));
     await route.fulfill({
-      json: { jsonrpc: "2.0", id, result: own ? control.testnet.answer(method, params) : answer(states[control.live], method, params) },
-      headers: { "access-control-allow-origin": "*" },
+      json: { jsonrpc: "2.0", id, result: control.chain?.owns?.(method, params) ? control.chain.answer(method, params) : answer(states[control.live], method, params) }, headers,
     });
   });
-  await page.goto(`${base}${site}/?${query}`);
-  await page.waitForSelector("html[data-ready]", { timeout: 10_000 });
-  if (live !== "silent") await page.waitForFunction(() => document.querySelector("#feed").textContent !== "Reading testnet", null, { timeout: 10_000 });
+  await page.goto(`${base}${site}/?${query}`, { timeout: openMs });
+  await page.waitForSelector("html[data-ready]", { timeout: openMs });
+  if (live !== "silent") await page.waitForFunction(() => document.querySelector("#feed").textContent !== "Reading testnet", null, { timeout: openMs });
   if (rest) await page.evaluate(() => document.querySelectorAll("details").forEach(e => { e.open = true; }));
+  // The parts of "Also built" are measured open, and closed in the states of the desk.
+  if (!state && !folded) await page.evaluate(() => {
+    document.querySelectorAll("#also > details").forEach(e => { e.open = true; });
+    document.querySelector('.fold[aria-expanded="false"]')?.click();
+  });
   await page.evaluate(() => document.fonts.ready);
   await drawn(page);
   Object.assign(page, { control, label: name });
-  if (attack) await type(page, attack.price, attack.until);
+  if (withDesk.includes(site) && !["down", "silent"].includes(live)) await page.waitForFunction(() => /dUSD against|not answering/.test(document.querySelector(".band").textContent), null, { timeout: openMs });
+  if (live !== "silent") await page.waitForFunction(() => !/Reading\./.test(document.querySelector("#prices").textContent), null, { timeout: openMs });
+  await act?.(page);
   return page;
 }
 
-// Types a price, sends it with Enter and waits for what `until` names in the section's form.
-// The link appears before the transaction goes out, so "sent" also waits for the step after testnet's reply.
-const until = (page, kind) => page.waitForFunction(k => k === "sent"
-  ? document.querySelector(".after .tx") && /Sent, waiting for the ledger/.test(document.querySelector(".prog").textContent)
-  : document.querySelector(".pick").dataset.kind === k,
-  kind, { timeout: 20_000 });
-async function type(page, price, kind = "answered") {
-  await page.locator(".own input").fill(price);
-  await page.locator(".own input").press("Enter");
-  await until(page, kind);
+// Every state of the concept, as [how testnet behaves, what the visitor does].
+// Longer than the buttons ignore presses after an answer.
+const quiet = 1600;
+const has = (page, selector, text) => page.waitForFunction(([s, t]) => new RegExp(t, "s").test(document.querySelector(s)?.textContent ?? ""), [selector, text], { timeout: openMs });
+const press = (page, selector) => page.locator(selector).evaluate(e => { e.focus({ preventScroll: true }); e.click(); });
+async function lend(page, until) {
+  await press(page, "#borrow .btn");
+  await has(page, "#borrow .pick", until);
 }
+const attacked = (story, price, until = "Your try.*(Paid out|Refused)") => async page => {
+  await page.locator(`[name=lie][value=${story}]`).evaluate(e => e.click());
+  await page.locator(".band .own input").fill(price);
+  await page.locator(".band .own input").press("Enter");
+  await has(page, "#attack .desk", until);
+};
+const mode = value => () => ({ mode: value });
+const deskStates = {
+  before: {},
+  "loan-waiting": { options: mode("ledger-waits"), act: page => lend(page, "Step 2 of 3") },
+  loan: { act: async page => { await lend(page, "You borrowed"); await has(page, "#borrow .pos", "Your loan now.*Health"); } },
+  repaid: { act: async page => { await lend(page, "You borrowed"); await page.waitForTimeout(quiet); await lend(page, "Loan repaid"); } },
+  "loan-refused": { options: now => ({ market: { price: 104_020_000_000_000n, timestamp: now - 180 } }), act: page => lend(page, "refused the loan") },
+  old: { options: now => ({ market: { price: prices.market, timestamp: now - 26 * 3600 } }), act: page => lend(page, "refused the loan") },
+  "loan-timeout": { options: () => ({}), act: async page => { page.control.chain.lateAt = "submit"; await lend(page, "no answer yet"); } },
+  "claim-timeout": { options: () => ({}), act: async page => { page.control.chain.lateAt = "claim"; await lend(page, "no answer yet"); } },
+  "repay-unsure": { options: () => ({}), act: async page => { await lend(page, "You borrowed"); await has(page, "#borrow .pos", "Your loan now.*Health"); await page.waitForTimeout(quiet); page.control.chain.down = true; await lend(page, "has not been confirmed"); } },
+  "loan-failed": { options: () => ({ fails: "submit" }), act: page => lend(page, "did not go through") },
+  "repay-failed": { act: async page => { await lend(page, "You borrowed"); await page.waitForTimeout(quiet); page.control.chain.fails = "submit"; await lend(page, "repayment did not go through"); } },
+  waiting: { options: mode("ledger-waits"), act: attacked("high", "10", "Step 3 of 3") }, "fall-waiting": { options: mode("ledger-waits"), act: attacked("fall", "0.5", "Step 3 of 3") },
+  result: { act: attacked("high", "10") }, fall: { act: attacked("fall", "0.5") }, covered: { act: attacked("fall", "1") }, small: { act: attacked("fall", "1.06") },
+  near: { act: attacked("high", "1.086") }, careful: { act: attacked("high", "1.1") },
+  long: { act: attacked("high", "999.12345678901234") }, tiny: { act: attacked("fall", "0.00000000000001") },
+  "wrong-price": { act: attacked("high", "0", "Pick a price above 0") }, "wrong-way": { act: attacked("fall", "2", "below the published value") },
+  "faucet-limit": { options: mode("faucet-limit"), act: attacked("high", "10", "limits how many accounts") },
+  timeout: { options: mode("late"), act: attacked("high", "10", "no answer yet") },
+  "value-old": { options: now => ({ value: { price: prices.value, timestamp: now - 5 * 86_400 } }) },
+  settling: { options: () => ({ remembers: true }) },
+  unrestored: { options: () => ({ unrestored: true }), act: attacked("high", "1.09", "too close to the published value") },
+  "old-attack": { options: now => ({ unrestored: true, market: { price: prices.market, timestamp: now - 3 * 3600 } }), act: attacked("high", "1.09", "too old for this attack") },
+  "mainnet-down": { mainnetDown: true }, "mainnet-down-fall": { mainnetDown: true, options: now => ({ market: { price: 104_020_000_000_000n, timestamp: now - 180 } }) }, "value-empty": { valueEmpty: true, options: now => ({ value: { price: prices.value, timestamp: now - 2 * 3600 } }) },
+};
 
 // Every entry of the picker after the first, which the other views open.
 const first = await open({});
@@ -135,19 +209,18 @@ const views = [
   ...[1, 2, 3, 4, 5, 6, 8, 11].map(step => ({ site: "three", query: `step=${step}` })),
   ...["blend-pool", "stale-nav", "live-mismatch"].map(run => ({ site: "three", query: `run=${run}` })),
   { query: "asset=XLM" }, { query: "asset=CETES" },
-  ...["10.00", "1.004", "1.01", "0.5", "0.00000000000001", "999.12345678901234"].map(price => ({ attack: { price } })),
-  { attack: { price: "0", until: "pick" } },
-  { attack: { price: "10", mode: "faucet-waits", until: "running" } }, { attack: { price: "10", mode: "ledger-waits", until: "sent" } },
-  { attack: { price: "10", mode: "faucet-limit", until: "failed" } }, { attack: { price: "10", mode: "late", until: "failed" } },
+  ...Object.keys(deskStates).map(state => ({ site: "desk", state })), { site: "real" }, { site: "desk", live: "down" }, { site: "desk", live: "silent" }, { site: "desk", rest: true },
 ];
-const label = ({ site = "two", live = "now", query = "", rest, attack }) =>
-  `${site} pools, ${live} ?${query}${rest ? " with all details open" : ""}${attack ? ` attacked with ${attack.price}, ${attack.mode ?? "answered"}` : ""}`;
+const label = ({ site = "two", live = "now", query = "", rest, state }) =>
+  `${site} pools, ${live} ?${query}${rest ? " with all details open" : ""}${state ? ` ${state}` : ""}`;
 
 async function layout() {
-  const widths = [320, 360, 390, 430, 600, 760, 761, 820, 861, 981, 1024, 1064, 1280, 1440, 1536, 1620, 1680, 1728, 1920], found = [];
+  const widths = [320, 360, 390, 430, 600, 760, 761, 768, 820, 861, 981, 1024, 1064, 1280, 1440, 1536, 1620, 1680, 1728, 1920], found = [];
+  // The desk's states change no more than the sections above the replay, which break at fewer widths.
+  const deskWidths = [320, 390, 600, 760, 768, 981, 1100, 1240, 1440, 1920], widthsOf = view => view.state ? deskWidths : widths;
   await Promise.all(views.map(async view => {
     const page = await open({ ...view, width: 1440, height: 900 });
-    for (const width of widths) {
+    for (const width of widthsOf(view)) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(60);
       await drawn(page);
@@ -155,12 +228,16 @@ async function layout() {
         const room = document.documentElement.clientWidth, out = [];
         const name = e => `${e.tagName}.${e.className.baseVal ?? e.className}`;
         if (document.documentElement.scrollWidth > room) out.push(`document ${document.documentElement.scrollWidth}`);
+        const bar = document.querySelector(".topbar").offsetHeight, planned = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar"));
+        if (bar > planned + 2) out.push(`the top bar is ${bar} high instead of ${planned}`);
         for (const e of document.body.querySelectorAll("*")) {
           // On a phone the row names of the first screen are for screen readers only.
-          if (e.closest(".vh, .skip, defs") || getComputedStyle(e).clipPath === "inset(50%)") continue;
+          if (e.closest(".vh, .skip, defs") || getComputedStyle(e).clipPath === "inset(50%)" || !e.checkVisibility()) continue;
           const box = e.getBoundingClientRect();
+          if (box.width && room <= 390 && parseFloat(getComputedStyle(e).fontSize) < 12 && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) out.push(`${name(e)} has text of ${getComputedStyle(e).fontSize}`);
           if (box.width && (box.right > room + 0.5 || box.left < -0.5)) out.push(`${name(e)} ends at ${Math.round(box.right)}`);
-          if (!(e instanceof SVGElement) && e.clientWidth && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 1) {
+          // A field scrolls to the end of what somebody types.
+          if (!(e instanceof SVGElement || e instanceof HTMLInputElement) && e.clientWidth && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 1) {
             out.push(`${name(e)} clips ${e.scrollWidth} in ${e.clientWidth}`);
           }
         }
@@ -175,7 +252,14 @@ async function layout() {
           words.selectNodeContents(badge.parentElement.querySelector("h3").firstChild);
           if (b.width && [...words.getClientRects()].some(r => r.right > b.left && r.bottom > b.top && r.top < b.bottom)) out.push("the state covers the card's title");
         }
-        const labels = [...document.querySelectorAll(".plot text")].map(e => [e.textContent, e.getBoundingClientRect(), e.classList.contains("lab")]);
+        // The halo has the colour of the background. Firefox counts it as part of the box, Chromium does not.
+        const labels = [...document.querySelectorAll(".plot text")].map(e => {
+          const halo = e.style.stroke;
+          e.style.stroke = "none";
+          const box = e.getBoundingClientRect();
+          e.style.stroke = halo;
+          return [e.textContent, box, e.classList.contains("lab")];
+        });
         const plot = document.querySelector(".plot")?.getBoundingClientRect();
         labels.forEach(([a, x, bold], i) => {
           if (x.right > plot.right + 1) out.push(`"${a}" leaves the chart`);
@@ -190,7 +274,7 @@ async function layout() {
     }
     await page.close();
   }));
-  check(!found.length, `no overflow, clipping or covered chart label in ${views.length * widths.length} renders`, found.slice(0, 25).map(f => "\n     " + f).join(""));
+  check(!found.length, `no overflow, clipping or covered chart label in ${views.reduce((n, view) => n + widthsOf(view).length, 0)} renders`, found.slice(0, 25).map(f => "\n     " + f).join(""));
 }
 
 async function contrast() {
@@ -232,7 +316,11 @@ async function contrast() {
   check(count > 1000 && lowest >= 4.5, `text contrast, ${count} texts, lowest ${lowest.toFixed(2)}:1`, [...low].slice(0, 15).join(" | "));
 }
 
-const bottoms = page => page.evaluate(() => [...document.querySelectorAll(".outs > *")].map(e => Math.round(e.getBoundingClientRect().bottom)));
+// Where the cards end once a link has opened the replay below the bar.
+const bottoms = (page, cards) => page.evaluate(selector => {
+  const top = document.querySelector("#replay").getBoundingClientRect().top - document.querySelector(".topbar").offsetHeight - 10;
+  return [...document.querySelectorAll(selector)].map(e => Math.round(e.getBoundingClientRect().bottom - top));
+}, cards);
 
 // The two full replays: what their cards say at the end, and what the chart marks.
 const heroes = [
@@ -249,14 +337,14 @@ async function firstScreen() {
     check(says.every(s => s.test(text)), `${name} opens on both outcomes and the third card`);
     const labels = await page.locator(".plot .lab").allTextContents();
     check(marks.every(m => labels.includes(m)), `${name} labels every mark of the chart at 1280 wide`, labels.join(", "));
-    const terms = await page.locator(".thesis").innerText();
-    check(["tUSTRY: ", "CETES: ", "NAV: "].every(t => terms.includes(t)), `${name} explains tUSTRY, CETES and NAV at the top`);
-    const cards = await bottoms(page);
-    check(cards.length === 3 && Math.max(...cards) <= 680, `${name} ends its cards 40 px above 720 at 1280 wide`, `${cards.join(" ")}, spare ${720 - Math.max(...cards)} px`);
+    const terms = await page.locator("#replay .terms").innerText();
+    check(["tUSTRY: ", "CETES: ", "NAV: "].every(t => terms.includes(t)), `${name} explains tUSTRY, CETES and NAV above the runs`);
+    const cards = await bottoms(page, ".outs > *");
+    check(cards.length === 3 && Math.max(...cards) <= 720, `${name} ends its cards within 720 at 1280 wide`, `${cards.join(" ")}, spare ${720 - Math.max(...cards)} px`);
     await page.close();
     const phone = await open({ query, width: 390, height: 844 });
-    const bottom = await phone.locator(".outs .flow").nth(2).evaluate(e => Math.round(e.getBoundingClientRect().bottom));
-    check(bottom <= 844, `${name} shows the third card's number on the first screen of a 390x844 phone`, String(bottom));
+    const bottom = (await bottoms(phone, ".outs .flow"))[2];
+    check(bottom <= 844, `${name} shows the third card's number beside the headline on a 390x844 phone`, String(bottom));
     const lines = await phone.locator(".rp-title").evaluate(e => Math.round(e.offsetHeight / parseFloat(getComputedStyle(e).lineHeight)));
     check(lines <= 2, `${name} has a headline of at most two lines on the phone`, String(lines));
     const picker = await phone.locator(".runs select").evaluate(e => {
@@ -271,25 +359,21 @@ async function firstScreen() {
 
 async function threePools() {
   const page = await open({ site: "three" }), clean = async place => (await place.innerText()).replace(/\s+/g, " ");
-  const first = page.locator("#pools"), text = await clean(first);
-  check(/^Two feeds agreed on a false price\. Only the issuer's value stopped the loan\./.test(text), "the three-pool run opens the page with its result");
-  const rows = await Promise.all((await first.locator(".row").all()).map(async row => (await row.locator(":scope > div").allInnerTexts()).map(t => t.replace(/\s+/g, " "))));
-  check(/Market feed 10\.00 Second feed not read Issuer's value not read/.test(rows[1][1]) && /Second feed 10\.00 Issuer's value not read/.test(rows[1][2])
-    && /Second feed 10\.00 Issuer's value 1\.00/.test(rows[1][3]), "each pool names what its oracle reads", rows[1].join(" | "));
-  check(/^10\.00 /.test(rows[2][1]) && /^10\.00 /.test(rows[2][2]) && /^none HALT$/.test(rows[2][3]), "the price at the loan is the one served then", rows[2].join(" | "));
-  check(/^100 → 5 Paid out 95/.test(rows[4][1]) && /^100 → 5 Paid out 95/.test(rows[4][2]) && /^100 → 100 Refused, failed on chain/.test(rows[4][3]), "two pools paid out and the third refused", rows[4].join(" | "));
-  check(["Staged by us", "All accounts are ours", "both feeds are mocks", "inside the token's market hours", "stops this price too", "thin-market check did not fire", "1 USD and 2 trades in 24 hours", "23.28 USD in 9 trades"].every(t => text.includes(t)), "the first screen says who staged it and when it holds");
-  const folder = new URL("../../runs/", import.meta.url), name = (await readdir(folder)).filter(f => f.startsWith("blend-nav-")).sort().at(-1);
-  const { summary } = JSON.parse(await readFile(new URL(name, folder), "utf8"));
-  const links = await first.locator("a.tx").evaluateAll(all => all.map(a => a.href.split("/").at(-1)));
-  check(links.join() === [...summary.pools.map(p => p.loan.transaction), summary.honestLoan.transaction].join(), "its four links are the loan requests and the honest loan of the record", links.map(l => l.slice(0, 8)).join(" "));
-  const bottom = await first.evaluate(e => Math.round(e.getBoundingClientRect().bottom));
-  check(bottom <= 720, "the first screen ends within 1280x720", String(bottom));
-  const order = await page.evaluate(() => ["pools", "try", "replay", "assets"].map(id => document.getElementById(id).getBoundingClientRect().top));
-  check(order.every((top, i) => !i || top > order[i - 1]), "Try the attack stands directly below it, then the replay");
-  await first.locator('a[href="#try"]').click();
-  await page.waitForFunction(() => Math.abs(document.querySelector("#try").getBoundingClientRect().top) < 120, null, { timeout: 5000 }).catch(() => {});
-  check(await page.locator(".chips").evaluate(e => e.getBoundingClientRect().bottom < innerHeight), "its first button leads to the picker");
+  const band = page.locator("#evidence"), text = await clean(band);
+  check(/^Recorded on testnet Earlier, 22 Dec 2026 /.test(text), "the recorded runs have their own band");
+  check(/earlier rule, two feeds said 10\.00 for a token worth 1\.00\. 2 of 3 pools lent 95 CETES on it, the one that also read the published value refused\. Step by step/.test(text), "without the desk's runs the earlier one stands alone in one line", text);
+  const order = await page.evaluate(() => ["borrow", "attack", "prices", "evidence", "replay", "also"].map(id => document.getElementById(id).getBoundingClientRect().top));
+  check(order.every((top, i) => !i || top > order[i - 1]), "borrow, attack, prices, the recorded run, then the replay");
+
+  const real = await open({ site: "real", state: "before" }), runsTold = await clean(real.locator("#evidence"));
+  check(/^Recorded on testnet, 23 Dec 2026 .*False high price, 10\.00 Market price only: lent 971,990 dUSD against dUSTRY worth 129,967\. The other two refused\. An honest loan of 105,272 was still paid\. ?f8ad…9d00 Real fall to 0\.50 Published value only: lent 105,411 dUSD against dUSTRY now worth 60,000\. The other two refused\. An honest loan of 48,600 had to wait\. ?2e32…2166 An honest loan 50 dUSD 7db4…31a6 from the comparing pool, then paid back\. 3d8b…e780 Earlier, 22 Dec 2026/.test(runsTold),
+    "the built page tells the recorded runs of the deployed desk first", runsTold);
+  await real.locator("#evidence summary").click();
+  check(/Nobody outside this project took part/.test(await clean(real.locator("#evidence"))), "it says what the runs do not show");
+  check(/Recorded try: a false market price, 10\.00/.test(await clean(real.locator("#attack"))) && await real.locator("#replay .runs").isHidden(), "the attack opens with the recorded try, and the earlier steps are folded");
+  await real.locator('#evidence [href="#replay"]').click();
+  check(await real.locator("#replay .runs").isVisible(), "the link to the earlier steps opens them");
+  await real.close();
 
   const replay = page.locator("#replay");
   check(/^Step 7 of \d+$/.test(await page.locator(".ctl span").innerText()) && /Third pool refuses/.test(await page.locator(".cap").innerText()), "the replay opens at the refused loan");
@@ -307,11 +391,6 @@ async function threePools() {
   check(await early.locator("#replay").evaluate(e => e.getBoundingClientRect().top < 120), "a link to a step opens at the replay");
   check(!/10\.00|halts|lend|refuse/.test(await early.locator("#replay .side").innerText()) && !(await early.locator(".plot .lab").allTextContents()).includes("Both feeds, 10.00"), "its first step does not tell the ending");
   await early.close();
-  const phone = await open({ site: "three", width: 390, height: 844 });
-  const ends = await phone.locator("#pools .end").evaluateAll(all => all.map(e => Math.round(e.getBoundingClientRect().bottom)));
-  const buttons = await phone.locator("#pools .btn").evaluateAll(all => all.map(e => Math.round(e.getBoundingClientRect().bottom)));
-  check(Math.max(...ends, ...buttons) <= 844, "a 390x844 phone shows all three pools and both buttons", [...ends, ...buttons].join(" "));
-  await phone.close();
   for (const width of [390, 1280]) {
     const steady = await open({ site: "three", query: "step=1", width }), sizes = new Set();
     for (let more = true; more;) {
@@ -323,7 +402,8 @@ async function threePools() {
     await steady.close();
   }
   const fallback = await open({});
-  check(await fallback.locator("#pools").isHidden() && /One pool paid out 95/.test(await fallback.locator(".rp-title").innerText()), "without a usable record the two-pool run opens the page");
+  check(await fallback.locator("#evidence").isHidden() && /One pool paid out 95/.test(await fallback.locator(".rp-title").innerText())
+    && await fallback.locator("nav a", { hasText: "Recorded run" }).getAttribute("href") === "#replay", "without a usable record the two-pool run stands alone");
   await fallback.close();
 }
 
@@ -427,7 +507,7 @@ async function liveBoard() {
 
   const folder = new URL("../../runs/", import.meta.url), names = (await readdir(folder)).filter(f => f.endsWith(".json"));
   const records = await Promise.all(names.map(async f => JSON.parse(await readFile(new URL(f, folder), "utf8"))));
-  const recorded = records.flatMap(r => r.challenges).filter(c => c.transactions.commit);
+  const recorded = records.flatMap(r => r.challenges ?? []).filter(c => c.transactions.commit);
   const down = await open({ live: "down" });
   check(await down.locator(".cards .card").count() === 0 && await down.locator(".ch").count() === recorded.length, "without a first answer there are no prices, and the records stay");
   await down.locator(".prev").click();
@@ -435,117 +515,298 @@ async function liveBoard() {
   await down.close();
 }
 
-// Longer than the main button ignores presses after an answer.
-const quiet = 1600;
+const plain = async (page, selector) => (await page.locator(selector).innerText()).replace(/\s+/g, " ");
+const focused = (page, selector) => page.locator(selector).evaluate(e => e === document.activeElement);
 
-// Somebody who keeps pressing, a little faster than once a second. The first press comes in the tick that draws the answer
-// and the page's clock is moved on between presses, so a slow machine cannot put them outside the quiet time.
-// Leaves what the cards said before the first press in window.answer.
-const pressAtAnswer = page => page.evaluate(() => {
-  const pick = document.querySelector(".pick");
-  new MutationObserver((_, observer) => {
-    if (pick.dataset.kind !== "answered") return;
-    observer.disconnect();
-    window.answer = [...document.querySelectorAll(".oracle")].map(e => e.innerText);
-    const now = performance.now;
-    let at = performance.now();
-    performance.now = () => at;
-    // Like Enter on the button, click() reaches the page as a click with detail 0.
-    for (let i = 0; i < 4; i++, at += 900) document.activeElement.click();
-    performance.now = now;
-  }).observe(pick, { attributeFilter: ["data-kind"] });
-});
+async function deskLoan() {
+  const without = await open({ site: "two" });
+  check(/Not available yet/.test(await plain(without, "#borrow")) && /Not available yet/.test(await plain(without, "#attack")) && !await without.locator("#borrow button, #attack button").count(),
+    "without deployed contracts the page says so and offers no button");
+  await without.close();
 
-async function tryAttack() {
-  const page = await open({ attack: { price: "0", until: "pick" } }), fake = page.control.testnet;
-  const main = page.locator(".try .main"), text = async selector => (await page.locator(selector).innerText()).replace(/\s+/g, " ");
-  check(/above 0 and up to 1000 USD/.test(await text(".wrong")) && !fake.friendbot && await page.locator(".own input").evaluate(e => e === document.activeElement),
-    "a price outside the limits is refused before anything is sent");
-
-  const skips = /treat the market as always open and skip the thin-market check/, before = await text(".after");
-  // Keyboard only, from the chips to the answer. The presses while it runs must not count.
-  await page.locator('.chips [value="1.20"]').focus();
-  await page.keyboard.press("ArrowRight");
-  check(await main.innerText() === "Send 10.00 to both feeds", "the arrow keys choose a price");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  fake.mode = "ledger-waits";
+  const page = await open({ site: "desk" }), { chain } = page.control;
+  check(!/sample/i.test(await page.locator("body").innerText()), "nothing on the page is a sample");
+  check(await page.locator("nav a").allInnerTexts().then(t => t.join()) === "Borrow,Attack,Real prices,Recorded run,Also built", "the navigation has five links");
+  const before = await plain(page, "#borrow");
+  check(/We give you 100 dUSTRY .* worth 108\.30 You borrow 50\.00 dUSD Interest 0\.5% a year/.test(before) && /limit 87\.72 Health 1\.75/.test(before) && /fall has lasted 2 hours/.test(before) && /Replayed on USTRY.s real prices .* twice, 65 minutes in total, counted every five minutes\. No fall in that time was large enough to test the wait\. Conditions/.test(before), "the loan's terms come from the contracts", before);
+  check(/Our copies: market price 3 min old, published value 41 min old\. They count for 30 minutes and 4 days\./.test(before), "both ages and their limits stand there before a press");
+  chain.mode = "ledger-waits";
+  await page.locator("#borrow .btn").focus();
   await page.keyboard.press("Enter");
-  await until(page, "sent").catch(() => {});
+  await has(page, "#borrow .pick", "Step 2 of 3");
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Space");
-  const waits = await text(".prog");
-  await pressAtAnswer(page);
-  fake.mode = "answers";
-  await page.waitForFunction(() => window.answer, null, { timeout: 20_000 });
-  check(fake.sent.length === 1 && fake.friendbot === 1, "more presses while it runs send nothing", `${fake.sent.length} sent`);
-  check(/Account funded .*One transaction Sent, waiting for the ledger/.test(waits), "the steps show what is under way", waits);
-  const cards = await page.evaluate(() => window.answer);
-  check((await page.locator(".oracle").allInnerTexts()).join() === cards.join() && fake.sent.length === 1, "presses right after the answer neither wipe it nor send again", `${fake.sent.length} sent`);
-  check(/10\.00[^]*8\.10 USD/.test(cards[0]) && /10\.00\s+NORMAL[^]*8\.10 USD/.test(cards[1]) && /none\s+HALT[^]*900% above[^]*0\.00 USD/.test(cards[2]), "three oracles answer a price of 10");
-  check(skips.test(before) && skips.test(await text(".after")) && /at most 81% of the value/.test(await text(".after")), "it names what its two guards leave out and the pools' limit", await text(".after"));
-  check((await page.locator(".after .tx").getAttribute("href")).endsWith(fake.sent[0].hash), "the link is the visitor's own transaction");
-  check(/Several feeds: Normal, price 10\.00.*Halt, no price/.test(await page.locator('.try [role="status"]').textContent()), "the answer is announced");
-  check(await main.evaluate(e => e === document.activeElement), "the focus stays on the button");
-  await page.locator('nav a[href="#agents"]').click();
-  await page.clock.setFixedTime((states.now.now + 120) * 1000);
-  await page.waitForTimeout(5500);
-  await page.locator('nav a[href="#try"]').click();
-  check((await page.locator(".oracle").allInnerTexts()).join() === cards.join(), "the answer stays after leaving the section and a new board");
-  await main.focus();
+  check(await focused(page, "#borrow .btn"), "the focus stays on the button while it runs");
+  await page.locator('nav a[href="#prices"]').focus();
+  chain.mode = "answers";
+  await has(page, "#borrow .pick", "You borrowed 50\\.00 dUSD");
+  await has(page, "#borrow .pos", "Your loan now.*Health");
+  check(await focused(page, 'nav a[href="#prices"]'), "somebody who moved on keeps the focus");
+  check(chain.friendbot === 1 && chain.sent.map(t => t.name).join() === "changeTrust,claim,submit", "one press makes one loan", chain.sent.map(t => t.name).join());
+  check(await page.locator("#borrow .deal .tx").first().getAttribute("href").then(h => h.endsWith(chain.sent[2].hash)), "the link is the visitor's own loan");
+  check(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])) === '[{},{},""]', "the account is stored nowhere");
   await page.waitForTimeout(quiet);
-  await page.keyboard.press("Enter");
-  check(await page.evaluate(() => document.activeElement.value) === "1.004" && fake.sent.length === 1, "another try starts at the price beside the issuer's and sends nothing yet");
-  await page.locator(".own input").fill("1,004");
-  await page.keyboard.press("Enter");
-  check(/Use a point for decimals/.test(await text(".wrong")) && fake.sent.length === 1, "a price that can be read in two ways is refused with that reason");
-  await page.locator(".own input").fill("0,5");
-  check(await main.innerText() === "Send 0.50 to both feeds", "a comma that can only be the decimal sign is accepted");
-  fake.mode = "faucet-waits";
-  await page.keyboard.press("Enter");
-  await until(page, "running");
-  check(await main.evaluate(e => e === document.activeElement), "Enter in the price field moves the focus to the button");
-  check(/^Funding, \d+ s$/.test(await main.innerText()) && !/sending/i.test(await text(".tg")), "while funding nothing says that it sends", await main.innerText());
+  await press(page, "#borrow .btn");
+  await has(page, "#borrow .pick", "Loan repaid");
+  await page.locator("#borrow .btn").evaluate(e => { e.click(); e.click(); });
+  await page.waitForTimeout(300);
+  const after = await plain(page, "#borrow");
+  check(/Back in your account 100 dUSTRY .*You owe nothing/.test(after) && chain.sent.length === 4, "repaying returns the collateral, and presses right after it start nothing", after.slice(-400));
   await page.close();
 
-  const late = await open({ attack: { price: "10", mode: "late", until: "failed" } }), slow = late.control.testnet, again = late.locator(".try .main");
-  check(await again.innerText() === "Check again" && await late.locator(".after .tx").count() === 1, "a timeout offers to check the same transaction");
-  slow.mode = "ledger-waits";
+  const expect = async (state, ...texts) => {
+    const page = await open({ site: "desk", state }), text = await plain(page, "#borrow");
+    check(texts.every(t => t.test(text)), `loan state ${state}`, texts.every(t => t.test(text)) ? "" : text);
+    return page;
+  };
+  const phone = await open({ site: "desk", width: 390, height: 844 });
+  check(await phone.locator("#borrow .bar").evaluate(e => e.offsetHeight) === 34 && await phone.locator("#borrow .btn").evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), "a phone shows the loan's bar, and its button on the first screen");
+  await phone.close();
+  await (await expect("loan-refused", /market price fell suddenly, so loans are paused\. Nothing was borrowed/, /1\.0402 .*1\.0844 .*4\.1% below/, /once the fall has lasted 2 hours/)).close();
+  await (await expect("old", /copy of the market price is too old/, /Repaying and the attacks below still work/, /26 h old Limit 30 min older than this/)).close();
+  await (await expect("value-old", /copy of the published value is too old, so this pool refuses loans/, /120 h old Limit|5 d( 0 h)? old Limit/, /Repaying and the attacks below still work/)).close();
+  await (await expect("settling", /The pool still remembers a fall/, /prices of the last 50 minutes are within 10% of each other/)).close();
+  await (await expect("loan-failed", /has 100 dUSTRY, but the loan failed\. Trying again uses the same account/, /Try the loan again/)).close();
+  await (await expect("repay-failed", /repayment did not go through .*Your loan is still open/, /Your loan now/)).close();
+  const late = await expect("loan-timeout", /Your loan may still go through\. Checking again sends nothing new/), sent = late.control.chain.sent.length;
+  late.control.chain.lateAt = undefined;
   await late.waitForTimeout(quiet);
-  await again.click();
-  await late.waitForFunction(() => /still not confirmed/.test(document.querySelector(".after").textContent), null, { timeout: 10_000 });
+  await lend(late, "You borrowed");
+  check(late.control.chain.sent.length === sent, "checking again finds the loan and sends nothing");
+  await late.close();
+  await lostAnswers();
+  const down = await open({ site: "desk", live: "down" });
+  await has(down, "#attack .band", "not answering");
+  check(/not answering Nothing was sent\. The recorded try below needs no network/.test(await plain(down, "#borrow")) && /With the prices of the recorded try .*limit 87\.72/.test(await plain(down, "#borrow"))
+    && /Recorded try: a false market price, 10\.00/.test(await plain(down, "#attack")), "without testnet the recorded try and its terms stay");
+  down.control.live = "now";
+  await press(down, "#borrow .btn");
+  await has(down, "#borrow .pick", "A loan of 50");
+  check(/Try to drain the pools/.test(await plain(down, "#attack")), "Try again reads testnet without a reload");
+  await down.close();
+}
+
+// What the page says about a loan when an answer is lost on the way. Nothing may be sent twice.
+async function lostAnswers() {
+  const opened = async () => {
+    const page = await open({ site: "desk" });
+    await lend(page, "You borrowed");
+    await has(page, "#borrow .pos", "Your loan now.*Health");
+    await page.waitForTimeout(quiet);
+    return page;
+  };
+  const names = page => page.control.chain.sent.map(t => t.name).join(), link = page => page.locator("#borrow .pick .tx").first();
+  await Promise.all([
+    ...[["changeTrust", /lets your account hold dUSTRY and dUSD has no answer yet/, /^Permission to hold the tokens/, "changeTrust"], ["claim", /gives you 100 dUSTRY has no answer yet/, /^Your 100 dUSTRY/, "changeTrust,claim"]].map(async ([step, text, name, sent]) => {
+      const page = await open({ site: "desk" }), { chain } = page.control;
+      chain.lateAt = step;
+      await lend(page, "no answer yet");
+      const told = await plain(page, "#borrow .pick");
+      check(text.test(told) && /No loan was sent/.test(told) && !/Your loan may/.test(told) && name.test(await link(page).getAttribute("aria-label")) && names(page) === sent, `a timeout names the step that was sent: ${step}`, told);
+      chain.lateAt = undefined;
+      await page.waitForTimeout(quiet);
+      await lend(page, "The step before the loan went through\\. The loan is still to come");
+      check(names(page) === sent, "checking that step sends nothing, and the panel says what is still to come");
+      await page.waitForTimeout(quiet);
+      await lend(page, "You borrowed");
+      check(chain.sent.filter(t => t.name === "claim").length === 1 && chain.sent.filter(t => t.name === "submit").length === 1, "then one press makes one loan with one claim", names(page));
+      await page.close();
+    }),
+    (async () => {
+      const page = await opened(), { chain } = page.control;
+      chain.cutAfter = ["getTransaction", 4];
+      await lend(page, "Loan repaid");
+      const told = await plain(page, "#borrow .pick");
+      check(!/still open|You owe|Back in your account/.test(told) && /could not be read/.test(told) && await link(page).getAttribute("href").then(h => h.endsWith(chain.sent[3].hash)), "a repayment that went through is told although the connection ended right after it", told.slice(0, 500));
+      await page.close();
+    })(),
+    (async () => {
+      const page = await opened(), { chain } = page.control;
+      chain.lostAt = "submit";
+      await lend(page, "Loan repaid");
+      check(chain.sent.length === 4 && await link(page).getAttribute("href").then(h => h.endsWith(chain.sent[3].hash)), "the pool tells that a repayment without an answer went through");
+      await page.close();
+    })(),
+    (async () => {
+      const page = await opened(), { chain } = page.control;
+      chain.cutAfter = ["sendTransaction", 4];
+      await press(page, "#borrow .btn");
+      while (!chain.down) await page.waitForTimeout(100);
+      // The page waits 90 s by its clock, which stands still here.
+      await page.clock.setFixedTime((states.now.now + 100) * 1000);
+      await has(page, "#borrow .pick", "no answer yet");
+      const told = await plain(page, "#borrow");
+      check(/Your repayment may still go through/.test(told) && !/still open|Your loan now/.test(told) && /when last read/.test(told), "without testnet a sent repayment stays unknown", told.slice(0, 500));
+      chain.cutAfter = undefined;
+      chain.down = false;
+      await page.waitForTimeout(quiet);
+      await lend(page, "Loan repaid");
+      check(chain.sent.length === 4 && /Back in your account 100 dUSTRY/.test(await plain(page, "#borrow")), "checking again finds it and sends nothing");
+      await page.close();
+    })(),
+    (async () => {
+      const page = await opened(), { chain } = page.control;
+      chain.down = true;
+      await lend(page, "has not been confirmed");
+      const told = await plain(page, "#borrow");
+      check(/does not know whether your loan is still open/.test(told) && !/Your loan is still open|Your loan now/.test(told), "without testnet the page does not know about the loan", told.slice(0, 500));
+      chain.down = false;
+      await page.waitForTimeout(quiet);
+      await lend(page, "Your loan is still open");
+      check(chain.sent.length === 3, "checking again reads the pool and sends nothing");
+      await page.waitForTimeout(quiet);
+      await lend(page, "Loan repaid");
+      check(chain.sent.length === 4, "Repay again repays once");
+      await page.close();
+    })(),
+  ]);
+}
+
+async function deskAttack() {
+  const page = await open({ site: "desk" }), { chain } = page.control, button = page.locator(".band .btn");
+  const first = await plain(page, "#attack");
+  check(/Recorded try: a false market price, 10\.00/.test(first) && await page.locator("#happened .tx").getAttribute("href").then(h => h.endsWith(record.attacks[0].hash)), "the recorded try stands there before a press");
+  check(/One false price does not empty it\. Nor does one old value\./.test(first), "the claim stands there because both records show it");
+  check(/both prices false together, a false market price after a real fall that nobody recorded, or a false low price held for 2 hours\. All known limits/.test(first), "and so does what can still fool it");
+  check(/971,990 dUSD against 120,000 dUSTRY, really worth 129,957\. That is the most this price allows/.test(first) && /1\.4% high/.test(first) && /9× real/.test(first), "the request follows the pool's settings", await plain(page, "#ask"));
+  await page.locator(".band .own input").fill("0");
+  await page.keyboard.press("Enter");
+  check(/above 0, up to 1,000/.test(await plain(page, "#fp-error")) && !chain.friendbot && await focused(page, ".band .own input"), "a price outside the limits is refused before anything is sent");
+  await page.locator(".band .own input").fill("2.5");
+  await page.locator('.much [value="10.00"]').focus();
+  await page.keyboard.press("ArrowLeft");
+  check(await page.locator('.much [value="1.10"]').isChecked() && await page.locator(".band .own input").inputValue() === "", "the arrow keys choose a price and clear the typed one");
+  await page.keyboard.press("ArrowRight");
+  await page.locator("[name=lie][value=high]").focus();
+  await page.keyboard.press("ArrowRight");
+  check(await focused(page, "[name=lie][value=fall]") && await page.locator("[name=fp]").evaluateAll(all => all.map(e => e.value + e.checked)).then(t => t.join() === "0.80false,0.50true")
+    && /105,400 dUSD against 120,000 dUSTRY, then worth 60,000\./.test(await plain(page, "#ask")), "the arrow keys choose the other story with its own prices, and the focus stays", await plain(page, "#ask"));
+  await page.keyboard.press("ArrowLeft");
+  check(await focused(page, "[name=lie][value=high]") && await page.locator('.much [value="10.00"]').isChecked(), "and back again");
+  chain.mode = "ledger-waits";
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await has(page, ".band", "Step 3 of 3");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  check(await focused(page, ".band .btn"), "the focus stays on the button while it runs");
+  check(await page.locator("#happened .tx").count() === 1 && /Waiting for the answer/.test(await plain(page, "#attack")), "the transaction is linked before its answer");
+  // Somebody who keeps pressing in the moment the answer arrives.
+  await page.evaluate(() => new MutationObserver((_, o) => {
+    if (!/Try to drain/.test(document.querySelector(".band").textContent)) return;
+    o.disconnect();
+    for (let i = 0; i < 4; i++) document.querySelector(".band .btn").click();
+    window.pressed = true;
+  }).observe(document.querySelector(".band"), { childList: true, subtree: true }));
+  chain.mode = "answers";
+  await page.waitForFunction(() => window.pressed, null, { timeout: 20_000 });
+  await has(page, "#attack .desk", "Your try.*Paid out");
+  check(chain.sent.length === 1 && chain.friendbot === 1, "more presses while it runs and right after send nothing", `${chain.sent.length} sent`);
+  check(await focused(page, ".band .btn"), "the focus is on the button when the answer comes");
+  const cells = await page.locator('[data-cell="rest"]').allInnerTexts();
+  check(/→ 1,028,010\s+Paid out 971,990/.test(cells[0]) && /Refused/.test(cells[1]) && /Refused[^]*Honest loan of 105,264: paid/.test(cells[2]), "one pool pays and two refuse", cells.join(" | ").replace(/\s+/g, " "));
+  check(/Market price only: paid 971,990 dUSD.*Compares both: refused/.test(await page.locator('#attack > [role="status"]').textContent()), "the answer is announced");
+  const seen = await page.evaluate(() => { const t = document.querySelector(".desk").getBoundingClientRect(); return [Math.round(t.bottom), innerHeight]; });
+  check(seen[0] <= seen[1] || await page.evaluate(() => document.querySelector(".band").getBoundingClientRect().top < 80), "the answer is on the screen", seen.join(" of "));
+  await page.waitForTimeout(quiet);
+  await press(page, "#next");
+  await has(page, "#attack .desk", "Your try: a real fall.*Paid out");
+  check(chain.sent.length === 2 && await focused(page, ".band .btn") && /Now fake a high price/.test(await plain(page, "#next")), "the next attack starts with one press");
+  const fell = (await page.locator('[data-cell="rest"]').allInnerTexts()).map(t => t.replace(/\s+/g, " "));
+  check(/Refused/.test(fell[0]) && /Paid out 105,400/.test(fell[1]) && /Refused.*Honest loan of 48,600: paused/.test(fell[2]) && /would lose 45,400 dUSD.*The cost: new loans/.test(await plain(page, "#after")), "in a real fall only the pool with the old value loses", fell.join(" | "));
+
+  // A minute later the page reads the desk again. What somebody types meanwhile stays.
+  await page.locator(".band .own input").fill("3.");
+  await page.clock.setFixedTime((states.now.now + 90) * 1000);
+  await page.waitForTimeout(6000);
+  check(await page.locator(".band .own input").inputValue() === "3." && await focused(page, ".band .own input"), "a new read leaves the typed price and the focus alone");
+  await page.close();
+
+  const late = await open({ site: "desk", state: "timeout" }), slow = late.control.chain;
+  check(/may still go through\. Checking again sends nothing new/.test(await plain(late, ".band")) && await late.locator("#happened .tx").count() === 1, "a timeout offers to check the same transaction");
   slow.mode = "answers";
   await late.waitForTimeout(quiet);
-  await again.click();
-  await until(late, "answered");
-  check(slow.sent.length === 1, "checking again sends nothing and finds the answer", `${slow.sent.length} sent`);
+  await press(late, ".band .btn");
+  await has(late, "#attack .desk", "Your try.*Paid out");
+  check(slow.sent.length === 1, "checking again finds the answer and sends nothing");
   await late.close();
 
-  const limit = await open({ attack: { price: "10", mode: "faucet-limit", until: "failed" } });
-  check(/limits how many accounts/.test(await limit.locator(".after").innerText()) && await limit.locator(".try .main").innerText() === "Try again"
-    && !limit.control.testnet.sent.length, "a faucet limit is told, with nothing sent");
-  limit.control.testnet.mode = "answers";
-  await limit.locator(".try .main").click();
-  await until(limit, "answered").catch(() => {});
-  check(limit.control.testnet.sent.length === 1, "Try again works at the first press after an error", `${limit.control.testnet.sent.length} sent`);
-  await limit.close();
+  for (const [state, text] of [["unrestored", /too close to the published value just now.*Pick one further away/], ["old-attack", /too old for this attack\. Try again after the next copy/]]) {
+    const refused = await open({ site: "desk", state });
+    check(text.test(await plain(refused, "#fp-error")) && !refused.control.chain.sent.length, `a try that the contract cannot take back is told: ${state}`, await plain(refused, "#fp-error"));
+    await refused.close();
+  }
+  const limited = await open({ site: "desk", state: "faucet-limit" });
+  check(/limits how many accounts/.test(await plain(limited, "#fp-error")) && !limited.control.chain.sent.length && await limited.locator("[name=lie]").count() === 2, "a faucet limit is told, and the choice stays");
+  await limited.close();
+}
 
-  const eager = await open({}), taken = eager.control.testnet = testnet(states.now.now), button = eager.locator(".try .main");
-  // Five presses while testnet is still busy, four from the answer on.
-  taken.mode = "ledger-waits";
-  await button.focus();
-  for (let i = 0; i < 5; i++) await eager.keyboard.press("Enter");
-  await pressAtAnswer(eager);
-  taken.mode = "answers";
-  await eager.waitForFunction(() => window.answer, null, { timeout: 20_000 });
-  check(await eager.locator(".pick").getAttribute("data-kind") === "answered" && taken.sent.length === 1, "nine rapid presses during a run send once and keep the answer", `${taken.sent.length} sent`);
-  // The last of the four came 2.7 s after the answer by the page's clock.
-  await eager.waitForTimeout(quiet + 2700);
-  await button.click();
-  await button.click();
-  await until(eager, "answered").catch(() => {});
-  check(taken.sent.length === 2 && taken.sent[1].price === 100_400_000_000_000n, "Send works at the first press after Try another price", `${taken.sent.length} sent`);
-  await eager.close();
+async function alsoBuilt() {
+  const page = await open({ site: "desk", state: "before" }), parts = page.locator("#also > details");
+  check(await parts.count() === 4 && await page.locator("#also > details[open]").count() === 0, "the earlier parts are four closed lines");
+  await page.locator("#also summary").first().click();
+  await drawn(page);
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await drawn(page);
+  check(await page.locator("#assets .cards .card").count() === 3, "an opened part draws its chart");
+  const own = await plain(page, ".deskguard");
+  check(/^dUSTRY, the token of the loan above NORMAL Price for loans 1\.0830, market price copied 3 min ago\. All checks pass\. Only the desk's contract can write its feeds/i.test(own), "the desk's guard comes first", own);
+  check(/anybody can write this price/.test(await plain(page, '.card:has([data-asset="tUSTRY"])')) && !/anybody can write/.test(await plain(page, '.card:has([data-asset="CETES"])')), "the open mock feeds are named, RedStone is not one of them");
+  await page.evaluate(() => { location.hash = "#protocols"; });
+  await page.waitForFunction(() => document.querySelector("#protocols").closest("details").open, null, { timeout: openMs });
+  check(true, "a link into a part opens it");
+  await page.close();
+  const phone = await open({ site: "desk", width: 390, height: 844, folded: true }), steps = phone.locator("#replay .runs");
+  const whole = await phone.evaluate(() => document.documentElement.scrollHeight);
+  check(await steps.isHidden(), "a phone folds the recorded steps", `page of ${whole} px`);
+  await phone.locator('#evidence [href="#replay"]').click();
+  await drawn(phone);
+  check(await steps.isVisible() && await phone.locator(".fold").getAttribute("aria-expanded") === "true", "the link to the steps opens them");
+  await phone.close();
+}
+
+async function deskPrices() {
+  const page = await open({ site: "desk" }), text = await plain(page, "#prices");
+  check(/1\.0830 .*1\.0844 .*0\.13%/.test(text) && /up to 3% below the published value, the comparing pool.s price stops at 0\.5% below it\. If it falls further, there is no price until it recovers or the fall has lasted 2 hours/.test(text) && /Our copy on testnet 3 min is the age of its market price, which counts for 30 minutes\. Its published value is 41 min old and counts for 4 days/.test(text), "the real prices, the rule and the age of the copy", text);
+  await page.close();
+  const off = await open({ site: "desk", state: "mainnet-down" }), told = await plain(off, "#prices");
+  check(/main network is not answering.*last values we copied to testnet.*for 27 min more, then it stops/.test(told) && /1\.0830/.test(told), "without mainnet the copy stands in, with its limit", told);
+  const fallen = await open({ site: "desk", state: "mainnet-down-fall" }), without = await plain(fallen, "#prices");
+  check(/The comparing pool has no price now\./.test(without) && !/can lend/.test(without), "without mainnet and without a price the page promises no loans", without.slice(0, 400));
+  await fallen.close();
+  off.control.mainnetDown = false;
+  await press(off, '#prices [data-act="again"]');
+  await off.waitForFunction(() => !/not answering/.test(document.querySelector("#prices").textContent), null, { timeout: 10_000 }).catch(() => {});
+  check(!/not answering/.test(await plain(off, "#prices")), "Read again reads mainnet without a reload");
+  await off.close();
+  const empty = await open({ site: "desk", state: "value-empty" }), says = await plain(empty, "#prices");
+  check(/published value is empty on the main network right now.*holds no price for USTRY.*goes on with the last value we copied to testnet, 2 h/.test(says) && /1\.0830 4 min old/.test(says) && /It matched Etherfuse/.test(says) && /1\.0844 Empty on the main network\. Last copy, 2 h old/.test(says) && !/not answering/i.test(says),
+    "an empty published value is told, beside the live market price", says);
+  await lend(empty, "You borrowed");
+  check(true, "and the loan still works on the copy");
+  await empty.close();
+}
+
+// The picture for link previews, taken from the built page with the real networks: node scripts/render.mjs preview
+async function preview() {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
+  await page.goto(`${base}real/`);
+  await page.waitForFunction(() => !/Reading/.test(document.querySelector("#prices").textContent) && !/Reading/.test(document.querySelector("#feed").textContent), null, { timeout: openMs });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: fileURLToPath(new URL("../public/preview.png", import.meta.url)) });
+  await page.close();
+}
+
+// Pictures of every state for a look beside the concept: RENDER_SHOTS=<folder> node scripts/render.mjs shots
+async function shots() {
+  const folder = process.env.RENDER_SHOTS;
+  await mkdir(folder, { recursive: true });
+  await Promise.all([...Object.keys(deskStates).map(state => [state, { site: "desk", state }]), ["testnet-down", { site: "desk", live: "down" }], ["unavailable", { site: "three" }]].flatMap(([name, view]) =>
+    [[1440, 900], [768, 1024], [390, 844], [320, 640]].map(async ([width, height]) => {
+      const page = await open({ ...view, width, height });
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.screenshot({ path: join(folder, `${name}-${width}.png`), clip: await page.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: document.querySelector("#replay").getBoundingClientRect().top + scrollY })), fullPage: true });
+      await page.close();
+    })));
 }
 
 async function resizing() {
@@ -559,14 +820,14 @@ async function resizing() {
 }
 
 try {
-  const parts = { threePools, firstScreen, fonts, replay, liveBoard, tryAttack, resizing, contrast, layout };
+  const parts = { threePools, firstScreen, fonts, replay, liveBoard, deskLoan, deskAttack, deskPrices, alsoBuilt, resizing, contrast, layout };
   // Named parts only, for example: node scripts/render.mjs layout
-  await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => parts[name]()));
+  await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => ({ ...parts, shots, preview })[name]()));
   check(!errors.length, "no console or page errors", errors.slice(0, 5).join(" | "));
-  check(!outside.length, "no request leaves the page except to the testnet RPC and faucet", outside.slice(0, 5).join(" "));
+  check(!outside.length, "no request leaves the page except to the RPC servers and the testnet faucet", outside.slice(0, 5).join(" "));
 } finally {
   await browser.close();
   files.close();
-  await rm(other, { recursive: true });
+  await Promise.all(folders.map(folder => rm(folder, { recursive: true })));
 }
 process.exitCode = failures ? 1 : 0;
