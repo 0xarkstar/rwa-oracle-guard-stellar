@@ -47,7 +47,7 @@ The published value also stood still on 20 February, for 392 minutes. The guard 
 
 - **Data.** Every update of Reflector's USTRY price and of the published value on mainnet, [recorded in this repository](../scripts/data/ustry/README.md). The market price is in USDC, the value in US dollars. The guard treats them as equal.
 - **Rules.** The [guard](../contracts/guard/src) and [`collateral_price`](../contracts/collateral_price/src), as they are in this repository, written again in [TypeScript](../scripts/src/replay). [Tests](../scripts/test/replayRules.test.ts) give them cases of the Rust tests. The contracts themselves do not run here.
-- **Settings.** Market feeds up to 1800 s old (the tUSTRY guard in [guardConfig.ts](../scripts/src/deploy/guardConfig.ts) has 900 s) and a published value up to four days old. `collateral_price` with a wait of 7200 s, a window of 3000 s, a gap of 900 s and a drop of 1000 bps. The checks of market hours and trading volume are off.
+- **Settings.** Market feeds up to 1800 s old as in the [lending desk](../scripts/src/desk/config.ts) (the older tUSTRY demo uses 900 s) and a published value up to four days old. `collateral_price` with a wait of 7200 s, a window of 3000 s, a gap of 900 s and a drop of 1000 bps. The checks of market hours and trading volume are off.
 - **Timing.** One observe every 300 s, 30 s after the five-minute mark. "Late" delays the copies of both prices.
 - **Copies.** The guard reads copies that keep the last price when a round has none. A guard that reads Reflector itself gets no price from an empty newest round. "Same, no round from 600 s" also refuses rounds of 600 s or older, as we read the source of older Reflector versions.
 

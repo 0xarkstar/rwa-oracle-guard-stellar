@@ -1,6 +1,6 @@
 # Run it yourself
 
-This deploys a second copy of everything on Stellar testnet with your own keys. To look at the published deployment instead, use `npm run demo` or `npm --prefix scripts run status`, which need no key. Neither does [an attack on the price playground](../README.md#try-it).
+This deploys a second copy of the earlier parts on Stellar testnet with your own keys. The [lending desk](evidence.md#the-lending-desk) has a command of its own, `npm --prefix scripts run desk`, which these steps do not cover. To look at the published deployment instead, use `npm run demo` or `npm --prefix scripts run status`, which need no key. Neither does [an attack on the price playground](evidence.md#price-playground).
 
 Run every command from the repository root. Steps 2 to 7 sign and submit testnet transactions. No real funds are involved, because Friendbot supplies the testnet XLM.
 

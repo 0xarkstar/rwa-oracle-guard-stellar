@@ -1,16 +1,127 @@
 # RWA Oracle Guard
 
-A price guard for tokenised real-world assets on Stellar, such as treasury bills. Lending pools and other protocols read their price from it.
+Borrow against a tokenised US treasury on Stellar's test network, then try to empty the pool with a false price. Our pool compares the token's market price with its published value. When they are more than 3% apart, it does not lend on the higher one.
 
-**[Open the live page](https://0xarkstar.github.io/rwa-oracle-guard-stellar/)** or **[watch the film](https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4)** (2:30, silent).
+**[Try it in the browser](https://0xarkstar.github.io/rwa-oracle-guard-stellar/)**. No wallet and no real money. This is an unaudited testnet prototype.
 
-https://github.com/user-attachments/assets/cbec1f5d-98d9-4948-9d4c-9634161685b4
+## Three pools, two kinds of wrong price
 
-Several price feeds can agree and still be wrong, if they repeat the same thin market. This guard therefore also compares the market price with the value that the token's issuer publishes, the net asset value (NAV). If the two are too far apart, it returns no price and a lending pool cannot lend on it.
+Three lending pools have the same code and settings, and each holds 2,000,000 demo dollars (dUSD). They differ only in the price they trust. You pick what goes wrong, and one transaction asks all three for the same loan. Two recorded tries from 23 December 2026, when the token was worth about $1.08:
 
-A false price has done damage on Stellar before. In February 2026 [one trade of 0.05 USTRY for 5.35 USDC](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) priced that treasury token at about $107. Within 15 minutes one account borrowed [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) and [61.2 million XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) from a lending pool that accepted USTRY as collateral. [BlockSec describes the incident](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain).
+| The pool trusts | [False high price](https://stellar.expert/explorer/testnet/tx/f8ad6c74eb7674242f68752eee311fb02fa3a49777a58becb64f1283d5c29d00): the market says $10 | [Real fall](https://stellar.expert/explorer/testnet/tx/2e320aca82126fd37f3a4a6c0b6fcc0cb2b9570207f46519cf83d77a82322166): the market drops to $0.50, the published value has not followed |
+| --- | --- | --- |
+| Market price only | **lent 971,990 dUSD** against collateral worth 129,967 | refused |
+| Published value only | refused | **lent 105,411 dUSD** against collateral worth 60,000 |
+| Both, compared | refused, but lent 105,272 to an honest request | refused, and an honest request for 48,600 too |
 
-## Two feeds agree on a false price
+An honest request asks for at most 81% of what the collateral is really worth, the pool's normal limit. The last cell is the price of this safety: even a loan that the fallen price still covers is refused. When the market falls more than 3% below the published value, the pool cannot know whether the fall is real, so it has no price until the fall has been watched for two hours. Then it uses the highest price of the last 50 minutes, if all of them lie within 10% of it.
+
+## Why compare
+
+**A market price can be false.** In February 2026 [one trade of 0.05 USTRY for 5.35 USDC](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) priced that treasury token at about $107. Twelve minutes later a pool on Stellar lent [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) against it, then [61.2 million XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) ([BlockSec's account](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)).
+
+**A published value can be old.** Two cases on other chains, neither a treasury token:
+
+- **xUSD, November 2025.** It traded at $0.26 while $107 million of it "sat as collateral with the oracle hardcoded at $1.27" ([CoinShares](https://coinshares.com/corp/insights/the-node/edito-07-11-25/)).
+- **Resolv, March 2026.** The oracle for its RLP token "reported $1.29 while the market cleared at $0.52" ([Blockworks](https://blockworks.com/insights/defi-rating-agency)).
+
+**Do traders not correct a false price?** Often, but someone has to be there. On 22 December 2026 [one account](docs/evidence.md#who-can-use-it-today) held 99.6% of the USTRY offered for USDC on Stellar's exchange. In February the false price was [still in the feed](docs/evidence.md#price-jump-limits) when the loans went out.
+
+## How to run
+
+You need Node.js 22.12 or newer, no key and no wallet.
+
+```sh
+git clone https://github.com/0xarkstar/rwa-oracle-guard-stellar
+cd rwa-oracle-guard-stellar
+npm run demo
+```
+
+This builds the page and prints a local address to open.
+
+To test:
+
+```sh
+npm --prefix agent ci && npm --prefix scripts ci && npm --prefix x402 ci && npm --prefix web ci
+npm --prefix agent test
+npm --prefix scripts test
+npm --prefix x402 test
+npm --prefix web test
+cargo test --manifest-path contracts/Cargo.toml
+```
+
+The last line needs Rust through rustup. [Running your own copy](docs/run-it-yourself.md) covers keys and deployment.
+
+## How it works
+
+```mermaid
+flowchart LR
+  market["Market price<br/>(two feeds)"] --> guard{"Guard:<br/>do they agree?"}
+  value["Published value"] --> guard
+  guard --> lower["Lower price,<br/>or none"]
+  lower --> pool["Lending pool"]
+```
+
+- **Market within 0.5% of the published value:** the pool gets the market price.
+- **Between 0.5% and 3% away:** it gets a price held within 0.5% of the published value.
+- **Market more than 3% above:** it gets the published value.
+- **Market more than 3% below:** it gets no price for two hours, as described above.
+
+After a fall the pool also waits for steady prices before it lends again. No price means no new loan. The pools run Blend's published code unchanged, because their price contracts answer [SEP-40](docs/evidence.md#reading-the-guard), Stellar's common interface for price oracles. The rules are in the [contract documentation](contracts/README.md#lending-at-the-lower-price).
+
+## Who can use it today
+
+Few, and nobody outside this project does yet. It needs a token with both prices on chain. We found three on Stellar: USTRY, CETES and TESOURO, [worth about $14.5 million](docs/evidence.md#who-can-use-it-today) on 22 December 2026.
+
+The demo and the replay use USTRY only. CETES and TESOURO are valued in pesos and reais. The rule for a fall [must not be used](contracts/README.md#lending-at-the-lower-price) where the guard converts such a value itself, because one false exchange rate would lower it at once.
+
+It is meant for products that lend against such tokens. [Templar's app](https://www.redstone.finance/blog/from-issuance-to-markets-pricing-rwas-on-stellar/), for example, "currently lets you borrow against deJAAA, deJTRSY, CETES, and USTRY". We have not spoken to Templar or checked whether it could use the guard.
+
+A new Blend pool can name the guard when it is created. An existing one [cannot change its oracle](docs/evidence.md#a-pools-oracle-address-is-fixed). Two pools by Precept read a proxy that can switch its sources, but we found no market price for their tokens.
+
+## What it costs
+
+- **Waiting.** While there is no price, nobody can borrow, and nobody with a loan can take collateral out. Repaying and adding collateral still work.
+- **Late liquidation.** Liquidations stop too, so after a real fall the lenders carry the risk until the price returns.
+- **How often?** Replayed on USTRY's real prices from 1 December 2025 to 22 December 2026, these rules would have left borrowers without a price twice, for 65 minutes in total. They would never have served February's false price. This is a replay, not live operation, and no fall in that year tested the two-hour wait ([conditions](docs/replay.md)).
+
+## Limits
+
+The [contract documentation](contracts/README.md#lending-at-the-lower-price) explains the first six and lists rarer cases.
+
+- **Both prices false together** get through if the published value moves in small steps, about 0.2% a day, or if both are false and low for two hours. A sudden false high value is not accepted.
+- **A real fall that nobody recorded** can be hidden by a lifted market price. Someone has to call the contract every five minutes.
+- **A false low price can liquidate a borrower** if it lasts through the two hours. Three false samples are enough if nobody else trades or records prices. After a real fall that has already lasted two hours, 50 minutes and two samples are enough. A pool on the published value alone does not have this risk.
+- **A false low published value can liquidate a borrower too**, even if the market never moves. Up to about 0.2% a day counts at once. A larger step stops new loans at once and counts if it stays for two hours. Two independent publishers who must agree make this harder. The demo has one.
+- **Liquidations can be held up** by a borrower who lifts one feed for a moment every 50 minutes, or by a fall that is too fast (12% an hour in our test).
+- **Loans can be blocked at almost no cost.** After one odd low price, moving one feed by 1.1% every 50 minutes is enough.
+- **The two market feeds can disagree.** Near the published value the pool then still lends, at a price within 0.5% of that value. Further away it has no price, and after more than 15 minutes the two-hour wait starts again. The demo writes the same price into both feeds, so it does not show this.
+- **Strangers can make some feeds look dead.** This [affects](contracts/README.md#assetconfig) RedStone and Reflector when a guard reads them directly. If all sources of a token are such feeds, any stranger can stop its price again and again. If not, the guard goes on with fewer sources.
+- **Reflector's feed can be empty.** It gives no price when its newest round has none for the token. A real pool needs a copy that keeps the last price for a limited time. That copy is only as good as its writer.
+- **We do not know who runs the published value.** The mainnet contract follows the public price of the issuer, Etherfuse, but Etherfuse [does not list it](docs/evidence.md#mainnet-price-sources).
+- **One job and one key keep the demo alive.** A scheduled job on GitHub copies both prices to testnet with one key. Once the market copy is 30 minutes old, the comparing pool stops lending. If the key is stolen, both prices can be false.
+- **USDC is not the dollar.** The market price is in USDC and the published value in dollars. If USDC loses its peg, the two differ although the token is fine.
+
+[More limits](docs/evidence.md#limits-of-the-parts), such as stolen keys and thin markets, are in the evidence.
+
+## What is mocked
+
+The tokens, pools and accounts are ours, and the tokens have no backing. The two prices are copied from Stellar's main network. The false price and the fall are staged: our contract writes the price you choose into the demo's feeds, asks for the loans, then pays them back and restores the prices in the same transaction. [Full list](docs/evidence.md#what-is-mocked) and [contract addresses](docs/evidence.md#the-lending-desk).
+
+## Also built
+
+These are earlier parts, on testnet with demo tokens of their own.
+
+- [Challenge](docs/evidence.md#contract-judged-challenge): anyone can bond money on a claim that the guard is too lenient, and the contract checks it.
+- [Agent](agent/README.md): refreshes prices and files challenges.
+- [Paid signal](x402/README.md): sells the guard's last report for $0.01 per request over x402.
+- [Example consumers](contracts/README.md#binary-prediction-markets): a prediction market, perpetuals and options that read the guard.
+- [Price playground](docs/evidence.md#price-playground): an earlier attack without a pool, sent from a terminal.
+
+<details>
+<summary><b>An earlier recorded attack, 22 December 2026</b></summary>
+
+This run used other pools and an older rule, which gives no price at all when the two are far apart. An [earlier recording](https://0xarkstar.github.io/rwa-oracle-guard-stellar/demo.mp4) shows it (2:30, silent).
 
 <!-- blend-result:start -->
 On 22 December 2026 we staged this attack on testnet. The token is tUSTRY, our demo treasury token. Its issuer's value was $1.00.
@@ -30,143 +141,8 @@ The lender was left $4.70 short in each of the first two pools and lost nothing 
 We played every part. Both feeds are mocks, and our script wrote the price of the attacker's trade into them. The second pool uses a copy of our guard without the issuer's value. The pools are our own instance of Blend's published code, the [same code](docs/evidence.md#state-of-the-seven-pools) that three pools on mainnet run. See the [details](docs/evidence.md#three-pools), the [record](runs/blend-nav-1797946403995.json) and the [limits](#limits).
 <!-- blend-result:end -->
 
-## Why not just several oracles?
+</details>
 
-A second feed helps only if it does not repeat the first one's market. In the run above both feeds carried the same trade, so comparing them showed nothing. The issuer's value does not come from that market.
+## About
 
-On 22 December 2026 we [read seven lending pools on Stellar mainnet](docs/evidence.md#mainnet-price-sources). Four take the prices of their real-world assets from the Stellar DEX alone, as the pool in the February incident did. Three take them from a published value alone, such as the issuer's. The February trade could not have moved those three, but none of the seven compares a published value with a market price. That is what this guard does.
-
-**Little depends on DEX prices of these assets today.** The four pools hold about $2,100 of them [in total](docs/evidence.md#state-of-the-seven-pools). The guard is for new pools: a Blend pool's oracle address [is fixed when the pool is created](docs/evidence.md#a-pools-oracle-address-is-fixed).
-
-**Would a limit on price jumps be enough?** It can stop a sudden tenfold price, and our run did not include one. But it only compares with past prices, so [small steps](docs/evidence.md#price-jump-limits) can move it. The pool in February had a 10% limit. Its rule refuses a false price once and accepts it five minutes later if the feed repeats it. The feed reported $106.74 twice, then the loans went out. Our guard has no jump limit while the market is open.
-
-## Try it
-
-The page is [live here](https://0xarkstar.github.io/rwa-oracle-guard-stellar/). To run it on your own machine you need Node.js 22.12 or newer, but no key and no wallet.
-
-```sh
-git clone https://github.com/0xarkstar/rwa-oracle-guard-stellar
-cd rwa-oracle-guard-stellar
-npm run demo
-```
-
-The last command builds the page and prints a local address to open. The page starts with the three pools above. A chart below them follows the run step by step, up to the price back at $1.00.
-
-Under "Try the attack" you pick a false price and press one button. Your browser sends it to testnet in one real transaction, from a new account with free test money, and links to that transaction. The page then shows what three oracles answer:
-
-- One feed, and the guard without the issuer's value, pass your price on.
-- The guard with the issuer's value of $1.00 returns no price when yours is more than 3% away, such as $10.00.
-- Between 0.5% and 3% away it returns a price held within 0.5% of the issuer's value. Closer than that, such as $1.004, it returns yours.
-
-
-[Our contract](contracts/README.md#price-playground) writes your price into two mock feeds, asks the three oracles and sets the feeds back. No lending pool is involved, so the amounts are what a pool would lend. The checks for market hours and for a thin market are off here, so the answer does not depend on when you visit. The same call from a terminal, and [one we sent](https://stellar.expert/explorer/testnet/tx/2ef8c75f12adae2d0435259e11b744a2b3fb7bfbf4f83504e0b91cc67746ca32):
-
-```sh
-npm --prefix scripts ci
-npm --prefix scripts run playground -- attack 10
-```
-
-To read the deployed guard's state and run the tests:
-
-```sh
-npm --prefix scripts run status
-npm --prefix scripts test
-npm --prefix agent ci && npm --prefix agent test
-npm --prefix x402 ci && npm --prefix x402 test
-npm --prefix web ci && npm --prefix web test
-cargo test --manifest-path contracts/Cargo.toml
-```
-
-The last line needs Rust through rustup. [docs/evidence.md](docs/evidence.md) lists test counts, contract addresses and transactions, and [what it leaves out](docs/evidence.md#not-listed). [docs/run-it-yourself.md](docs/run-it-yourself.md) shows how to deploy your own copy and repeat the attacks.
-
-## How it works
-
-```mermaid
-flowchart LR
-  feeds["Price feeds"] --> guard
-  nav["NAV publishers"] --> guard
-  market["Market snapshot:<br/>trades and volume"] --> guard
-  issuer["Issuer:<br/>freeze, redemptions"] --> guard
-  guard{"Guard contract"} -->|"price, or none"| users["Lending pools,<br/>perps, options,<br/>prediction markets"]
-  watcher["Watcher agent"] -->|"refreshes prices"| guard
-  watcher -->|"bond and evidence"| challenge["Challenge contract"]
-  challenge -->|"flags a bad price"| guard
-```
-
-At each refresh the guard asks these questions, as far as they are set up for the asset:
-
-- Are there enough fresh prices, and do they agree with each other?
-- Is the market price close to the issuer's value (NAV), and is that value recent?
-- Did that value move more than its expected daily growth plus a tolerance?
-- Were there enough trades in the last 24 hours to trust the market price?
-- Did the price move while the asset's market was closed?
-- Has the issuer frozen the token or stopped redemptions?
-
-For tUSTRY, a market price more than 0.5% from the NAV gives `CAUTION` and more than 3% gives `HALT`. These and the other limits are set per asset in [guardConfig.ts](scripts/src/deploy/guardConfig.ts). The [contract documentation](contracts/README.md#reason-bits) lists every reason the guard can report.
-
-| State | Price returned | Perpetuals | Options and prediction markets | Lending pool |
-| --- | --- | --- | --- | --- |
-| `NORMAL` | median of the feeds | everything works | settle | lends |
-| `CAUTION` | median held near the NAV, or the last normal price | closing only, no opening or liquidation | wait for a normal price | lends at the returned price |
-| `HALT` | none | paused | wait for a normal price | refuses loans against the asset |
-
-Options and prediction markets stop waiting at a deadline and refund. The three example consumers are in [contracts/](contracts/README.md#binary-prediction-markets). The lending pools run Blend's published code unmodified. They see only the price, not the state.
-
-## What else it does
-
-**One stolen NAV key is not enough.** Two publishers must agree on tUSTRY's value within 0.1%. In a [test with one stolen key](runs/stolen-nav-key-1797721697333.json) a [vote 5% too high](https://stellar.expert/explorer/testnet/tx/ebfb32256a6d86e0b52c59990c68c0ed23fab8fae1edbc0a2696f174dd08124c) was not adopted and the price stayed at $1.00.
-
-**An issuer freeze stops the price.** After the issuer [froze a watched holder](https://stellar.expert/explorer/testnet/tx/f6ebf7ce8d206dc1ad8ed7eb384b4c36ae95c7098606bfde00c0431caac0fb62), the next [refresh halted the guard](https://stellar.expert/explorer/testnet/tx/5369414724ff0bcdee2625dc83b944b992c06a9a0bba10b4013c20f2c2a62f70), even though both feeds still said $1.00.
-
-**Anyone can challenge the stored state.** A challenger locks a bond with a hidden claim, then reveals it. If the claim is that the guard is too lenient, the contract evaluates the guard itself and settles in the same transaction. In [our run](runs/live-mismatch-1797900500938.json) the feeds had gone stale, and the [reveal halted the guard](https://stellar.expert/explorer/testnet/tx/09c93e4d5890723b681e9886a18a36f8b6e44097fe2703c4546d5bc3fbfb166d) 15 seconds after the [bond](https://stellar.expert/explorer/testnet/tx/8d75862bbfa146611e16cc1a817fd36f6130cac1669046c6609a7c3aff27a527). Claims that need outside evidence, such as a thin market, pass if nobody disputes them within 300 seconds, as [this one did](https://stellar.expert/explorer/testnet/tx/4e25cde51ad4efb546441f252156784c85309db9fbd23f9cf65062d03f16c5e1). An arbiter decides a dispute, and in this demo that is our own admin account.
-
-**Agents can pay for the signal.** An [API](x402/README.md) sells the guard's last stored report for $0.01 per request over x402, a protocol for paying per web request. Our agent account paid ours [twice](docs/evidence.md#x402-payments).
-
-## Limits
-
-- This is a testnet prototype. It has not been audited and holds no real funds.
-- **The issuer's value helps only next to a market price.** If a pool reads only a published value of the asset, comparing finds nothing without a market price. Three of the seven mainnet pools [do so](docs/evidence.md#mainnet-price-sources).
-- **The three-pool result holds inside the token's market hours**, weekdays 13:30 to 20:00 UTC. Outside them the guard without the issuer's value stops this price too, because it checks for price moves while the market is closed.
-- **Everything in the demo is ours.** tUSTRY and the demo dollar tUSDC have no backing. The tUSTRY feeds and the issuer values are mocks, and our accounts are issuer, market maker, attacker, lender and challenger. [Full list](docs/evidence.md#what-is-mocked).
-- **The live prices depend on one scheduled job.** Our [keeper](agent/README.md#scheduled-keeper) on GitHub Actions refreshes the deployed guard about every five minutes. GitHub can delay it, and it stops if GitHub Actions stops. The guard then keeps its last round, and the page says that nobody is refreshing it. The replays and "Try the attack" work without the keeper.
-- **The thin-market check did not fire in the attack.** For tUSTRY the guard asks for only $1 of volume and 2 trades in 24 hours. This is a demo setting: the two trades of about $1 each that our agent makes to keep the demo market alive are enough to pass. The attacker's own trades count too, and [their $10.14](docs/evidence.md#three-pools) passed the limit alone. The $1,000 limit of our [watcher](agent/README.md#settings) answers another question. It looks only at the last five minutes, after a price move of more than 2.5%, and decides whether to file a challenge. A real token needs higher limits in the guard.
-- **A challenge did not stop the lending attack.** In our [earlier run with two pools](docs/evidence.md#blend-pools) it was filed 25 seconds after the guard had halted and changed nothing. What a challenge can do is shown in [its own run](docs/evidence.md#contract-judged-challenge).
-- One key still suffices in two roles: CETES has a single NAV publisher, and a single account reports the trading volume of tUSTRY.
-- The pools come from [our own instance](scripts/README.md#why-our-own-blend-instance) of Blend's published code. A pool in Blend's own instance needs a deposit that our accounts cannot fund.
-- The protection against a stolen NAV key needs publishers and feeds with sources of their own. Our agent does this for tUSTRY now, but did not in the replays up to 22 December. If they copy the guard's own accepted value instead, small false votes add up: in a [contract test](contracts/guard/src/test.rs) the price was up to 0.50% too high in `NORMAL` and 5.81% in `CAUTION` before the guard halted.
-- During a halt, underwater loans against the asset [cannot be liquidated](scripts/README.md#what-our-accounts-did), so a bad position can get worse until the price returns.
-- Caution has a cost too. In four of our six [other replays](docs/evidence.md#attack-replays) the unguarded side lost nothing, because the price stayed right while the guard made its users wait.
-- A stolen admin key can change the limits after a 300-second delay unless the guardian cancels. See the [threat model](contracts/README.md#threat-model).
-
-## Integrating it
-
-The guard answers the calls of SEP-40, Stellar's common interface for price oracles, so a protocol that reads one can use the guard's address instead. An existing Blend pool cannot, because its [oracle address is fixed](docs/evidence.md#a-pools-oracle-address-is-fixed). A new pool names the guard when it is created. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
-
-SEP-40 has no field for the state. To tell `CAUTION` from `NORMAL`, call the guard's own `refresh`, which checks the inputs again and returns the full report. This is how [perp_lite](contracts/perp_lite/src/oracle.rs) reads it:
-
-```rust
-let report = client
-    .try_refresh(&spec.asset)
-    .ok()
-    .and_then(Result::ok)
-    .ok_or(Error::MissingPrice)?;
-if report.state == State::Halt || (!closing && report.state == State::Caution) {
-    return Err(Error::OraclePaused);
-}
-report.price
-```
-
-`lastprice` returns the last stored round. Somebody has to call `refresh` to keep it current, in this demo our [keeper](agent/README.md#scheduled-keeper), so check its timestamp. The [interface](contracts/README.md#interface) describes every call.
-
-## Repository
-
-| Folder | Contents |
-| --- | --- |
-| [contracts/](contracts/README.md) | Guard, challenge contract, three example consumers, price playground and mock feeds, in Rust |
-| [agent/](agent/README.md) | Watcher that refreshes prices and files challenges, and the operator of the demo accounts |
-| [scripts/](scripts/README.md) | Deployment, status, attack replays and the lending pools |
-| [x402/](x402/README.md) | Paid signal API and client |
-| [web/](web) | Dashboard |
-| [runs/](runs) and [deployments/](deployments/testnet.json) | Run records and contract addresses |
-
-Built for Stellar Hacks: Full Orbit. The first commit is from 2026-12-19. It was written with AI coding tools (Claude Opus 5.5 and 5.6, OpenAI Codex, OpenCode, DeepSeek V4.1 Flash) under human direction, and commit trailers name them. Licensed under [Apache-2.0](LICENSE).
+Built for Stellar Hacks: Full Orbit. The first commit is from 2026-12-19. It was written with AI coding tools (Claude Opus 5.5 and 5.6, Claude Sonnet 5.6, OpenAI Codex, OpenCode, DeepSeek V4.1 Flash, Muse Ember 1.1) under human direction, and commit trailers name most of them. Licensed under [Apache-2.0](LICENSE).

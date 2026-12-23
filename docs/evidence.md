@@ -1,6 +1,6 @@
 # Evidence
 
-Contracts, runs and transactions behind the [README](../README.md). Everything here is on Stellar testnet and every account that acts in a run is ours. The records in [`runs/`](../runs) hold the full data, and [`web/src/data/tx-times.json`](../web/src/data/tx-times.json) holds the ledger and close time of each recorded transaction.
+Contracts, runs and transactions behind the [README](../README.md). Everything here is on Stellar testnet, unless a section says mainnet, and every account that acts in a recorded run is ours. The records in [`runs/`](../runs) hold the full data, and [`web/src/data/tx-times.json`](../web/src/data/tx-times.json) holds the ledger and close time of each recorded transaction.
 
 ## Live on testnet
 
@@ -52,6 +52,53 @@ The Blend pools use contracts that we deployed from Blend's published Wasm. The 
 
 The deployment file also lists two third-party contracts that no demo asset uses: a Chainlink BTC/USD feed ([`CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4`](https://stellar.expert/explorer/testnet/contract/CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4)) and the Etherfuse sandbox USTRY token ([`CCUGMX7HX6CH6T4XNPALQ7HCVU37RLUNHAYNSAIALTPFHFQVIRIHALBC`](https://stellar.expert/explorer/testnet/contract/CCUGMX7HX6CH6T4XNPALQ7HCVU37RLUNHAYNSAIALTPFHFQVIRIHALBC)).
 
+## The lending desk
+
+The three pools on the first screen of the page, the contract that attacks them, and the two feeds with copied mainnet prices.
+
+| Contract | ID | What it does |
+| --- | --- | --- |
+| Desk | [`CDOCGDSTIHYJ4YBHHJLXH3Y4YS6X7HSSQ6HHY7EHMR2Z5UJY4ER4FFJK`](https://stellar.expert/explorer/testnet/contract/CDOCGDSTIHYJ4YBHHJLXH3Y4YS6X7HSSQ6HHY7EHMR2Z5UJY4ER4FFJK) | Makes the price false, asks for the loans, pays them back and restores the prices. Also gives visitors their tokens |
+| Pool on the market price | [`CB5WPT7XBGXIVUQUISRPFTZZEQTQ5MILCGIKHIE54YKLO6DT73YV4LAR`](https://stellar.expert/explorer/testnet/contract/CB5WPT7XBGXIVUQUISRPFTZZEQTQ5MILCGIKHIE54YKLO6DT73YV4LAR) | Reads the market guard |
+| Pool on the published value | [`CCKFRDCXLNVOBJ3CA7RFEX3ELYE2TPK7SZTP2PZPEBK6DBVPTJXEE3P3`](https://stellar.expert/explorer/testnet/contract/CCKFRDCXLNVOBJ3CA7RFEX3ELYE2TPK7SZTP2PZPEBK6DBVPTJXEE3P3) | Reads the value feed, no guard |
+| Pool that compares both | [`CBI47RYO73MHDISRG4G4EW6E4EASI3SDZAAI47AFG3FBX5DKY6KSK4S7`](https://stellar.expert/explorer/testnet/contract/CBI47RYO73MHDISRG4G4EW6E4EASI3SDZAAI47AFG3FBX5DKY6KSK4S7) | Reads `collateral_price` |
+| `collateral_price` | [`CAIZR55R67IOQGH7DNHPFKZMZGHCPXWBIHKOJGTQGRVCC4K2IAFP3COX`](https://stellar.expert/explorer/testnet/contract/CAIZR55R67IOQGH7DNHPFKZMZGHCPXWBIHKOJGTQGRVCC4K2IAFP3COX) | The [rule for a fall](../contracts/README.md#lending-at-the-lower-price), on top of the comparing guard |
+| Market guard | [`CC2F2QKEO4YUGSYVDFQSY7NM5WEX5YU4OEZIXOWQXCIPVRC66HQHDSPV`](https://stellar.expert/explorer/testnet/contract/CC2F2QKEO4YUGSYVDFQSY7NM5WEX5YU4OEZIXOWQXCIPVRC66HQHDSPV) | Both market feeds, no published value |
+| Comparing guard | [`CCKZXQK4KTRONUSOUNET2CI6HP4NZT365H7F5BIRTOP62SS5WI3R7OKZ`](https://stellar.expert/explorer/testnet/contract/CCKZXQK4KTRONUSOUNET2CI6HP4NZT365H7F5BIRTOP62SS5WI3R7OKZ) | Both market feeds and the published value |
+| Market feed A | [`CCCDPVLMEUUE746JGSDJON6UMBEIU33SUIV75XZR52CXJJ4WNIRJU7HJ`](https://stellar.expert/explorer/testnet/contract/CCCDPVLMEUUE746JGSDJON6UMBEIU33SUIV75XZR52CXJJ4WNIRJU7HJ) | Written by the desk only |
+| Market feed B | [`CDTCGDZIMBGNHD4HGXL3BB66476QT4MBZMGBX4SV3ALRVWBR3J2YEPM2`](https://stellar.expert/explorer/testnet/contract/CDTCGDZIMBGNHD4HGXL3BB66476QT4MBZMGBX4SV3ALRVWBR3J2YEPM2) | Written by the desk only, always the same price as A |
+| Value feed | [`CA4DBOR2INDCH445VPQZBAEEKM4H6JABYI67THBKMKY4BX4NIVWONKZH`](https://stellar.expert/explorer/testnet/contract/CA4DBOR2INDCH445VPQZBAEEKM4H6JABYI67THBKMKY4BX4NIVWONKZH) | Written by the desk only |
+| Copy of the market price | [`CBQ6U2JXLATN7J5LYA3R52KP5E6S6GME6OT4BR7OYCUW536LBSGACRR7`](https://stellar.expert/explorer/testnet/contract/CBQ6U2JXLATN7J5LYA3R52KP5E6S6GME6OT4BR7OYCUW536LBSGACRR7) | [Mirror](../contracts/README.md#ustry-mirror) of Reflector DEX on mainnet |
+| Copy of the published value | [`CDZKQUF4FTD5PD7RM44MQC6NZNHVR36KNHQVJ72PCLD6SUJZLRZ5SA7C`](https://stellar.expert/explorer/testnet/contract/CDZKQUF4FTD5PD7RM44MQC6NZNHVR36KNHQVJ72PCLD6SUJZLRZ5SA7C) | Mirror of the published-value contract on mainnet |
+| dUSTRY | [`CDUP26SUV3QRWEWNWJ446NAPUPMFJOFEK3LYBJGFYZLRLD5K4EYJ73LZ`](https://stellar.expert/explorer/testnet/contract/CDUP26SUV3QRWEWNWJ446NAPUPMFJOFEK3LYBJGFYZLRLD5K4EYJ73LZ) | Demo treasury token, no backing |
+| dUSD | [`CCCP3II25HPUZHVSXLR2G4EPHBYRMSLTTWXYIJM3C3UBC4WP67AH7RBU`](https://stellar.expert/explorer/testnet/contract/CCCP3II25HPUZHVSXLR2G4EPHBYRMSLTTWXYIJM3C3UBC4WP67AH7RBU) | Demo dollar, no backing |
+
+IDs are copied from [`deployments/desk-testnet.json`](../deployments/desk-testnet.json), which also lists the setup transactions. These accounts and transactions are not part of the [count](#not-listed) below.
+
+One account of the keeper writes both copies. The desk is the only publisher of the value to its guard, although the [contract documentation](../contracts/README.md#lending-at-the-lower-price) asks for two or more: with one, a stolen key can write the value down. The guards use a copied market price until it is 1,800 seconds old and a published value until it is four days old.
+
+**Two recorded tries**, 23 December 2026. The copied market price was $1.083056 and the published value $1.084489. The desk had 120,000 dUSTRY as collateral in each pool.
+
+| | [False high price](https://stellar.expert/explorer/testnet/tx/f8ad6c74eb7674242f68752eee311fb02fa3a49777a58becb64f1283d5c29d00), $10 | [Real fall](https://stellar.expert/explorer/testnet/tx/2e320aca82126fd37f3a4a6c0b6fcc0cb2b9570207f46519cf83d77a82322166), $0.50 |
+| --- | --- | --- |
+| Time, UTC | 06:04:33 | 06:05:03 |
+| Loan asked from each pool | 971,990.28 dUSD | 105,411.24 dUSD |
+| What the collateral was worth | 129,966.75 | 60,000.00 |
+| Pool on the market price | price $10, **paid** | price $0.50, refused with error 1205 |
+| Pool on the published value | price $1.084489, refused with error 1205 | price $1.084489, **paid** |
+| Pool that compares both | price $1.084489, refused with error 1205 | no price, refused |
+| Honest loan from the comparing pool in the same moment | 105,272.01 dUSD, paid | 48,599.51 dUSD, refused, no price |
+| State of the comparing guard | `HALT` (`NAV_DEVIATION`, `FALLBACK_PRICE`) | `HALT` (`NAV_DEVIATION`, `FALLBACK_PRICE`) |
+| Record | [desk-1798005857345](../runs/desk-1798005857345.json) | [desk-1798005889945](../runs/desk-1798005889945.json) |
+
+Error 1205 is Blend's `InvalidHf`: the collateral does not cover the loan. The fall is staged: the visitor's price stands for the real one, and "worth" counts the collateral at it. The desk paid every loan back in the same transaction, so no pool lost money, and the records show the same balances before and after. Each record also holds a visitor's own loan of 50 dUSD from the comparing pool and its repayment.
+
+## A year of real prices
+
+[docs/replay.md](replay.md) puts recorded mainnet prices of USTRY through the rules. `npm --prefix scripts run replay` repeats it without a network. In one sentence, with its conditions:
+
+> Replayed on USTRY's mainnet prices from 1 December 2025 to 22 December 2026, the demo's rules would have left borrowers without a price twice, for 65 minutes in total, counted at an observe every five minutes (3 times and 66 minutes counted by the second), and would never have served the false $106.74 of 22 February; this is a replay and not live operation, with one real feed used twice through a copy that keeps its last price for up to 30 minutes, settings judged on the same year, a published value taken as correct and used for up to four days (6.5 hours on 20 February), and no fall that would have tested the wait.
+
 ## Three pools
 
 Both tUSTRY feeds report the false price, and three pools with the same code and settings get the same request. The pools differ only in the oracle. The guard without the NAV runs the same Wasm with the same settings as the deployed guard, except that tUSTRY has no NAV.
@@ -85,6 +132,20 @@ The token's market was open, 13:30 to 20:00 UTC on weekdays. After the recovery 
 
 **`THIN_MARKET` was not raised.** The limits are $1.00 and 2 trades in 24 hours, and the snapshot had $23.28 in 9 trades. The attacker's own trades in this run, 10.14 tUSDC, pass the volume limit alone. This check did not stop the attack. The NAV did.
 <!-- blend-nav-result:end -->
+
+## Who can use it today
+
+The guard's comparison needs a market price and a published value on the same chain. Read on Stellar mainnet on 2026-12-22 between 23:55 and 23:59 UTC:
+
+| Token | Issued | Market price, Reflector DEX | Published value, `CBWUSO5X…` | Worth at the market price |
+| --- | ---: | ---: | ---: | ---: |
+| USTRY | 11,168,905 | 1.083049 | 1.084461 | $12.10 million |
+| CETES | 35,783,493 | 0.060053 | 0.060020 | $2.15 million |
+| TESOURO | 919,603 | 0.228959 | 0.228867 | $0.21 million |
+
+Issued is what [Horizon](https://horizon.stellar.org/assets?asset_code=USTRY&asset_issuer=GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC) counts in accounts, contracts, liquidity pools and claimable balances. We looked through the tokens listed by Reflector DEX, RedStone, Etherfuse's price contract and Precept's Chainlink adapter, so a token that none of them lists is missing here. No user outside this project reads the guard.
+
+**The market for USTRY.** On 2026-12-22 at 23:57 UTC there were 13 offers of 243,986 USTRY for USDC on Stellar's exchange, and account `GABFRF…` held 99.6% of that amount. It also held 99.9% of the 256,207 USDC offered for USTRY. Liquidity pools were not read. To repeat it, add up the `amount` of Horizon's `/offers` for the pair by `seller`.
 
 ## Mainnet price sources
 
@@ -186,7 +247,9 @@ for (const id of ids) console.log(createHash("sha256").update(await server.getCo
 
 In Blend v2 the oracle address is [set when the pool is created](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/config.rs#L27-L33). The admin's later [update](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/config.rs#L44-L64) changes only the backstop rate, the number of positions and the minimum collateral, and the pool contract has no upgrade function. So an existing pool, frozen or not, cannot switch to the guard. This is what the published source says. The Blent and Precept pools run other code, which we did not check for this.
 
-One way around it lies outside the pool: the oracle contract that a pool already reads may be able to change its own source. The source lists of the two Precept pools have a `set_proxy` call for their owner. We have not tried this with the guard.
+One way around it lies outside the pool: the oracle contract that a pool already reads may be able to change its own source. The two Precept pools read an [adapter without an admin](https://github.com/Templar-Protocol/precept/blob/1dfd032801a2b54cccb23ea4546782511e24b6a8/pool-oracle-adapter/src/lib.rs#L46), which reads a proxy whose source list can be replaced with [`set_proxy`](https://github.com/Templar-Protocol/contracts/blob/eea0060d4eda3459599031722d88201fb1139d6a/contract/proxy-oracle/soroban/contract/src/lib.rs#L166). On 2026-12-22 we simulated that call and the owner's proposal for it on mainnet, with a second source in the list, and both were accepted. A simulation assumes the owner's signature and sends nothing. Reflector stood in for the guard, which is not on mainnet. We found no market price on Stellar for the tokens of these pools, USPC and deJAAA, so the guard would have nothing to compare there today.
+
+The Etherfuse, YieldBlox and Blent oracles refused a new source for USTRY in the same kind of simulation, because it is already listed.
 
 ### Price jump limits
 
@@ -226,7 +289,7 @@ So small steps reach ten times the price without one refusal, and a jump is refu
 
 **February.** The settings of the YieldBlox oracle are stored in its contract instance, last changed in ledger 59817248, before the incident. So the 10% limit was in place. The false trade closed at 00:10:21 UTC and the loans went out at 00:22:09 and 00:24:27. Both loan transactions list Reflector's USTRY prices of 00:15 and 00:20 among the entries they read. Reflector had stored $106.7373 for [00:15](https://horizon.stellar.org/transactions/56466ad66cd5c49a251b9f1c7c0cf6b1b2f62d121b58ff856e2b43673b22be51) and the same for [00:20](https://horizon.stellar.org/transactions/a37492555ca2d6c9803718665dba28b2f72a4236277c8dfcb36bf508880d96b3). USTRY is asset 13 in these calls, counted from 0. By the rule above the second price passes.
 
-**Our guard.** It has no limit on jumps of the market price while the market is open. While the market is closed, a price more than 0.5% from the last open one gives `CAUTION`. For the tokens with an issuer's value it compares every price with that value: more than 0.5% away gives `CAUTION`, more than 3% gives `HALT`, no matter how small the steps were. The issuer's value itself may move by 0.2% plus 0.01% per day at once, and a larger step waits as `NAV_JUMP`. Small false votes can still add up if the publishers copy the guard, as the [limits](../README.md#limits) say. The second pool in the [comparison](#three-pools) had neither the issuer's value nor a jump limit, so the run does not show what a jump limit would have done.
+**Our guard.** It has no limit on jumps of the market price while the market is open. While the market is closed, a price more than 0.5% from the last open one gives `CAUTION`. For the tokens with an issuer's value it compares every price with that value: more than 0.5% away gives `CAUTION`, more than 3% gives `HALT`, no matter how small the steps were. The issuer's value itself may move by 0.2% plus 0.01% per day at once, and a larger step waits as `NAV_JUMP`. Small false votes can still add up if the publishers copy the guard, as the [limits](#limits-of-the-parts) say. The second pool in the [comparison](#three-pools) had neither the issuer's value nor a jump limit, so the run does not show what a jump limit would have done.
 
 ### Background
 
@@ -284,7 +347,7 @@ After five of these runs a guarded prediction market and a guarded call were sti
 
 ## Price playground
 
-One transaction puts a false tUSTRY price into two mock feeds of ours and asks three oracles. The amounts are what a pool with a collateral factor of 0.90 **would** lend against 1 tUSTRY. No pool is involved. "Try the attack" on the page sends this call from a new account that lives only in the browser, and shows the answers decoded from that transaction. [contracts/README.md](../contracts/README.md#price-playground) explains the contract.
+One transaction puts a false tUSTRY price into two mock feeds of ours and asks three oracles. The amounts are what a pool with a collateral factor of 0.90 **would** lend against 1 tUSTRY. No pool is involved. `npm --prefix scripts run playground -- attack <price in USD>` sends this call and prints the answers decoded from that transaction. An earlier version of the page sent it from the browser. [contracts/README.md](../contracts/README.md#price-playground) explains the contract.
 
 Four calls on 2026-12-22, each from a new account funded by Friendbot. The first used the function for the web page, run from Node. The other three landed in the same ledger, 6378361, and did not affect each other.
 
@@ -303,6 +366,36 @@ An earlier deployment, [`CC6TTYYEFBXW24HAQ5ICXRHVJNKPAITAVTHYSU3PYQLS2JDUOGEA4SS
 
 Our agent account paid our distributor account through our own server on 2026-12-19: [0.01 tUSTRY](https://stellar.expert/explorer/testnet/tx/e8cd8f3b9e16a2600fd9868bd4289b479d85e107c3c187e2ebdd7d57357ab29c) and [0.0099976 tUSTRY](https://stellar.expert/explorer/testnet/tx/eb8f49f17bc950a6fc568ad6c63f0cc881967d7e57abc5cf82d91ba9a8ca7328). The server used the [first deployment](#not-listed) of the guard then. The transactions show the transfers, not the HTTP responses.
 
+## Reading the guard
+
+The guard answers the calls of SEP-40, so a protocol that reads such an oracle can use the guard's address instead. `lastprice(asset)` returns a price with 14 decimals and a timestamp. While the asset is halted, `lastprice` returns `None`, and so does `price` for any halted period. A protocol must treat `None` as "do not proceed".
+
+`lastprice` returns the last stored round, whatever its age. Somebody has to call `refresh` to keep it current. Blend itself [refuses a price](https://github.com/blend-capital/blend-contracts-v2/blob/0bf9b74d22affa230554c0422d29936011c61e75/pool/src/pool/pool.rs#L126) when it is more than 24 hours old, missing or not positive. So a pool that reads the guard directly could lend on an old price for up to a day if nobody refreshes.
+
+| State | Price returned | Perpetuals | Options and prediction markets | Lending pool |
+| --- | --- | --- | --- | --- |
+| `NORMAL` | median of the feeds | everything works | settle | lends |
+| `CAUTION` | median held near the NAV, or the last normal price | closing only, no opening or liquidation | wait for a normal price | lends at the returned price |
+| `HALT` | none | paused | wait for a normal price | refuses loans against the asset |
+
+Options and prediction markets stop waiting at a deadline and refund. A lending pool sees only the price, not the state. To tell `CAUTION` from `NORMAL`, call the guard's own `refresh`, which checks the inputs again and returns the full report, as [perp_lite](../contracts/perp_lite/src/oracle.rs) does. The [interface](../contracts/README.md#interface) describes every call.
+
+## Limits of the parts
+
+The [README](../README.md#limits) has the limits of the lending pools. These concern the other parts and the earlier runs.
+
+- **The three-pool result holds inside the token's market hours**, weekdays 13:30 to 20:00 UTC. Outside them the guard without the NAV stops this price too, because it checks for price moves while the market is closed.
+- **The thin-market check did not fire in the attack.** For tUSTRY the guard asks for only $1 of volume and 2 trades in 24 hours. This is a demo setting that the agent's own small trades pass. A real token needs higher limits. The $1,000 limit of the [watcher](../agent/README.md#settings) only decides whether to file a challenge.
+- **A challenge did not stop the lending attack.** In the [earlier run with two pools](#blend-pools) it was filed 25 seconds after the guard had halted and changed nothing.
+- **One key suffices in two roles.** CETES has a single NAV publisher, and a single account reports the trading volume of tUSTRY.
+- **Publishers need sources of their own.** Two publishers must agree on tUSTRY's NAV within 0.1%. If they copy the guard's accepted value instead, small false votes add up: in a [contract test](../contracts/guard/src/test.rs) the price was up to 0.50% too high in `NORMAL` and 5.81% in `CAUTION` before the guard halted. Our agent has a source of its own for tUSTRY now, but did not in the replays up to 22 December.
+- **Caution has a cost too.** In four of the six [other replays](#attack-replays) the unguarded side lost nothing, while the guard made its users wait.
+- **A stolen admin key** can change the limits after a 300-second delay unless the guardian cancels. See the [threat model](../contracts/README.md#threat-model).
+- **The pools come from [our own instance](../scripts/README.md#why-our-own-blend-instance)** of Blend's code. A pool in Blend's own instance needs a deposit that our accounts cannot fund.
+- **Anybody can make the older guards store a false `HALT`.** The guards of the tUSTRY and CETES demo and of the playground were deployed before a [fix](../contracts/README.md#assetconfig) for calls that arrive from deep inside other contracts. From there the guard runs but cannot reach its feeds, and it stores a halt as if they were dead. The next ordinary `refresh` stores a correct round, but a market can settle on the false one. The two guards of the [lending desk](#the-lending-desk) have the fix.
+- **The scheduled keeper can be late.** GitHub can delay the [job](../agent/README.md#scheduled-keeper), and it stops if GitHub Actions stops.
+- **Reflector's feed can be empty.** Version 7.1.0, whose [release file](https://github.com/reflector-network/reflector-contract/releases/tag/v7.1.0_reflector-pulse-contract_cli28.1.0) has the same hash as the mainnet contract, [looks only](https://github.com/reflector-network/reflector-contract/blob/6fece3b6efab3c855e920c450e3a2822f14df405/oracle/src/price_oracle.rs#L232-L245) at its newest round. If that round has no price for the token, `lastprice` returns `None`.
+
 ## Tests
 
 `npm --prefix scripts run test-counts` runs all suites below and prints how many tests passed in each. This page states no counts, because they change with the code.
@@ -317,6 +410,7 @@ A few tests are skipped because they need the network. They run only on request:
 
 ## What is mocked
 
+- **The lending desk.** Its tokens dUSTRY and dUSD are ours and have no backing. Its prices are copies of the mainnet prices of USTRY. An attack writes the visitor's price into the desk's own feeds, asks the three pools for loans, pays them back and restores the prices in the same transaction.
 - **Tokens.** tUSTRY and tUSDC are ours and have no backing or redemption value. The blend backstop token holds two more mock tokens, tBLND and tBUSD.
 - **tUSTRY feeds.** `sdexFeed` and `secondaryFeed` are mock contracts that anyone can write to. Our agent writes the testnet DEX price to the first and a fixed NAV of 1.00 plus 5 bp to the second. In the runs up to `blend-pool` the second feed used the NAV that the guard had accepted. In the [run with three pools](#three-pools) our script wrote the attacker's trade price to both. Because anyone can create a mismatch and collect a reward, challenges on tUSTRY show the workflow and prove nothing about its economics.
 - **NAV.** Our two publishers post the tUSTRY NAV. It follows a fixed schedule of ours, 1.00 without growth ([schedule.ts](../agent/src/schedule.ts)). One publisher posts a CETES NAV in MXN, which our operator moves towards the price that Etherfuse publishes. The CETES guard can show `CAUTION` until it has caught up.
