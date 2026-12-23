@@ -206,9 +206,12 @@ fn stricter(state: State, baseline: State) -> bool {
 }
 
 fn set_flag(env: &Env, cfg: &Config, id: u64, asset: &Asset, active: bool) -> bool {
-    if let Ok(Ok(())) = GuardClient::new(env, &cfg.guard).try_set_challenge_flag(asset, &active) {
+    let guard = GuardClient::new(env, &cfg.guard);
+    if let Ok(Ok(())) = guard.try_set_challenge_flag(asset, &active) {
         return true;
     }
+    // Only the guard may refuse. If the caller left no room to reach it, this fails as a whole.
+    guard.decimals();
     events::FlagFailed {
         id,
         asset: asset.clone(),

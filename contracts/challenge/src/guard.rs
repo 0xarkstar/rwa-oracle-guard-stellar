@@ -34,5 +34,6 @@ trait Guard {
     fn status(env: Env, asset: Asset) -> GuardReport;
     fn evaluate(env: Env, asset: Asset) -> GuardReport;
     fn refresh(env: Env, asset: Asset) -> GuardReport;
+    fn decimals(env: Env) -> u32;
     fn set_challenge_flag(env: Env, asset: Asset, active: bool);
 }

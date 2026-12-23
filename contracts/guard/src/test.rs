@@ -6,6 +6,8 @@ use soroban_sdk::{
     vec, BytesN, String, Symbol, I256, U256,
 };
 
+mod depth;
+
 const DAY: u64 = 86_400;
 const NOW: u64 = 4 * DAY + 9 * 3600; // Monday, 09:00 UTC
 const PAR: i128 = 100 * SCALE;
@@ -815,6 +817,7 @@ fn rejects_accounts_in_all_call_targets() {
 #[test]
 fn uncallable_targets_cannot_prevent_halt() {
     let mut f = Fixture::ready();
+    depth::native_asset(&f.env);
     let bad = account(&f.env);
     let store_config = |cfg: &AssetConfig| {
         // Simulate a configuration stored before address validation.

@@ -225,6 +225,49 @@ through its age limit.
 Failed calls, missing values, future timestamps, nonpositive prices and
 unrepresentable conversions are excluded. Scaling down truncates.
 
+The host allows 100 contract calls inside each other, so behind enough callers
+the guard itself still runs while every call it makes fails. `evaluate` and
+`refresh` therefore fail as a whole, and store nothing, when calls failed and
+no contract answered at all, unless the contract of the native asset answers.
+Testnet and mainnet have that contract. On a network of your own, deploy it with
+`stellar contract asset deploy --asset native`: without it a guard whose feeds
+all trap or are gone cannot store HALT. The same holds for the watched token:
+if it does not answer about a holder although it is a Stellar Asset Contract,
+the call fails instead of reporting a freeze.
+
+**Limit of this check.** It proves room for one more call. Two kinds of feed can
+still be made to look dead by a stranger, which gives `SOURCES_LOW`,
+`NO_SOURCES` or, with `min_sources` 1, the price of the other feeds alone:
+
+* a feed that calls further contracts to answer, from a caller just deep enough
+  to let the guard reach the feed but not the contract behind it. Chainlink's
+  feed on Stellar is such a proxy, and the guard cannot read the contract behind
+  it, so every Chainlink source stays exposed. So does a SEP-40 adapter in front
+  of another oracle.
+* a feed that asks an account of the caller's choice for its authorization.
+  RedStone's `write_prices` and Reflector's `extend_asset_ttl` do. An account
+  contract can call the guard at that moment, and the host lets nobody call back
+  into the feed meanwhile.
+
+Once a stranger has deployed the helper contracts, one transaction is enough for
+either. A token whose sources are all such feeds, like our CETES and XLM, can be
+halted by any stranger, again and again. A copy of the feed that only one fixed account can write, as
+[`mirror`](#ustry-mirror) is, has neither problem: its reads call no other
+contract and its write asks nobody but that account. Its price is then only as
+good and as fresh as that writer. More sources help only if at
+least one of them is not such a feed. One transaction can make several look dead
+at once, for example Reflector and RedStone, the two sources of our XLM.
+
+The next `refresh` from an ordinary caller stores a correct round. It does not
+undo the rest:
+
+* Once its 300 seconds are over, a bucket keeps the false HALT, and markets and
+  options settle on these buckets.
+* A running 24-hour `SOURCE_CHANGE` window starts again.
+* A `LiveStateMismatch` challenge revealed at that moment is accepted and takes
+  its reward. Repeated, this empties the challenge contract's reward pool. With
+  such feeds set `reward` to 0 or keep the pool small.
+
 | Source | Read |
 | --- | --- |
 | Sep40 { contract, asset } | lastprice(asset) and decimals() |
@@ -339,9 +382,10 @@ flagged challenge tries to clear the guard flag on settlement. Starting at
 `revealed_at + max_caution_secs`, anyone can call `expire_caution(id)` to
 remove that claim's flag contribution without settling it or releasing funds.
 Other flagged claims keep their protection. Deadlines require a caller.
-A failed guard flag update emits `flag_failed` with the asset and requested
-boolean. Reveal and settlement continue. A failed clear can leave the guard
-flag set. If the guard drops this contract’s registration while flagged,
+If the guard refuses a flag update, the contract emits `flag_failed` with the
+asset and requested boolean. Reveal and settlement continue. If the caller left
+no room to reach the guard, the whole call fails instead. A failed clear can
+leave the guard flag set. If the guard drops this contract’s registration while flagged,
 CAUTION persists (subject to HALT) until the guard admin queues
 `clear_challenge(asset)` and someone executes it and refreshes the asset.
 
@@ -368,6 +412,8 @@ CAUTION persists (subject to HALT) until the guard admin queues
   slash. Optimistic claims need active monitors or false evidence can win
   by default. Keep the reward below the cost of moving the live price
   yourself, or a challenger could manufacture a mismatch for profit.
+  With a feed that a stranger can make look dead that cost is one transaction,
+  see the limit under [AssetConfig](#assetconfig).
 * Demo mock feeds are publicly settable. Anyone can manufacture mismatches
   and drain rewards, so keep the testnet pool small. Challenges on mock-fed
   assets demonstrate the workflow and make no economic claim.

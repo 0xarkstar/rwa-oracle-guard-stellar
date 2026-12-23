@@ -1,5 +1,5 @@
 use crate::{sources, *};
-use soroban_sdk::token::StellarAssetClient;
+use soroban_sdk::{token::StellarAssetClient, Executable};
 
 const DAY: u64 = WINDOW;
 const BPS: i128 = 10_000;
@@ -67,10 +67,22 @@ pub(crate) fn is_open(schedule: &Schedule, now: u64) -> bool {
         && (open > close || minute < close)
 }
 
+fn authorized(env: &Env, token: &Address, holder: &Address, calls: &mut sources::Calls) -> bool {
+    let sac = StellarAssetClient::new(env, token);
+    let answer = calls.value(sac.try_authorized(holder));
+    if answer.is_none() && token.executable() == Some(Executable::StellarAsset) {
+        // This always answers, unless the caller left no room or came here out of the token
+        // itself: a transfer runs the code of the paying wallet. The whole call then fails.
+        sac.decimals();
+    }
+    answer == Some(true)
+}
+
 pub(crate) fn evaluate(env: &Env, cfg: &AssetConfig, input: &Inputs, persist: bool) -> GuardReport {
     let now = env.ledger().timestamp();
     let limits = &cfg.thresholds;
-    let prices = sources::fresh(env, &cfg.sources, now);
+    let mut calls = sources::Calls::default();
+    let prices = sources::fresh(env, &cfg.sources, now, &mut calls);
     let median = sources::median(&prices);
     let mut reasons = 0;
     let mut halt = false;
@@ -99,7 +111,7 @@ pub(crate) fn evaluate(env: &Env, cfg: &AssetConfig, input: &Inputs, persist: bo
             reasons |= NAV_DISAGREE;
         }
         if config.quote == Quote::Fx {
-            fx_prices = sources::fresh(env, &cfg.fx, now);
+            fx_prices = sources::fresh(env, &cfg.fx, now, &mut calls);
             let fx = sources::median(&fx_prices);
             nav_usd = nav_usd.zip(fx).and_then(|(nav, rate)| nav.converted(rate));
             if fx.is_none() || (input.nav.is_some() && nav_usd.is_none()) {
@@ -150,16 +162,16 @@ pub(crate) fn evaluate(env: &Env, cfg: &AssetConfig, input: &Inputs, persist: bo
         IssuerFlag::None => {}
     }
     if let Some(token) = &cfg.token {
-        let sac = StellarAssetClient::new(env, token);
         if !is_contract(token)
             || cfg
                 .watch_holders
                 .iter()
-                .any(|holder| !matches!(sac.try_authorized(&holder), Ok(Ok(true))))
+                .any(|holder| !authorized(env, token, &holder, &mut calls))
         {
             reasons |= ISSUER_FREEZE;
         }
     }
+    calls.require_room(env);
     if input.challenged {
         reasons |= CHALLENGED;
     }

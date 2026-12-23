@@ -1,3 +1,5 @@
+extern crate std;
+
 use super::*;
 use ::guard::{self as oracle_guard, Guard, GuardClient as RealGuard, State as GuardState, SCALE};
 use mocks::{MockOracle, MockOracleClient};
@@ -988,4 +990,62 @@ fn mock_feed_risk_is_documented() {
     assert!(readme.contains("publicly settable"));
     assert!(readme.contains("testnet pool small"));
     assert!(readme.contains("no economic claim"));
+}
+
+/// Passes a call on through `path`, one contract per step.
+#[contract]
+struct Forwarder;
+#[contractimpl]
+impl Forwarder {
+    pub fn go(env: Env, mut path: Vec<Address>, to: Address, f: Symbol, id: u64) {
+        match path.pop_front() {
+            Some(next) => env.invoke_contract(
+                &next,
+                &symbol_short!("go"),
+                (path, to, f, id).into_val(&env),
+            ),
+            None => env.invoke_contract(&to, &f, vec![&env, id.into_val(&env)]),
+        }
+    }
+}
+
+// The host runs 100 contracts inside each other. Behind 99 callers the guard is one too many.
+#[test]
+fn deep_caller_cannot_leave_the_challenge_flag_set() {
+    // They need more stack than a test thread has.
+    let thread = std::thread::Builder::new().stack_size(256 << 20);
+    let test = || {
+        for (name, wait) in [("finalize", 60), ("expire_caution", 90)] {
+            let f = Fixture::new();
+            let id = f.reveal(&f.evidence("ThinMarket"));
+            f.advance(wait);
+            let before = f.client().get(&id).phase;
+            for depth in (90..100).rev() {
+                let mut path = Vec::new(&f.env);
+                for _ in 0..depth {
+                    path.push_back(f.env.register(Forwarder, ()));
+                }
+                f.env.cost_estimate().budget().reset_unlimited();
+                f.env.cost_estimate().disable_resource_limits();
+                let first = path.pop_front().unwrap();
+                let done = f
+                    .env
+                    .try_invoke_contract::<(), soroban_sdk::Error>(
+                        &first,
+                        &symbol_short!("go"),
+                        (path, f.contract.clone(), Symbol::new(&f.env, name), id).into_val(&f.env),
+                    )
+                    .is_ok();
+                assert_eq!(done, depth < 99, "{name} at depth {depth}");
+                let r = f.client().get(&id);
+                assert_eq!(r.caution, !done);
+                if done {
+                    break;
+                }
+                assert_eq!(r.phase, before);
+            }
+            f.assert_cleared();
+        }
+    };
+    thread.spawn(test).unwrap().join().unwrap();
 }
