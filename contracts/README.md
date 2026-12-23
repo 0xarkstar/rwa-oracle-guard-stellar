@@ -516,6 +516,119 @@ Strike is in oracle units. Each unit pays the positive difference between
 settlement price and strike, rounded down to collateral base units and
 limited to `cap`. Premium and cap are in collateral base units.
 
+## Lending at the lower price
+
+`collateral_price` sits between a lending pool and the guard. Where the guard stops because
+market and published value disagree, it answers the lower of the two. It has no admin, and its
+settings are final. The rules hold for the tokens listed at deployment.
+
+The *lower price* is the lowest of the market, the published value and a written-down value that
+waits in the guard as `pending_nav`. A reading is *low* when the guard halts with the market below
+the value, or when a waiting value is below the price about to be served. The first low reading
+opens a memory. It keeps the lowest price of the fall and the lower price of every observation of
+the last `window_secs`. Only a recovery ends it: `window_secs` of observations without a gap above
+`max_gap_secs`, in which at least the guard's `min_sources` feeds were fresh, the feeds agreed and no
+reading was low. Silence, too few fresh feeds, feeds that differ or a low reading start that period
+again. The lowest price rises only with the end of the fall, or to the lowest of the window once the
+wait below is over.
+
+| Situation | `lastprice` answers |
+| --- | --- |
+| No memory, NORMAL or CAUTION | The guard's price at this moment (`evaluate`), never a stored round |
+| No memory, HALT for `NAV_DEVIATION`, market above the value | The published value, at once. Nothing with `DISPERSION`, `SOURCES_LOW`, `NAV_JUMP`, `NAV_DISAGREE` or `SOURCE_CHANGE` |
+| Memory, this reading is not low | As above, if the lowest price of the fall is within `max_drop_bps` of the highest of the window. Otherwise nothing |
+| Memory, this reading is low | Nothing before `wait_secs`. Then the highest sample of the window, never above the value, under the same condition. Only `NAV_JUMP`, `NAV_DISAGREE` and `CHALLENGED` may accompany it |
+| HALT for any other reason | Nothing |
+
+`observe(asset)` needs no authorization. It refreshes the guard and adds a sample. **A keeper has
+to call it every 300 s**, instead of the guard's `refresh`. The wait starts with the first low
+reading in which the guard does not doubt the market. It ends after two buckets in a row that
+are not low, or `max_gap_secs` without such a low reading. `low(asset)` shows the memory. Use
+`lastprice` only: the other SEP-40 reads are the guard's, and its `prices` leaves out every round
+in which this contract answered instead.
+
+Deploy with `__constructor(guard, collateral, wait_secs, window_secs, max_gap_secs,
+max_drop_bps)`. We use 7,200, 3,000, 900 and 1,000:
+
+* **Gap, 900 s.** Three of the guard's 300-second buckets, so a keeper may miss one.
+* **Window, 50 min.** A feed serves one false sample until its `max_age_secs`, 1,800 s here. The
+  window must be longer than that plus the gap, or a single false sample could fill it.
+* **Wait, 2 h.** It comes from reasoning about the attack, not from measured falls. If nobody
+  else trades or observes, two false samples carry a low price through 1 hour, three through
+  2 hours and six through 4 hours. The wait does not run while the guard says the market is
+  closed, so it has to fit into one session.
+* **Drop, 10%.** The answer can be a ninth above the market, plus the 0.5% that agreeing feeds may
+  be off. A loan must still be worth less than the token, so this must stay below
+  `1 - c_factor * l_factor` of the pool, 19% at 0.9 and 0.9.
+
+What the deployer has to ensure, because the contract cannot check it:
+
+* **The pool must not lend out a listed token.** The lower price of a debt is the unsafe one. In
+  Blend set `l_factor` of its reserve to 0: borrowing it then fails. Every token that is not
+  listed, such as the loan token, gets the guard's own answer, live if its round is older than
+  600 s.
+* **Do not list a token whose value is quoted in another currency** (`Quote::Fx`, our CETES). One
+  false low exchange rate would lower its value at once, and the guard does not show the quote.
+* **Set the guard's `min_sources` to at least 2.** With 1, one false feed beside a silent honest one
+  counts as a recovery and gets a loan after about 85 minutes.
+* Use a NAV quorum of two or more. With one, a stolen publisher key can write the value down,
+  which stops loans at once and liquidates after the wait. The guardian has that long to halt.
+* Do not list a token that trades more rarely than every `max_age_secs` of its feeds.
+* Use a guard that refuses calls too deep in the call stack. That is a separate change to the
+  guard, not part of this contract.
+
+**What holds.** Once a fall has been observed, one false moment, or one false feed beside honest ones,
+gets no loan against a price more than `max_drop_bps` above the lowest price observed, and
+liquidates nobody. A test attacks this at random. The limits:
+
+*Can cost lenders money*
+
+* Market and value are false at the same price.
+* A real fall that the value does not show and nobody has observed. A lifted market then gets a
+  loan at about the value. One false feed is enough if the median lands in the band: 0.60 and
+  1.40 give 1.00.
+* A fall that goes on after it was observed. If a false feed hides the deeper price from every
+  observation, that part counts as not observed: seen at 0.95, then 0.60 and 1.40 give 1.00.
+* A market lifted in all feeds for the whole window: two false samples if nobody trades against
+  them. Without a keeper, four or five moments 900 s apart, even with honest trades in between.
+* A fall faster than `max_drop_bps` per window. There is no price until it slows. In our test 5%
+  per hour is liquidated in time, 12% per hour is not.
+
+*Can liquidate a borrower*
+
+* A published value that is false, low and accepted by the guard. It is served at once. Only the
+  publisher quorum and the guard's limit for one step bound it.
+* A false low price through the whole wait. Without another observer or trade, three samples. With
+  a keeper, one feed low all the time and the others once per `max_gap_secs`, then all feeds in
+  every bucket of the last window.
+* A market that has already stood more than the halt band below the value for the whole wait. A
+  much lower false price then has to last only 50 minutes: two samples nobody trades against.
+* A recovery that was only refreshed in the guard. It is missed if the guard's price is exactly
+  the one before and another refresh in the same bucket replaces its round.
+
+*Can block liquidations* (lenders carry the risk meanwhile)
+
+* A borrower who lifts one feed for one moment in every window.
+* Feeds more than `max_dispersion_bps` apart (1.1% for two feeds), too few fresh feeds or a closed
+  market, for longer than the gap. The whole wait starts again. With one trade an hour, no
+  liquidation came in two days.
+* A value older than its age limit. The guard halts as `NAV_STALE`, as without this contract.
+
+*Can block loans*
+
+* **After one odd low sample, for as long as somebody likes and at almost no cost:** one feed 1.1%
+  off for one moment every 50 minutes is enough. A loan that becomes unsafe inside the band
+  cannot be liquidated in that time either.
+* The same without anybody, where trades are rare: one odd sample of 0.70 in one feed and one
+  honest trade an hour gave no price in two days. The way out is an uninterrupted window: in that
+  market one extra honest trade between two hourly ones, with the keeper on, ended it.
+* One false feed beside an honest one, if the median leaves the halt band. **Borrowing goes on
+  during a false high price only if the market feeds agree on it.** Inside the band the guard
+  serves about the value: 1.00 and 1.04 give 1.005.
+* No fresh market price at all.
+
+The tests run Blend's published pool Wasm with this contract as its oracle.
+
 ## Price playground
 
 `playground` lets anyone put a false tUSTRY price into two mock feeds and see, in one
