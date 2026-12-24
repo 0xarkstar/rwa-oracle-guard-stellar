@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, it } from "vitest";
 import { reasonNames } from "../src/replay/guard.js";
-import { atLoans, cases, falseRound, loans, report, usd } from "../src/replay/report.js";
+import { atLoans, cases, falseRound, loans, report, sideBySide, usd } from "../src/replay/report.js";
 import { checksums, guardSettings, loadYear, priceSettings, replay, summary, type Year } from "../src/replay/year.js";
 
 let year: Year;
@@ -58,6 +58,14 @@ it("never serves the false price of 22 February", () => {
   const observed = atLoans(year);
   expect(observed.map(r => [usd(r.market), usd(r.price)])).toEqual([["106.73728", "1.05792"], ["106.73728", "1.05792"]]);
   expect(atLoans(year, [falseRound, loans[1]]).map(r => usd(r.price))).toEqual(["1.05792", "1.05792"]);
+});
+
+it("compares the pool on both prices with pools on one of them", () => {
+  expect(sideBySide(year).map(p => [p.name, p.atLoans.map(usd), p.minutes])).toEqual([
+    ["Market price alone", ["106.73728", "106.73728"], 65],
+    ["Published value alone", ["1.05792", "1.05792"], 0],
+    ["Both, compared", ["1.05792", "1.05792"], 65],
+  ]);
 });
 
 it("counts more stops for late copies, Reflector read directly and a younger value", () => {

@@ -48,7 +48,8 @@ export type Options = {
   observeDelay?: number;
 };
 export type Row = {
-  time: number; observed: boolean; price?: bigint; reasons: number; market?: bigint; value?: bigint; valueAge: number; remembers: boolean;
+  // published is the value as its feed gives it, before the guard judges it.
+  time: number; observed: boolean; price?: bigint; published: Update; reasons: number; market?: bigint; value?: bigint; valueAge: number; remembers: boolean;
 };
 
 export function replay({ market, value }: Year, options: Options = {}): Row[] {
@@ -61,7 +62,7 @@ export function replay({ market, value }: Year, options: Options = {}): Row[] {
   }
   times.sort((a, b) => a.time - b.time);
   const rows: Row[] = [];
-  let nextMarket = 0, nextValue = 0, copy: Update | undefined, published = 0;
+  let nextMarket = 0, nextValue = 0, copy: Update | undefined, published: Update | undefined;
   for (const { time, observed } of times) {
     for (; market[nextMarket]?.written + late <= time; nextMarket++) {
       if (direct || market[nextMarket].price > 0n) copy = market[nextMarket];
@@ -71,16 +72,16 @@ export function replay({ market, value }: Year, options: Options = {}): Row[] {
     const feed = copy && time - copy.round < directMaxAge ? { price: copy.price, timestamp: copy.round } : undefined;
     // The one real feed fills both places, unless one is asked for.
     guard.feeds = oneFeed ? [feed] : [feed, feed];
-    if (update && update.round > published) {
+    if (update && update.round > (published?.round ?? 0)) {
       guard.publishNav(update.price, update.round, time);
-      published = update.round;
+      published = update;
     }
     // The replay starts with the first copy of both.
     if (!copy || !published) continue;
     if (observed) oracle.observe(time);
     const report = guard.evaluate(time);
     rows.push({
-      time, observed, price: oracle.lastprice(time), reasons: report.reasons, market: report.median, value: report.value,
+      time, observed, published, price: oracle.lastprice(time), reasons: report.reasons, market: report.median, value: report.value,
       valueAge: time - report.valueTime!,
       remembers: oracle.low !== undefined,
     });

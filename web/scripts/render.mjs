@@ -102,6 +102,7 @@ async function open(view) {
 async function opened({ site = "two", query = "", live = "now", width = 1280, height = 720, motion = "reduce", rest = false, state, folded = false }) {
   await take();
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
+  await page.addInitScript(fakeWorker, { pool: messages[deskStates[state]?.says ?? "silent"], february: [{ type: "february", february: saved.february }, { type: "done" }], ours: [{ type: "ours", ours: saved.ours }, { type: "done" }] });
   page.once("close", give);
   const name = `${site} pools, ${live} ?${query}`;
   const { now } = states[live] ?? states.now, { options, act, mainnetDown, valueEmpty } = deskStates[state] ?? {};
@@ -142,9 +143,11 @@ async function opened({ site = "two", query = "", live = "now", width = 1280, he
   if (rest) await page.evaluate(() => document.querySelectorAll("details").forEach(e => { e.open = true; }));
   // The parts of "Also built" are measured open, and closed in the states of the desk.
   if (!state && !folded) await page.evaluate(() => {
-    document.querySelectorAll("#also > details").forEach(e => { e.open = true; });
+    document.querySelectorAll("#also > details, .part").forEach(e => { e.open = true; });
     document.querySelector('.fold[aria-expanded="false"]')?.click();
   });
+  // The closed parts of the desk, which its states are about.
+  if (state && !folded) await page.evaluate(() => document.querySelectorAll(".part").forEach(e => { e.open = true; }));
   await page.evaluate(() => document.fonts.ready);
   await drawn(page);
   Object.assign(page, { control, label: name });
@@ -170,7 +173,34 @@ const attacked = (story, price, until = "Your try.*(Paid out|Refused)") => async
   await has(page, "#attack .desk", until);
 };
 const mode = value => () => ({ mode: value });
+// The test of a pool runs in a worker. Here its messages are recorded ones, so that every state can be drawn without mainnet.
+const tenTokens = JSON.parse(await readFile(new URL("../test/fixtures/ten-tokens-run.json", import.meta.url), "utf8"));
+const saved = JSON.parse(await readFile(new URL("../src/pooltest/saved/results.json", import.meta.url), "utf8"));
+const tenId = tenTokens[0].pool.id, server = { type: "failed", why: "server" };
+const messages = {
+  all: [...tenTokens, { type: "done" }], silent: [], half: tenTokens.slice(0, 5), lost: [...tenTokens.slice(0, 5), server], server: [server],
+  "not-a-pool": [{ type: "failed", why: "address", text: "There is no contract at this address on the main network." }],
+  open: [{ type: "pool", pool: { ...tenTokens[0].pool, status: 0, tokens: tenTokens[0].pool.tokens.slice(0, 1) } }, { type: "main", i: 0, main: { ok: false, why: "it needs something this page does not have" } }, { type: "more", i: 0, more: { ok: false, why: "it needs something this page does not have" } }, { type: "done" }],
+};
+const fakeWorker = ({ pool, february, ours }) => {
+  window.workers = { started: 0, stopped: 0 };
+  window.Worker = class {
+    postMessage(order) {
+      window.workers.started++;
+      const told = order.test === "pool" ? window.poolSays ?? pool : order.test === "february" ? february : ours;
+      setTimeout(() => told.forEach(data => this.gone || this.onmessage({ data })), 20);
+    }
+    terminate() { this.gone = true; window.workers.stopped++; }
+  };
+};
+const testPool = async (page, id = tenId) => { await page.locator("#pool").fill(id); await page.locator("#pool").press("Enter"); };
+const tested = (says, until) => ({ says, act: async page => { await testPool(page); await has(page, "#test", until); } });
 const deskStates = {
+  "pool-ten": { says: "all", act: async page => { await testPool(page); await has(page, "#pool-says", "Done in"); await page.locator("#pool-result summary").evaluate(e => e.click()); } },
+  "pool-running": tested("half", "Token 5 of 10"), "pool-reading": tested("silent", "Reading the pool"), "pool-lost": tested("lost", "server did not answer"), "pool-server": tested("server", "server did not answer"),
+  "pool-none": tested("not-a-pool", "no contract at this address"), "pool-untested": tested("open", "Not tested"),
+  "pool-wrong": { act: async page => { await testPool(page, "GABC"); await page.waitForSelector("#pool-says.wrong"); } },
+  "pool-stopped": { says: "half", act: async page => { await testPool(page); await has(page, "#pool-says", "Token 5 of 10"); await page.locator(".field .btn").click(); await has(page, "#pool-says", "Stopped"); } },
   before: {},
   "loan-waiting": { options: mode("ledger-waits"), act: page => lend(page, "Step 2 of 3") },
   loan: { act: async page => { await lend(page, "You borrowed"); await has(page, "#borrow .pos", "Your loan now.*Health"); } },
@@ -360,15 +390,15 @@ async function firstScreen() {
 async function threePools() {
   const page = await open({ site: "three" }), clean = async place => (await place.innerText()).replace(/\s+/g, " ");
   const band = page.locator("#evidence"), text = await clean(band);
-  check(/^Recorded on testnet Earlier, 22 Dec 2026 /.test(text), "the recorded runs have their own band");
+  check(/^Recorded on testnet .*links\. Earlier, 22 Dec 2026 /.test(text), "the recorded runs have their own band");
   check(/earlier rule, two feeds said 10\.00 for a token worth 1\.00\. 2 of 3 pools lent 95 CETES on it, the one that also read the published value refused\. Step by step/.test(text), "without the desk's runs the earlier one stands alone in one line", text);
-  const order = await page.evaluate(() => ["attack", "borrow", "adopt", "prices", "evidence", "replay", "also"].map(id => document.getElementById(id).getBoundingClientRect().top));
-  check(order.every((top, i) => !i || top > order[i - 1]), "attack, borrow, adoption, prices, the recorded run, then the replay");
+  const order = await page.evaluate(() => ["test", "compare", "attack", "cost", "adopt", "borrow", "prices", "evidence", "replay", "also"].map(id => document.getElementById(id).getBoundingClientRect().top));
+  check(order.every((top, i) => !i || top > order[i - 1]), "the test, our contract, the attack, costs, adoption, the loan, prices, the recorded run, then the replay");
 
   const real = await open({ site: "real", state: "before" }), runsTold = await clean(real.locator("#evidence"));
   check(/^Recorded on testnet, 23 Dec 2026 .*False high price, 10\.00 Market price only: lent 971,990 dUSD against dUSTRY worth 129,967\. The other two refused\. An honest loan of 105,272 was still paid\. ?f8ad…9d00 Real fall to 0\.50 Published value only: lent 105,411 dUSD against dUSTRY now worth 60,000\. The other two refused\. An honest loan of 48,600 had to wait\. ?2e32…2166 An honest loan 50 dUSD 7db4…31a6 from the comparing pool, then paid back\. 3d8b…e780 Earlier, 22 Dec 2026/.test(runsTold),
     "the built page tells the recorded runs of the deployed desk first", runsTold);
-  await real.locator("#evidence summary").click();
+  await real.locator("#evidence .staged2 summary").click();
   check(/Nobody outside this project took part/.test(await clean(real.locator("#evidence"))), "it says what the runs do not show");
   check(/recorded 2\d Dec 2026: a false market price, 10\.00 .*Paid out 971,990 .*recorded 2\d Dec 2026: a real fall to 0\.50, not published yet .*Paid out 105,411/.test(await clean(real.locator("#attack"))) && await real.locator("#replay .runs").isHidden(), "the attack opens with both recorded tries, and the earlier steps are folded");
   await real.locator('#evidence [href="#replay"]').click();
@@ -387,7 +417,8 @@ async function threePools() {
   check(/One pool paid out 95 of 100 CETES/.test(await replay.innerText()) && await page.locator(".outs > *").count() === 3, "the two-pool run stays available");
   await page.close();
 
-  const early = await open({ site: "three", query: "step=1" });
+  // As a visitor gets it. Opening the closed parts above would move the replay.
+  const early = await open({ site: "three", query: "step=1", folded: true });
   check(await early.locator("#replay").evaluate(e => e.getBoundingClientRect().top < 120), "a link to a step opens at the replay");
   check(!/10\.00|halts|lend|refuse/.test(await early.locator("#replay .side").innerText()) && !(await early.locator(".plot .lab").allTextContents()).includes("Both feeds, 10.00"), "its first step does not tell the ending");
   await early.close();
@@ -526,11 +557,12 @@ async function deskLoan() {
 
   const page = await open({ site: "desk" }), { chain } = page.control;
   check(!/sample/i.test(await page.locator("body").innerText()), "nothing on the page is a sample");
-  check(await page.locator("nav a").allInnerTexts().then(t => t.join()) === "Attack,Borrow,Adopt,Real prices,Recorded run,Also built", "the navigation has six links");
+  check(await page.locator("nav a").allInnerTexts().then(t => t.join()) === "Test a pool,Attack,Costs,Adopt,Recorded run,Also built", "the navigation has six links");
   const adoption = await plain(page, "#adopt");
-  check(await page.locator(".adopt li").count() === 3 && /Register the token you lend as well.*publish the value, update the price copy and call observe.*For USTRY, the prices a new pool needs are on the main network today: one market feed and a published value\. Still needed: an audit, a price copy and a keeper\. The weakness of a single feed:/.test(adoption) && /This is for new pools\./.test(adoption), "the adoption part has three steps and says what is there, what is needed and what is weak");
+  check(await page.locator(".adopt li").count() === 3 && /Register the token you lend as well.*publish the value, update the price copy and call observe.*For USTRY, the prices a new pool needs are on the main network today: one market feed and a published value\. Still needed: an audit, a price copy and a keeper\. The weakness of a single feed:.*liquidate borrowers.*held for 50 minutes after a fall gets a bad loan.*The price copy depends on a key of yours:/.test(adoption) && /Six lenders .*XOXNO compares two sources/.test(adoption), "the adoption part has three steps and says what is there, what is needed and what is weak");
+  check(/Market price alone \$106\.74 65 Published value alone \$1\.06 0 Both, compared \$1\.06 65 .*fall has lasted 2 hours.* For USTRY in that time the value alone did as well.* With Reflector read directly it is 31 times and 295 minutes\. No fall in that time tested the wait\. Conditions/.test(await plain(page, "#cost")), "the page says when the value alone is enough", await plain(page, "#cost"));
   const before = await plain(page, "#borrow");
-  check(/We give you 100 dUSTRY .* worth 108\.30 You borrow 50\.00 dUSD Interest 0\.5% a year/.test(before) && /limit 87\.72 Health 1\.75/.test(before) && /fall has lasted 2 hours/.test(before) && /Replayed on USTRY.s real prices .* twice, 65 minutes in total, counted every five minutes\. .* With Reflector read directly it is 31 times and 295 minutes\. No fall in that time was large enough to test the wait\. Conditions/.test(before), "the loan's terms come from the contracts", before);
+  check(/We give you 100 dUSTRY .* worth 108\.30 You borrow 50\.00 dUSD Interest 0\.5% a year/.test(before) && /limit 87\.72 Health 1\.75/.test(before), "the loan's terms come from the contracts", before);
   check(/Our copies: market price 3 min old, published value 41 min old\. They count for 30 minutes and 4 days\./.test(before), "both ages and their limits stand there before a press");
   chain.mode = "ledger-waits";
   await page.locator("#borrow .btn").focus();
@@ -538,11 +570,11 @@ async function deskLoan() {
   await has(page, "#borrow .pick", "Step 2 of 3");
   await page.keyboard.press("Enter");
   check(await focused(page, "#borrow .btn"), "the focus stays on the button while it runs");
-  await page.locator('nav a[href="#prices"]').focus();
+  await page.locator('nav a[href="#adopt"]').focus();
   chain.mode = "answers";
   await has(page, "#borrow .pick", "You borrowed 50\\.00 dUSD");
   await has(page, "#borrow .pos", "Your loan now.*Health");
-  check(await focused(page, 'nav a[href="#prices"]'), "somebody who moved on keeps the focus");
+  check(await focused(page, 'nav a[href="#adopt"]'), "somebody who moved on keeps the focus");
   check(chain.friendbot === 1 && chain.sent.map(t => t.name).join() === "changeTrust,claim,submit", "one press makes one loan", chain.sent.map(t => t.name).join());
   check(await page.locator("#borrow .deal .tx").first().getAttribute("href").then(h => h.endsWith(chain.sent[2].hash)), "the link is the visitor's own loan");
   check(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])) === '[{},{},""]', "the account is stored nowhere");
@@ -561,7 +593,7 @@ async function deskLoan() {
     return page;
   };
   const phone = await open({ site: "desk", width: 390, height: 844 });
-  check(await phone.locator("#borrow .bar").evaluate(e => e.offsetHeight) === 34 && await phone.locator(".band .btn").evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), "a phone shows the loan's bar, and the button of the attack on the first screen");
+  check(await phone.locator("#borrow .bar").evaluate(e => e.offsetHeight) === 34 && await phone.locator(".field .btn").evaluate(e => e.getBoundingClientRect().bottom <= innerHeight), "a phone shows the loan's bar, and the button of the test on the first screen");
   await phone.close();
   await (await expect("loan-refused", /market price fell suddenly, so loans are paused\. Nothing was borrowed/, /1\.0402 .*1\.0844 .*4\.1% below/, /once the fall has lasted 2 hours/)).close();
   await (await expect("old", /copy of the market price is too old/, /Repaying and the attacks above still work/, /26 h old Limit 30 min older than this/)).close();
@@ -693,13 +725,67 @@ async function restingButtons() {
   ]);
 }
 
+// The heights of the page before the test of a pool was added. It must not grow beyond them.
+const before = { 1440: 3300, 1024: 3978, 390: 6213 };
+async function poolTest() {
+  const wide = await open({ site: "real", state: "before", width: 1440, height: 900 });
+  const text = await plain(wide, "#test"), ends = await wide.locator("#february .feb").evaluate(e => e.getBoundingClientRect().bottom);
+  check(/^Your pool has a price limit\. So did the one that lost \$10 million\. .*Test this pool .*False price stored once Refused .*Stored again, five minutes later Lent 1,000,197 USDC and 61\.2 million XLM/.test(text) && ends <= 900, "the field and February's result stand on the first screen at 1440x900", `${ends} ${text.slice(0, 200)}`);
+  check(await wide.locator("#february .bad a").evaluateAll(all => all.map(a => a.href.slice(-64))).then(h => h.join() === saved.loans.join()), "both loans are linked");
+  check(/Which source we made false The market price, the one price it read\. The market price, in both feeds\. The published value stays right.* February's false price .*stored twice Lent \$10 million\. .*Both prices false at once.* What still gets through Both prices stand still while the token falls by 30% Not part of this test Lends \$946,890\. .*Pays after 103 days.*lifted for 50 minutes Not part of this test Lends \$946,890\. .* What it costs .*Closed for 2 hours.*Closed after 30 minutes/.test(await plain(wide, "#beside")), "our contract: February, then what gets through, then what it costs", await plain(wide, "#beside"));
+  check(!/vulnerable|\bsafe\b|drained/i.test(await plain(wide, "#test") + await plain(wide, "#compare")), "no verdict on a pool");
+  await wide.locator("#february .btn").click();
+  await has(wide, "#february", "Run in your browser just now");
+  await wide.locator("#compare .btn").click();
+  await has(wide, "#compare", "Run in your browser just now");
+  await wide.close();
+  await Promise.all(Object.entries(before).map(async ([width, most]) => {
+    const page = await open({ site: "real", state: "before", folded: true, width: Number(width), height: width === "390" ? 844 : 900 });
+    const high = await page.evaluate(() => document.documentElement.scrollHeight), button = await page.locator(".field .btn").evaluate(e => e.getBoundingClientRect().bottom);
+    check(high <= most, `the page is not longer than before at ${width} wide`, `${high} of ${most}`);
+    check(button <= (width === "390" ? 844 : 900), `the field and its button stand on the first screen at ${width} wide`, String(button));
+    await page.close();
+  }));
+
+  const ten = await open({ site: "desk", state: "pool-ten" }), rows = ten.locator("#pool-result .first tbody tr");
+  const all = await plain(ten, "#pool-result"), today = all.indexOf("This pool refuses every new loan today: it is frozen."), limit = all.indexOf("Limit 10% a step, read from the price contract");
+  check(await rows.count() === 10 && today > 0 && limit > today && /No limit found/.test(all), "ten tokens each have a row, below the pool's state today", all.slice(0, 300));
+  check(await ten.locator("#compare select option").count() === 10, "each of them can stand beside our contract");
+  const unchecked = await plain(ten, "#beside");
+  check(/We have not checked that this token has both prices\. Without both, our contract does not help\./.test(unchecked) && !/covered\. Lends \$948,133|Pays after|946,890/.test(unchecked) && await ten.locator("#beside tbody:not(:first-of-type) td:last-child").evaluateAll(all => all.every(e => !e.textContent)), "XLM has none of our results beside it", unchecked);
+  await ten.locator("#compare select").selectOption("6");
+  check(/covered\. Lends \$948,133/.test(await plain(ten, "#beside")) && /converts pesos: there our rule for a fall must not be used/.test(await plain(ten, "#beside")), "CETES has them with its warning");
+  await ten.locator("#compare select").selectOption("5");
+  check(/100× stored twice Lends \$20,284\./.test(await plain(ten, "#beside")), "the chosen token's results stand there", await plain(ten, "#beside"));
+  await ten.locator(".field .btn").click();
+  await has(ten, "#pool-says", "Done in");
+  check(await rows.count() === 10 && await ten.evaluate(() => window.workers.started) === 2, "the test runs again");
+  await ten.close();
+
+  const wrong = await open({ site: "desk", state: "pool-wrong" });
+  check(await focused(wrong, "#pool") && await wrong.evaluate(() => window.workers.started) === 0, "a wrong address is answered without a read", await plain(wrong, "#pool-says"));
+  await wrong.locator("#pool").fill("C");
+  check(!await wrong.locator("#pool-says.wrong").count(), "and the answer goes when somebody types");
+  await wrong.close();
+  const halted = await open({ site: "desk", state: "pool-stopped" });
+  check(await halted.evaluate(() => window.workers.stopped) === 1 && /Not tested/.test(await plain(halted, "#pool-result")) && /Stopped/.test(await plain(halted, "#beside")) && /Run it again/.test(await plain(halted, ".field")), "Stop ends the test and keeps what was tested", await plain(halted, "#test"));
+  await halted.close();
+  const lost = await open({ site: "desk", state: "pool-server" });
+  check(/did not answer\. Run the test again/.test(await plain(lost, "#pool-says")), "a server that does not answer is told");
+  await lost.evaluate(all => { window.poolSays = all; }, messages.all);
+  await lost.locator(".field .btn").click();
+  await has(lost, "#pool-says", "Done in");
+  check(await lost.locator("#pool-result .first tbody tr").count() === 10, "and the next try works");
+  await lost.close();
+}
+
 async function deskAttack() {
   const page = await open({ site: "desk" }), { chain } = page.control, button = page.locator(".band .btn");
   const first = await plain(page, "#attack");
   const before = page.locator("[data-before] .tx"), hrefs = await before.evaluateAll(all => all.map(a => a.href.slice(-64)));
   check(/recorded 2\d Dec 2026: a false market price, 10\.00 .*Paid out 971,990 Price used: 10\.00\. .*recorded 2\d Dec 2026: a real fall to 0\.50, not published yet .*Paid out 105,400 Price used: 1\.0844\. The collateral is worth 60,000/.test(first) && !/recorded 2\d Dec 2026: [^:]*107/.test(first)
     && hrefs.join() === [record, fallRecord].map(r => r.attacks[0].hash).join() && await page.locator("#happened").isHidden(), "both recorded tries stand there before a press, with their own prices", first);
-  check(/^One false price cost a Stellar lending pool about \$10 million Would your pool survive the same price\?/.test(first) && await page.locator(".much :checked").inputValue() === "107.00", "the page opens with the incident, the question and its price");
+  check(/^Attack three pools yourself .*one trade of 0\.05 USTRY.*at 00:15 and 00:20 UTC.*oracle configuration, not Blend.s core contracts/.test(first) && await page.locator(".much :checked").inputValue() === "107.00", "the attack opens with the incident and its price");
   check(/Either price alone fails once: .* The pool that compares both refused both times\. After the fall it had no price, so an honest loan had to wait too/.test(first), "the claim and its cost stand there because both records show them");
   check(/1,900,000 dUSD against 120,000 dUSTRY, really worth 129,957\. That is 95% of the pool, the most it may lend/.test(first), "the request at 107 is what the pool may lend at most", await plain(page, "#ask"));
   await page.locator('.much [value="10.00"]').evaluate(e => e.click());
@@ -820,6 +906,7 @@ async function alsoBuilt() {
   const phone = await open({ site: "desk", width: 390, height: 844, folded: true }), steps = phone.locator("#replay .runs");
   const whole = await phone.evaluate(() => document.documentElement.scrollHeight);
   check(await steps.isHidden(), "a phone folds the recorded steps", `page of ${whole} px`);
+  await phone.locator('nav [href="#evidence"]').click();
   await phone.locator('#evidence [href="#replay"]').click();
   await drawn(phone);
   check(await steps.isVisible() && await phone.locator(".fold").getAttribute("aria-expanded") === "true", "the link to the steps opens them");
@@ -882,7 +969,7 @@ async function resizing() {
 }
 
 try {
-  const parts = { threePools, firstScreen, fonts, replay, liveBoard, deskLoan, restingButtons, deskAttack, deskPrices, ownResult, alsoBuilt, resizing, contrast, layout };
+  const parts = { poolTest, threePools, firstScreen, fonts, replay, liveBoard, deskLoan, restingButtons, deskAttack, deskPrices, ownResult, alsoBuilt, resizing, contrast, layout };
   // Named parts only, for example: node scripts/render.mjs layout
   await Promise.all((process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)).map(name => ({ ...parts, shots, preview })[name]()));
   check(!errors.length, "no console or page errors", errors.slice(0, 5).join(" | "));

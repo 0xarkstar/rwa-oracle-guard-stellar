@@ -1,5 +1,5 @@
-import { reasonNames } from "./guard.js";
-import { end, replay, start, summary, type Options, type Year } from "./year.js";
+import { reasonNames, resolution } from "./guard.js";
+import { end, replay, start, summary, type Options, type Row, type Year } from "./year.js";
 
 const seconds = (iso: string) => Date.parse(iso) / 1000;
 // The false round of 22 February 2026, and the two loans that were taken on it on mainnet.
@@ -23,6 +23,21 @@ export const cases: [name: string, options: Options][] = [
 export const atLoans = (year: Year, silence?: [number, number]) =>
   replay(year, { reads: loans, silence }).filter(r => !r.observed);
 
+// What three pools would have read, one on each price and one on both compared. The market pool reads the median of the
+// fresh feeds, the value pool the feed of the value. Blend refuses a price that is older than a day.
+const pools: [name: string, price: (row: Row) => bigint | undefined][] = [
+  ["Market price alone", r => r.market],
+  ["Published value alone", r => r.time - r.published.round > 86_400 ? undefined : r.published.price],
+  ["Both, compared", r => r.price],
+];
+export const sideBySide = (year: Year) => {
+  const rows = replay(year, { reads: loans });
+  return pools.map(([name, price]) => ({
+    name, atLoans: rows.filter(r => !r.observed).map(price),
+    minutes: rows.filter(r => r.observed && price(r) === undefined).length * resolution / 60,
+  }));
+};
+
 export function report(year: Year) {
   const table = cases.map(([name, options]) => ({ name, ...summary(replay(year, options)) }));
   const [demo] = table;
@@ -40,6 +55,9 @@ export function report(year: Year) {
     `22 February, market ${usd(observed[0].market)}: price served at the loans of 00:22:09 and 00:24:27`,
     `Observed every 5 minutes                            ${observed.map(r => usd(r.price)).join("  ")}`,
     `No observe since 00:10:30, values still published   ${silent.map(r => usd(r.price)).join("  ")}`,
+    "",
+    "The pool reads              at the two loans of 22 February   minutes without a price",
+    ...sideBySide(year).map(p => p.name.padEnd(27) + p.atLoans.map(usd).join("  ").padStart(22) + String(p.minutes).padStart(36)),
     "",
     `Served on a value over 1 h old                      ${demo.oldValues} observes, at most ${(demo.oldestValue / 3600).toFixed(1)} h`,
     `Highest price served                                ${demo.abovePercent.toFixed(2)}% above the value`,

@@ -4,20 +4,25 @@ import "./css/board.css";
 import "./css/attack.css";
 import "./css/pools.css";
 import "./css/desk.css";
+import "./css/pooltest.css";
 import { desk, loadDesk, recordedRuns, recordedTry, survivedBoth, type Board } from "./data/desk";
 import { isNavReplay } from "./data/navReplay";
 import { loadLive, recordedChallenges } from "./data/live";
 import { unusable } from "./data/replay";
 import { runs } from "./data/runs";
 import { loadUstry, type MainnetUstry } from "./data/ustry";
+import { wrongAddress } from "./pooltest/pool";
+import results from "./pooltest/saved/results.json";
 import { mountAttack } from "./ui/attack";
 import { mountBoard } from "./ui/board";
 import { mountBorrow } from "./ui/borrow";
+import { mountCompare } from "./ui/compare";
 import { renderDeskGuard } from "./ui/deskGuard";
 import { renderEvidence } from "./ui/evidence";
 import { day, dayYear, esc } from "./ui/html";
 import { renderChallenges, renderFoot, renderProtocols } from "./ui/lists";
 import { answered, emptyPage, headline, later, refreshSecs } from "./ui/page";
+import { mountPoolTest } from "./ui/poolTest";
 import { mountPrices } from "./ui/prices";
 import { mountReplay } from "./ui/replay";
 import { renderAgents, renderRun, shownRuns as shown } from "./ui/runs";
@@ -25,6 +30,9 @@ import { renderAgents, renderRun, shownRuns as shown } from "./ui/runs";
 // URL: ?run=<id in ui/runs.ts> ?step=1..12 ?play=1 ?asset=tUSTRY|CETES|XLM
 const query = new URLSearchParams(location.search);
 const $ = (id: string) => document.getElementById(id)!;
+
+/* The test of a visitor's pool, and the same prices on ours beside it. */
+mountPoolTest($("test"), results.february, results.loans, wrongAddress, mountCompare($("compare"), results.ours));
 
 /* Recorded runs. They come with the page and need no network. */
 const hero = $("replay"), told = shown[0].replay, three = isNavReplay(told), deskRuns = recordedRuns(runs, desk?.desk);
@@ -158,12 +166,19 @@ $("assets").addEventListener("click", e => {
 openRun(query.get("run"), { step: query.get("step"), autoplay: query.get("play") === "1" });
 // A link to a run, a step or the replay goes to the replay, which is not the first screen.
 if (["run", "step", "play"].some(key => query.has(key))) hero.scrollIntoView();
-// The parts of "Also built" are closed until somebody opens one or follows a link into it.
-const reveal = (id: string) => { const part = document.getElementById(id)?.closest("details"); if (part) part.open = true; };
+// Some parts are closed until somebody opens one or follows a link to it.
+const reveal = (id: string) => {
+  const target = document.getElementById(id), part = target?.closest("details") ?? target?.querySelector<HTMLDetailsElement>(":scope > details.part");
+  if (part) part.open = true;
+};
 const follow = () => {
   if (location.hash) reveal(location.hash.slice(1));
   if (location.hash === "#replay" && three) unfold(true);
 };
+document.addEventListener("click", e => {
+  const link = (e.target as Element).closest('a[href^="#"]');
+  if (link) reveal(link.getAttribute("href")!.slice(1));
+});
 if (query.has("asset")) reveal("assets");
 follow();
 addEventListener("hashchange", follow);

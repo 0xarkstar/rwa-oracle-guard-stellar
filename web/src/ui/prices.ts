@@ -10,8 +10,8 @@ const link = (url: string, text: string) => `<a href="${url}" target="_blank" re
 
 // The real USTRY prices on mainnet beside the copies that the desk uses. `ustry` is null until the first answer.
 export function mountPrices(root: HTMLElement, d: Desk | null, again: () => void) {
-  root.innerHTML = `<header><h2 id="h-prices">The real prices behind this demo</h2><p>USTRY on Stellar's main network.</p></header><div class="now"></div>
-    <p class="under">Testnet has no real USTRY market, so we copy both numbers from the main network. A price you make false never leaves testnet.</p>`;
+  root.innerHTML = `<details class="part"><summary><h2 id="h-prices">The real prices behind this demo</h2> <span>USTRY on Stellar's main network, and our copies on testnet.</span></summary><div class="now"></div>
+    <p class="under">Testnet has no real USTRY market, so we copy both numbers from the main network. A price you make false never leaves testnet.</p></details>`;
   root.addEventListener("click", e => { if ((e.target as Element).closest("[data-act]")) again(); });
   const unread = d ? "This page has no answer from testnet either, so there is no copy" : "There is no copy on testnet";
   const now = root.querySelector<HTMLElement>(".now")!;

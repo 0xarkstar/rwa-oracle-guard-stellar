@@ -33,6 +33,11 @@ Stops with the demo settings
 Observed every 5 minutes                            1.05792  1.05792
 No observe since 00:10:30, values still published   1.05792  1.05792
 
+The pool reads              at the two loans of 22 February   minutes without a price
+Market price alone           106.73728  106.73728                                  65
+Published value alone            1.05792  1.05792                                   0
+Both, compared                   1.05792  1.05792                                  65
+
 Served on a value over 1 h old                      61 observes, at most 6.5 h
 Highest price served                                0.50% above the value
 Market furthest below value                         0.72%, 2025-12-18 13:30
@@ -40,6 +45,8 @@ Observes with a fall in memory                      0
 ```
 
 A stop is an unbroken run of observes after which a pool gets no price. Each observe counts for 5 minutes. Pools read the price live, so it can also be missing between observes: counted by the second, it was missing 3 times, for 66 minutes in total. The third time was 21 seconds on 29 March.
+
+**For this token in this year the published value alone did as well.** A pool that reads it would not have used the false price either, and would never have been without a price. The comparison is for a team that insists on a market price, or for a token whose value can go stale. The three rows count what a pool gets every five minutes: the median of the market copies, the value as published, and the demo's rules. Blend [refuses a price](evidence.md#reading-the-guard) older than a day, which the value never was.
 
 On 20 February Reflector wrote no round for an hour and a half. On 3 May its rounds had no USTRY price for half an hour.
 

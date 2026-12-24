@@ -1,7 +1,7 @@
 import { causeOf, doubts, interest, lendShare, limitAt, type Board, type Desk, type Try } from "../data/desk";
 import { borrow, borrowed, checkLoan, claimed, debtOpen, readPosition, Refused, repay, returned, type LoanStep, type Position, type Visit } from "../data/loan";
 import { TestnetError, told } from "../data/visitor";
-import { esc, replayConditions, txLink } from "./html";
+import { esc, txLink } from "./html";
 import { say } from "./reasons";
 import { afterFall, basisOf, cents, draw, four, gap, long, percent, quiet, texts, whole, worth, type Basis } from "./words";
 import { span } from "../data/format";
@@ -32,13 +32,12 @@ const sent: Record<NonNullable<Visit["pending"]>["step"], [string, string]> = {
 const stepOf: Record<LoanStep, number> = { account: 0, collateral: 1, loan: 2, repay: 0 };
 
 export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | null, reload: () => Promise<void>) {
-  const cost = `<div class="cost" id="cost"><p><b>What this safety costs:</b> <span></span></p><p class="days">Replayed on USTRY's real prices from 1 Dec 2025 to 22 Dec 2026, these rules would have left borrowers without a price twice, 65 minutes in total, counted every five minutes. That holds for copies that keep the last price, as in this demo. With Reflector read directly it is 31 times and 295 minutes. No fall in that time was large enough to test the wait. <a href="${replayConditions}" target="_blank" rel="noopener">Conditions</a></p></div>`;
-  root.innerHTML = `<h2 class="lead" id="h-borrow">An honest loan from the pool that compares</h2>
-    <p class="leadsub">Leave dUSTRY, our demo copy of a token for US government debt, and borrow demo dollars (dUSD). The pool ${afterFall.lead}, so <a href="#attack">one price pushed up does not empty it</a>. No wallet needed.</p>
-    ${d ? `<div class="tg"><div class="pick"></div><div class="pos"></div>${cost}</div>`
-      : '<div class="after" id="unavailable"><p><b>Not available yet.</b> The pool for this loan is not deployed on testnet yet. The recorded run and the live guard below need nothing from it.</p></div>' + cost}<p class="vh" role="status"></p>`;
+  root.innerHTML = `<details class="part"><summary><h2 id="h-borrow">An honest loan still works</h2> <span>Borrow 50 demo dollars from the comparing pool. No wallet needed.</span></summary>
+    ${d ? '<div class="tg"><div class="pick"></div><div class="pos"></div></div>'
+      : '<div class="after" id="unavailable"><p><b>Not available yet.</b> The pool for this loan is not deployed on testnet yet. The recorded run and the live guard below need nothing from it.</p></div>'}<p class="vh" role="status"></p></details>`;
   const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
-  const costs = $(".cost span");
+  // What the check costs a user has a section of its own.
+  const costs = document.querySelector<HTMLElement>("#pause")!;
   costs.textContent = afterFall.cost(null);
   if (!d) return () => {};
 
@@ -145,7 +144,7 @@ export function mountBorrow(root: HTMLElement, d: Desk | null, recorded: Try | n
     draw($(".pos"), html);
     costs.textContent = afterFall.cost(board);
   }
-  const announce = (text: string) => { $(':scope > [role="status"]').textContent = text; };
+  const announce = (text: string) => { $('[role="status"]').textContent = text; };
   const look = async () => {
     if (!visit.loan || visit.repaid || !board) return;
     const { loan } = visit, found = await readPosition(d!, visit, board).catch(() => null);

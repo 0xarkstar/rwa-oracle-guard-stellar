@@ -23,9 +23,9 @@ function earlier({ three, startedAt }: NavReplay) {
 
 // What was recorded on testnet, as a short band of sentences, so that nobody takes it for the table above it.
 export function renderEvidence(root: HTMLElement, recorded: Recorded | null, before: NavReplay | null) {
-  root.innerHTML = `<h2 class="sect" id="h-evidence">Recorded on testnet${recorded ? `, ${dayYear(recorded.startedAt)}` : ""}</h2>
+  root.innerHTML = `<details class="part"><summary><h2 class="sect" id="h-evidence">Recorded on testnet${recorded ? `, ${dayYear(recorded.startedAt)}` : ""}</h2> <span>Real transactions, with links.</span></summary>
     ${recorded ? `<p class="txt">Real transactions on the three pools above. Each try is one transaction, and its loans were paid back in it.</p>` : ""}
     <ul class="ran">${recorded ? recorded.tries.map(tried).join("") : ""}${recorded?.loan
       ? `<li><b>An honest loan</b><span>${whole(borrowed)} dUSD ${txLink(recorded.loan.taken, "The recorded loan")} from the comparing pool, then paid back. ${txLink(recorded.loan.repaid, "Its repayment")}</span></li>` : ""}${before ? earlier(before) : ""}</ul>
-    <div class="staged2"><span>Staged by us: our accounts, our pools, copied prices.</span><details><summary>What these runs do not show</summary><p>We chose the false price and wrote it into both market feeds, so the runs do not show two feeds that differ. The fall lasted for one transaction, so they do not show the wait after a real one either. Nobody outside this project took part.</p></details></div>`;
+    <div class="staged2"><span>Staged by us: our accounts, our pools, copied prices.</span><details><summary>What these runs do not show</summary><p>We chose the false price and wrote it into both market feeds, so the runs do not show two feeds that differ. The fall lasted for one transaction, so they do not show the wait after a real one either. Nobody outside this project took part.</p></details></div></details>`;
 }

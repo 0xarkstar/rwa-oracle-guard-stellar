@@ -133,6 +133,18 @@ The token's market was open, 13:30 to 20:00 UTC on weekdays. After the recovery 
 **`THIN_MARKET` was not raised.** The limits are $1.00 and 2 trades in 24 hours, and the snapshot had $23.28 in 9 trades. The attacker's own trades in this run, 10.14 tUSDC, pass the volume limit alone. This check did not stop the attack. The NAV did.
 <!-- blend-nav-result:end -->
 
+## What the keeper costs
+
+Measured on [Horizon](https://horizon-testnet.stellar.org/accounts/GAA6Y5XR5U2PLKFQBUZQOBL25YXJRYUOMQDMAGS2FSPSCKWJ6P652EQK/transactions?order=desc&limit=200) for the 24 hours to 2026-12-23 21:50 UTC, by adding up `fee_charged`. The keeper's writer account `GAA6Y5…` sent 3,205 transactions for 1.75 XLM. Most of them feed older parts of the demo:
+
+| Call | Paid by | Calls | Fees, XLM | Per call |
+| --- | --- | ---: | ---: | ---: |
+| Two price copies of the lending pools | `GAA6Y5…` | 380 | 0.195 | 0.00051 |
+| Mock feeds of the older parts | `GAA6Y5…` | 2,825 | 1.554 | 0.00055 |
+| `observe` on `collateral_price` | `GDXASI…`, the agent | 164 | 0.419 | 0.00255 |
+
+The lending pools were set up during these 24 hours, so their calls cover less than a day. By calculation, two copies and one `observe` every five minutes come to about 1 XLM a day. Publishing the value to a guard of your own comes on top. These are testnet fees. We have not measured mainnet.
+
 ## Who can use it today
 
 The guard's comparison needs a market price and a published value on the same chain. Read on Stellar mainnet on 2026-12-22 between 23:55 and 23:59 UTC:
@@ -204,9 +216,9 @@ Read on 2026-12-22 between 04:45 and 05:50 UTC with simulated calls, which send 
 | Precept deJAAA/USDC, `CBH2ITLUBJ7H5A4ZZOWCUJ6LSXSDVN3LAMKVJ3JWIQ6TT5YCYVNA2LDH` | deJAAA | `CB7HCQ5EZO74I2K52WPVZLB5CBLB4S4SPPV6NDXPHFPMKY3MI4JBJBDX` through `CBTCHY4LFA5K3SDCOSUCZWO6VNKL4M7WRVXSRCXGVJGEZTX4D3DGGI4X` | RedStone feed `deJAAA_FUNDAMENTAL/USD`, `CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF` |
 | Precept USPC/USDC, `CAQUAPB65UWMBBXGLANN7PCJ5XI6W2RKNMP6EAD3BIWD2RYEU6G755NZ` | USPC | `CBZ6MHIJ62ILVLL2KUKXVQHSCCTD7WTDH5BJKBWEIZTHHF73ETUHXXKB` through `CAYLM3UFSPQ6FILUSXOKGFDIHF4VO2LJU52E5A6PT2DRYK62LLQFFGIJ` | Chainlink NAV feed `CDMDXJAYS5IJ3AZ7DOBWQBRUQAYB4UFCFWCMMUZRJLRMX4O5RS4ABRL5` |
 
-Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, a [market price](#where-the-market-price-comes-from). By asset:
+Reflector DEX is `CALI2BYU2JE6WVRUFYTS6MSBNEHGJ35P4AVCZYF3B6QOE3QKOB2PLE6M`, a [market price](#where-the-market-price-comes-from). By asset, for these seven pools. Another lender [does compare two sources](#a-lender-that-compares-two-sources):
 
-| Asset | Pools that read only Reflector DEX | Pools that read only a published value | Pools that compare the two |
+| Asset | Pools that read only Reflector DEX | Pools that read only a published value | Of these seven, pools that compare the two |
 | --- | --- | --- | --- |
 | USTRY | Orbit, YieldBlox, Blent Covered, YieldBlent | Etherfuse | none |
 | CETES | Orbit, YieldBlox, YieldBlent | Etherfuse | none |
@@ -244,6 +256,12 @@ node scripts/read.mjs CAYLM3UFSPQ6FILUSXOKGFDIHF4VO2LJU52E5A6PT2DRYK62LLQFFGIJ g
 ```
 
 Orbit's oracle has no such list. It keeps the Reflector DEX address in its storage, and its USTRY and CETES prices had the same digits and time as Reflector's. The pools came from seven days of Blend events and from public lists, so idle pools may be missing. We did not search lending protocols other than Blend and its forks systematically.
+
+### A lender that compares two sources
+
+XOXNO, pool `CBXRNDQMAJFG4VUKMKFEMFS75UUXE2SPSNV4LEEFCSNBCN66PYRWBKXO`, is not a Blend pool. It lists USTRY and CETES, and held 1,023 USTRY when we read it on 2026-12-24. Its stored setting for USTRY names two sources: Reflector's Stellar feed, as an average of three prices, and the RedStone feed `USTRY`, marked as fundamental. The larger of the two may be at most 5% above the smaller.
+
+What follows is from its [published code](https://github.com/XOXNO/rs-lending-xlm/tree/6617794/contracts/price-aggregator/src), which we did not match to the deployed one. Within the band the price is the middle of the two. Outside it the price is marked as deviating and is not valid. Our contract differs in what happens then: with a market price too high it lends on the published value, with one too low it gives no price for two hours and then the lower price.
 
 ### State of the seven pools
 
@@ -336,9 +354,78 @@ So small steps reach ten times the price without one refusal, and a jump is refu
 
 ### Background
 
-**February 2026.** The configuration of the YieldBlox oracle has not changed since before the incident, so USTRY had one source then too. The [trade](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) of 0.0501 USTRY for 5.35 USDC closed on 2026-02-22 at 00:10:21 UTC. The day before, USTRY had 93 trades against USDC worth $182 on the Stellar DEX. The pool then paid out [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) at 00:22:09 and [61,249,278 XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) at 00:24:27 to one account.
+**February 2026.** The configuration of the YieldBlox oracle has not changed since before the incident, so USTRY had one source then too. The [trade](https://horizon.stellar.org/transactions/60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1) of 0.0501 USTRY for 5.35 USDC closed on 2026-02-22 at 00:10:21 UTC. The day before, USTRY had 93 trades against USDC worth $182 on the Stellar DEX. The pool then paid out [1,000,197 USDC](https://horizon.stellar.org/transactions/ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff) at 00:22:09 and [61,249,278 XLM](https://horizon.stellar.org/transactions/3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657) at 00:24:27 to one account. By Script3's incident report, as [SLP-0006](https://github.com/stellar/stellar-protocol/blob/master/limits/slp-0006.md) quotes it, validators later locked about 48 million XLM. That proposal, to freeze three accounts in the network's settings instead, has the status Final.
 
 **Issuer values exist.** Etherfuse publishes the cost of USTRY without a key at `https://api.etherfuse.com/lookup/bonds/cost/USTRY`. It was $1.08438 on 2026-12-22 at 05:51 UTC, against $1.08298 at Reflector DEX.
+
+## Testing a pool in the browser
+
+The page takes the address of a Blend v2 or Precept pool on mainnet, reads the pool from a public server and runs the pool's own deployed contracts in the browser. The code is in [`web/src/pooltest`](../web/src/pooltest). Nothing is signed or sent.
+
+**How it works.** The page downloads the Wasm code and the ledger entries of the pool, its price contract and whatever these call. A small host in TypeScript gives the Wasm the functions that the network would. For each collateral token, a borrower without other loans supplies the token and borrows as much of the pool's other tokens as its contract pays, within their balances. The search also looks for the least collateral that still gets these loans. The false price is 100 times the last one. It is stored in one round of the feed, then in the next.
+
+**What is replaced:**
+
+- **The price feed.** The last contract in the chain, for example Reflector's, answers with the test's prices. If the price contract reads several feeds, all of them are made false. A limit inside the feed itself is therefore not tested. The price contract that the Etherfuse pool reads has [one of 5%](#price-jump-limits).
+- **Token transfers.** Balances are the real ones, but the borrower gets the collateral for nothing.
+- **The pool's state.** The page says when a pool refuses new loans today. The test then runs as if the pool were open.
+- **Other tokens' prices.** They keep today's price while one token is tested.
+
+If a contract needs something that the host does not have, or the time between two stored prices cannot be read, the page says "not tested". It does not guess.
+
+**What the results mean.** A loan is the most the pool could lend against that one token at today's balances, counted at today's prices. Collateral is counted at the true price. Amounts of different tokens must not be added, because they come out of the same balances. "No limit found" says that a price 100 times higher passed in one step. The test does not measure whether anybody could move a market that far, or what it would cost.
+
+**What it was checked against:**
+
+- **The network.** On 2026-12-23 the host's answers for 34 prices in seven pools were compared with simulations by the network. 29 were identical. 5 were tokens with a fixed price: the price was the same, and its time was later because the clock had moved on. To repeat it, run `POOL_LIVE=1 npm --prefix web test -- pooltest.live --disable-console-intercept`.
+- **February.** On the recorded ledger entries of the [two loans](#background), with their real amounts, the host refuses both when the false price is stored once. Stored twice, it lends 1,000,196.7040837 USDC and 61,249,278.3064502 XLM, and the pool records the debt that is on the chain. The page does this again on request, and `npm --prefix web test` checks it. [What we set ourselves](#what-we-set-ourselves-for-february).
+
+**Seven pools.** Read on 2026-12-23 between 23:12 and 23:14 UTC, ledgers 66155232 to 66155246: Fixed, YieldBlox, Etherfuse, YieldBlent, Orbit, Precept USPC/USDC and Precept XLM/USDC, with 26 collateral tokens.
+
+| Tokens | What the price contract did with 100 times the price |
+| ---: | --- |
+| 16 | A limit on jumps refused it once and accepted it when it was stored again |
+| 6 | No limit found, accepted at once |
+| 3 | Fixed price, the feed does not reach it |
+| 1 | A circuit breaker refused it both times |
+
+Several of these pools refused every new loan on that day, whatever the price.
+
+#### What we set ourselves for February
+
+The code is that night's: both transactions list the hashes of the pool's and the oracle's code that the test runs. Three things are ours:
+
+- **The pool's status.** Its entry is from December, when the pool was closed to new loans. We set it to open. Both loans went through that night, so it was.
+- **The pool's list of assets and its settings** were read in December. The oracle's settings were [last changed before the incident](#price-jump-limits).
+- **The price before the attack** is the one that Reflector stored at 00:10, 1.05742, from [our price data](../scripts/data/ustry/README.md). The false prices of 00:15 and 00:20 are the stored ones.
+
+#### The same incidents on our price contract
+
+They ran on the [desk's](#the-lending-desk) testnet pool that compares both prices, ledger 6408807, 2026-12-23 23:14 UTC. [Saved results](../web/src/pooltest/saved/results.json):
+
+| What happens | Result |
+| --- | --- |
+| Market price 100 times too high in both feeds, published value right. Stored once or twice, or reached in small steps | $948,133 against $1,169,012, covered |
+| Both prices 100 times too high at once. Stored once, twice, and for 25 hours | Refused, there is no price. Honest loans have to wait too |
+| Both prices stand still while the token falls by 30% | **Gets through.** It lends $946,890 against collateral worth $818,308 |
+| Market price and published value rise together by 0.206% a day | **Gets through.** After 103 days a loan is worth more than its collateral |
+| The token and its market price fall by 30%, recorded every five minutes until the wait is over. The published value does not follow. Then the market price is lifted back for 50 minutes | **Gets through.** It lends $946,890 against collateral worth $818,308. A false market price is enough for this |
+| The market price falls by 30%, the published value does not follow | No loans and no liquidations for 2 hours, then $662,823 against $818,308 |
+| The market feed goes silent | Refused after 30 minutes |
+
+The two sides are not the same test. In a visitor's pool every source of the price is made false. In ours the published value stays right, unless the row says both. A token with one of the two prices gives our contract nothing to compare.
+
+#### Tokens with both prices
+
+The page shows our results beside a visitor's token if its contract address is in the [short list](../web/src/pooltest/both.ts) below: our contract can read both prices of these tokens on mainnet today. For any other token it says that we have not checked it. It shows none of our results either where it recognises that a pool reads the published value alone, as for USPC and in the Etherfuse pool. Read by simulation on 2026-12-24 at 01:19 UTC, ledger 66156751:
+
+| Token | Market price | Published value | What to know |
+| --- | --- | --- | --- |
+| USTRY `CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR` | Reflector DEX, 1.083142 | `CBWUSO5X…` 1.084576, RedStone feed `USTRY` 1.084569 | [What a new pool still needs](#one-market-feed) |
+| CETES `CAL6ER2TI6CTRAY6BFXWNWA7WTYXUXTQCHUBCIBU5O6KM3HJFG6Z6VXV` | Reflector DEX, 0.060305 | `CBWUSO5X…` 0.060122, RedStone feed `CETES` 0.060184 | The rule for a fall [must not be used](../contracts/README.md#lending-at-the-lower-price) if the guard converts pesos |
+| TESOURO `CD6M4R2322BYCY2LNWM74PEBQAQ63SA3DUJLI3L4225U4ZVCLMSCBCIS` | Reflector DEX, 0.228959 | `CBWUSO5X…` 0.229253, RedStone feed `TESOURO` 0.229427 | The same, if the guard converts reais |
+
+USDY has a market price in an Aquarius pool and a published value at RedStone, but no market feed that our contract can read today, so we do not count it.
 
 ## Blend pools
 
@@ -449,7 +536,7 @@ The [README](../README.md#limits) and [All known limits](limits.md) have the lim
 - `npm --prefix web test`
 - `npm --prefix x402 test`
 
-A few tests are skipped because they need the network. They run only on request: `PLAYGROUND_LIVE=1` sends a real transaction to testnet, `MAINNET_LIVE=1` only reads prices on mainnet.
+A few tests are skipped because they need the network. They run only on request: `PLAYGROUND_LIVE=1` sends a real transaction to testnet, `MAINNET_LIVE=1` only reads prices on mainnet, and `POOL_LIVE=1` only reads pools there.
 
 ## What is mocked
 

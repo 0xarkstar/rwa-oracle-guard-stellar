@@ -65,6 +65,11 @@
 .desk + .act { justify-content: space-between; } .desk + .act p { margin: 0; text-align: left; max-width: 88ch; font-size: 14px; line-height: 1.42; } .desk + .act p b { color: var(--chalk); font-size: 15.5px; } .act .go { display: flex; gap: 10px; flex: none; }
 .hero button.btn { background: none; border-color: var(--chalk-3); color: var(--chalk); } .hero .band .btn.main { background: var(--ink); border-color: var(--ink); color: var(--paper); } .hero .band .btn.main[aria-disabled="true"] { background: var(--paper-2); border-color: var(--rule-2); color: var(--ink-3); }
 
+/* The replay of one price against both */
+.versus { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px 30px; font-size: 14px; line-height: 1.45; } .versus table { width: 100%; border-collapse: collapse; align-self: start; }
+.versus th, .versus td { padding: 8px 10px; border-bottom: 1px solid var(--rule); text-align: right; } .versus th:first-child { text-align: left; padding-left: 0; } .versus thead th { font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--ink-2); vertical-align: bottom; } .versus td { font-size: 18px; font-weight: 700; } .versus .false { color: var(--halt); }
+.versus li { margin: 5px 0 5px 18px; list-style: disc; }
+
 /* Three steps for a new pool */
 .adopt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: step; } .adopt li { counter-increment: step; border: 1.5px solid var(--rule-2); border-radius: 6px; background: var(--card); padding: 13px 16px 14px; min-width: 0; }
 .adopt h3 { font-size: 16px; font-weight: 800; line-height: 1.3; } .adopt h3::before { content: counter(step) ". "; } .adopt p { font-size: 14px; line-height: 1.45; color: var(--ink-2); margin-top: 4px; } .adopt a { display: inline-block; padding: 4px 0; margin: -4px 8px -4px 0; } #adopt .after p { max-width: 125ch; } .adopt code { font: 500 13px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
@@ -91,7 +96,7 @@
 @media (min-width: 761px) and (max-width: 800px) { .topbar .where span { display: none; } }
 @media (max-width: 1100px) { .topbar .feed { display: none; } }
 @media (max-width: 1100px) { .src4 { grid-template-columns: 1fr 1fr 1fr; } .src4 > .gap { grid-column: 1 / -1; order: 4; border: 0; border-top: 1px solid var(--rule); } }
-@media (max-width: 860px) { .adopt { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) { .versus, .adopt { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 980px) { .desk + .act { flex-wrap: wrap; } .cost { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 761px) and (max-width: 980px) { .desk .end { font-size: 15.5px; } .mx.desk { grid-template-columns: 84px repeat(3, minmax(0, 1fr)); column-gap: 8px; } .sq { grid-template-columns: repeat(20, minmax(0, 1fr)); } .band .btn { min-width: 0; } .band .what label { font-size: 13.5px; } }
 @media (max-width: 760px) {

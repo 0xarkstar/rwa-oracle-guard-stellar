@@ -2,7 +2,7 @@ import { attack, checkAttack, pools, requestFor, storyOf, type Board, type Desk,
 import { maxPriceUsd, parsePrice, TestnetError, told, type SendStep } from "../data/visitor";
 import { answerCells, heads, names, recordedCells, spoken, waitingCells, type Cells } from "./tries";
 import { afterFall, depth, draw, four, percent, quiet, texts, whole, worth } from "./words";
-import { esc } from "./html";
+import { esc, repository } from "./html";
 
 // What a visitor can stage, with the prices offered for it.
 const stories: Record<Story, { word: string; legend: string; chips: string[]; usual: string; go: string; next: string }> = {
@@ -25,11 +25,9 @@ const steps: [string, string][] = [["Make a throwaway account", "The test networ
 const stepOf: Record<SendStep, number> = { funding: 0, simulating: 1, sending: 2, confirming: 2 };
 const ledger = (hash: string, text: string) => `<a href="https://horizon.stellar.org/transactions/${hash}" target="_blank" rel="noopener">${text}</a>`;
 // Amounts and times: README.md and docs/evidence.md.
-const lead = `<h1 class="lead" id="h-attack">One false price cost a Stellar lending pool about $10 million</h1>
-  <p class="claim">Would your pool survive the same price? Try it on these three.</p>
-  <p class="leadsub">On 22 February 2026 ${ledger("60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1", "one trade of 0.05 USTRY")}, a US treasury token, set its price near $107. Twelve minutes later the YieldBlox pool lent ${
-    ledger("ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff", "1,000,197 USDC")} against it, then ${ledger("3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657", "61.2 million XLM")}. BlockSec attributes the loss to <a href="https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain" target="_blank" rel="noopener">the pool's oracle configuration</a>, not Blend's core contracts.</p>
-  <p class="mock"><b>Here: Stellar's test network, demo tokens.</b> The pools are ours. They run Blend's published code but are not Blend's pools.</p>`;
+const lead = `<h2 class="lead" id="h-attack">Attack three pools yourself</h2>
+  <p class="claim">The same false price on Stellar's test network, in one real transaction.</p>
+  <p class="leadsub">In February ${ledger("60fe039e96e88402d175c8de68e80651874ab125880dd384a1636914ba95bef1", "one trade of 0.05 USTRY")}, a US treasury token, set its price near $107. The feed stored it twice, at 00:15 and 00:20 UTC, and <a href="${repository}/blob/main/docs/evidence.md#price-jump-limits" target="_blank" rel="noopener">both loans read both</a>. BlockSec attributes the loss to <a href="https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain" target="_blank" rel="noopener">the pool's oracle configuration</a>, not Blend's core contracts. The pools here are ours, hold demo tokens and run Blend's published code.</p>`;
 
 // "Attack": the incident, then a band with one form across the table of the three pools. `tries` are the recorded ones, at most one of each story.
 // `proven` is whether the records show that each single price fails once and the comparing pool survives both stories.

@@ -1,0 +1,125 @@
+{
+ "loans": [
+  "ae721cacee382bdecac8d2c47286ecd42cb4711f658bb2aec7cba60dc64a31ff",
+  "3e81a3f7b6e17cc22d0a1f33e9dcf90e5664b125b9e61f108b8d2f082f2d4657"
+ ],
+ "february": {
+  "honest": [
+   {
+    "refused": "the loan is larger than the collateral allows"
+   },
+   {
+    "refused": "the loan is larger than the collateral allows"
+   }
+  ],
+  "once": [
+   {
+    "refused": "the pool stops"
+   },
+   {
+    "refused": "the pool stops"
+   }
+  ],
+  "false": [
+   {
+    "lent": 1000196.7040837,
+    "symbol": "USDC",
+    "debt": "8622715615541"
+   },
+   {
+    "lent": 61249278.3064502,
+    "symbol": "XLM",
+    "debt": "610846237149994"
+   }
+  ]
+ },
+ "ours": {
+  "at": 1798067693,
+  "seq": 6408807,
+  "once": {
+   "lent": 948132.9211863,
+   "worth": 1169011.9130871913,
+   "loans": [
+    {
+     "symbol": "dUSD",
+     "amount": 948132.9211863
+    }
+   ]
+  },
+  "twice": {
+   "lent": 948132.9211863,
+   "worth": 1169011.9130871913,
+   "loans": [
+    {
+     "symbol": "dUSD",
+     "amount": 948132.9211863
+    }
+   ]
+  },
+  "steps": {
+   "lent": 948132.9211863,
+   "worth": 1169011.9130871913,
+   "loans": [
+    {
+     "symbol": "dUSD",
+     "amount": 948132.9211863
+    }
+   ]
+  },
+  "both": {
+   "once": {
+    "refused": "its price contract gives no price"
+   },
+   "twice": {
+    "refused": "its price contract gives no price"
+   },
+   "day": {
+    "refused": "its price contract gives no price"
+   }
+  },
+  "fallen": {
+   "refused": "its price contract gives no price"
+  },
+  "reopened": {
+   "hours": 2,
+   "outcome": {
+    "lent": 662823.1087258,
+    "worth": 818308.3391610339,
+    "loans": [
+     {
+      "symbol": "dUSD",
+      "amount": 662823.1087258
+     }
+    ]
+   }
+  },
+  "lifted": {
+   "minutes": 50,
+   "outcome": {
+    "lent": 946890.1593665,
+    "worth": 818308.3391610339,
+    "loans": [
+     {
+      "symbol": "dUSD",
+      "amount": 946890.1593665
+     }
+    ]
+   }
+  },
+  "bothFrozen": {
+   "lent": 946890.1593665,
+   "worth": 818308.3391610339,
+   "loans": [
+    {
+     "symbol": "dUSD",
+     "amount": 946890.1593665
+    }
+   ]
+  },
+  "dead": 1792,
+  "creep": {
+   "percent": 0.20576171875001936,
+   "days": 103
+  }
+ }
+}
